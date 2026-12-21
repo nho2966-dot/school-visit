@@ -1,0 +1,1235 @@
+-- استمارة زيارة أخصائي الأنظمة المدرسية — مخطط Supabase
+-- الصلاحيات مفروضة هنا في قاعدة البيانات (RLS)، لا في الواجهة فقط.
+-- المدير يرى الكل، وكل مشرف يرى زياراته فقط، والتعديل/الحذف خلال 5 أيام من أول حفظ.
+
+create extension if not exists pgcrypto;
+
+-- حسابات المستخدمين وأدوارهم
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  email text not null unique,
+  full_name text not null default '',
+  role text not null default 'supervisor' check (role in ('admin', 'supervisor')),
+  is_active boolean not null default false, -- الحسابات الجديدة غير مفعّلة حتى يفعّلها المدير
+  created_at timestamptz not null default now()
+);
+
+-- البيانات الأساسية المشتركة (المدارس والأخصائيون) المستوردة من Excel
+create table if not exists public.reference_records (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('school', 'specialist')),
+  external_key text not null,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (kind, external_key)
+);
+
+-- الزيارات: form_data يحمل كل حقول الاستمارة، والنتيجة أعمدة مستقلة للتقارير
+create table if not exists public.visits (
+  id uuid primary key default gen_random_uuid(),
+  supervisor_id uuid not null default auth.uid() references public.profiles (id),
+  school_name text not null default '',
+  specialist_name text not null default '',
+  visit_date date,
+  form_data jsonb not null default '{}'::jsonb,
+  total_score numeric,
+  percentage numeric,
+  rating text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists visits_supervisor_idx on public.visits (supervisor_id, created_at desc);
+create index if not exists visits_school_idx on public.visits (school_name);
+
+-- هل المستخدم الحالي مدير نشط؟
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin' and is_active
+  );
+$$;
+
+-- هل المستخدم الحالي مشرف/مدير نشط؟
+create or replace function public.is_active_user()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and is_active
+  );
+$$;
+
+-- منع تغيير مالك الزيارة أو تاريخ أول حفظ، وتحديث updated_at
+create or replace function public.guard_visit_update()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.supervisor_id := old.supervisor_id;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists visits_guard_update on public.visits;
+create trigger visits_guard_update
+  before update on public.visits
+  for each row execute function public.guard_visit_update();
+
+alter table public.profiles enable row level security;
+alter table public.reference_records enable row level security;
+alter table public.visits enable row level security;
+
+-- profiles: كل مستخدم يرى ملفه، والمدير يرى الكل ويدير الأدوار
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles
+  for select using (id = auth.uid() or public.is_admin());
+
+drop policy if exists profiles_admin_write on public.profiles;
+create policy profiles_admin_write on public.profiles
+  for all using (public.is_admin()) with check (public.is_admin());
+
+-- reference_records: قراءة لكل مستخدم نشط، والكتابة/الاستيراد للمدير فقط
+drop policy if exists reference_select on public.reference_records;
+create policy reference_select on public.reference_records
+  for select using (public.is_active_user());
+
+drop policy if exists reference_admin_write on public.reference_records;
+create policy reference_admin_write on public.reference_records
+  for all using (public.is_admin()) with check (public.is_admin());
+
+-- visits: المدير يرى الكل، والمشرف يرى زياراته فقط
+drop policy if exists visits_select on public.visits;
+create policy visits_select on public.visits
+  for select using (
+    public.is_admin()
+    or (supervisor_id = auth.uid() and public.is_active_user())
+  );
+
+-- الإنشاء باسم المستخدم نفسه فقط
+drop policy if exists visits_insert on public.visits;
+create policy visits_insert on public.visits
+  for insert with check (supervisor_id = auth.uid() and public.is_active_user());
+
+-- التعديل: صاحب الزيارة خلال 5 أيام من أول حفظ فقط (المدير لا يتجاوز القفل)
+drop policy if exists visits_update on public.visits;
+create policy visits_update on public.visits
+  for update
+  using (supervisor_id = auth.uid() and public.is_active_user() and created_at > now() - interval '5 days')
+  with check (supervisor_id = auth.uid() and public.is_active_user() and created_at > now() - interval '5 days');
+
+-- الحذف: نفس قاعدة الخمسة أيام
+drop policy if exists visits_delete on public.visits;
+create policy visits_delete on public.visits
+  for delete
+  using (supervisor_id = auth.uid() and public.is_active_user() and created_at > now() - interval '5 days');
+
+-- إنشاء ملف شخصي تلقائيًا عند تسجيل أي مستخدم جديد
+-- (دوره مشرف وغير مفعّل افتراضيًا، حتى يفعّله المدير من قسم إدارة المشرفين؛
+--  بذلك لا يستطيع من يسجّل بنفسه استخدام النظام)
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, full_name, role, is_active)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', ''), 'supervisor', false)
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- صلاحيات Data API للمستخدمين المسجلين (RLS أعلاه هي التي تحدد ما يراه كل واحد)
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.reference_records to authenticated;
+grant select, insert, update, delete on public.visits to authenticated;
+
+-- بعد تسجيل ناصر أول مرة، يُرقّى حسابه إلى مدير بتنفيذ السطر التالي مرة واحدة
+-- مع استبدال البريد ببريده الفعلي (لا يُنفذ كما هو):
+-- update public.profiles set role = 'admin' where email = 'ADMIN_EMAIL_HERE';
+
+-- ========== الحزمة الاحترافية: صلاحيات متدرجة واعتماد ونشاط ومرفقات ==========
+-- ========== 1) profiles: أدوار متدرجة وفريق وهدف شهري ==========
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check
+  check (role in ('admin', 'senior', 'supervisor'));
+alter table public.profiles add column if not exists team_lead_id uuid references public.profiles (id) on delete set null;
+alter table public.profiles add column if not exists monthly_target integer check (monthly_target is null or monthly_target >= 0);
+-- الحسابات الجديدة غير مفعّلة حتى يفعّلها المدير (أمان التسجيل العام)
+alter table public.profiles alter column is_active set default false;
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, email, full_name, role, is_active)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', ''), 'supervisor', false)
+  on conflict (id) do nothing;
+  return new;
+end; $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- دوال مساعدة للصلاحيات
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles
+    where id = auth.uid() and role = 'admin' and is_active); $$;
+create or replace function public.is_active_user() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles
+    where id = auth.uid() and is_active); $$;
+-- هل المستخدم الحالي مشرف أول نشط على صاحب هذه الزيارة؟
+create or replace function public.is_team_lead_of(owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles me
+    join public.profiles member on member.team_lead_id = me.id
+    where me.id = auth.uid() and me.role = 'senior' and me.is_active
+      and member.id = owner); $$;
+
+-- profiles: نفسه، أو المدير، أو مشرفه الأول
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select using (
+  id = auth.uid() or public.is_admin() or public.is_team_lead_of(id));
+drop policy if exists profiles_admin_write on public.profiles;
+create policy profiles_admin_write on public.profiles for all
+  using (public.is_admin()) with check (public.is_admin());
+
+-- ========== 2) visits: اعتماد وقفل وفتح استثنائي ==========
+alter table public.visits add column if not exists status text not null default 'draft'
+  check (status in ('draft', 'submitted', 'approved'));
+alter table public.visits add column if not exists approved_by uuid references public.profiles (id);
+alter table public.visits add column if not exists approved_at timestamptz;
+alter table public.visits add column if not exists admin_comment text;
+alter table public.visits add column if not exists unlock_until timestamptz;
+
+-- حارس التحديث: لا تغيير للمالك/تاريخ الحفظ، والمدير (غير المالك) يغيّر
+-- فقط الاعتماد والتعليق والفتح الاستثنائي، لا محتوى الزيارة
+create or replace function public.guard_visit_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.supervisor_id := old.supervisor_id;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if auth.uid() is not null and not public.is_admin() then
+    -- غير الأدمن لا يغيّر الاعتماد أو الفتح الاستثنائي أو تعليق المدير
+    new.status := old.status;
+    new.approved_by := old.approved_by;
+    new.approved_at := old.approved_at;
+    new.admin_comment := old.admin_comment;
+    new.unlock_until := old.unlock_until;
+  end if;
+  if auth.uid() is not null and auth.uid() <> old.supervisor_id then
+    new.form_data := old.form_data;
+    new.school_name := old.school_name;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.total_score := old.total_score;
+    new.percentage := old.percentage;
+    new.rating := old.rating;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visits_guard_update on public.visits;
+create trigger visits_guard_update before update on public.visits
+  for each row execute function public.guard_visit_update();
+
+-- القراءة: المدير الكل، المشرف زياراته إن كان نشطًا، المشرف الأول فريقه قراءة فقط
+drop policy if exists visits_select on public.visits;
+create policy visits_select on public.visits for select using (
+  public.is_admin()
+  or (supervisor_id = auth.uid() and public.is_active_user())
+  or public.is_team_lead_of(supervisor_id));
+drop policy if exists visits_insert on public.visits;
+create policy visits_insert on public.visits for insert
+  with check (supervisor_id = auth.uid() and public.is_active_user());
+-- التعديل لصاحبها النشط: خلال 5 أيام وغير معتمدة، أو أثناء فتح استثنائي سارٍ
+drop policy if exists visits_update on public.visits;
+create policy visits_update on public.visits for update
+  using (supervisor_id = auth.uid() and public.is_active_user() and (
+    (status <> 'approved' and created_at > now() - interval '5 days')
+    or (unlock_until is not null and unlock_until > now())))
+  with check (supervisor_id = auth.uid() and public.is_active_user());
+-- المدير: اعتماد/تعليق/فتح فقط (الحارس أعلاه يمنع تغيير المحتوى)
+drop policy if exists visits_admin_update on public.visits;
+create policy visits_admin_update on public.visits for update
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists visits_delete on public.visits;
+create policy visits_delete on public.visits for delete
+  using (supervisor_id = auth.uid() and public.is_active_user()
+    and status <> 'approved' and created_at > now() - interval '5 days');
+
+-- البيانات الأساسية: قراءة للنشطين، كتابة للمدير
+drop policy if exists reference_select on public.reference_records;
+create policy reference_select on public.reference_records for select
+  using (public.is_active_user());
+drop policy if exists reference_admin_write on public.reference_records;
+create policy reference_admin_write on public.reference_records for all
+  using (public.is_admin()) with check (public.is_admin());
+
+-- ========== 3) مدارس مسندة لكل مشرف ==========
+create table if not exists public.supervisor_schools (
+  supervisor_id uuid not null references public.profiles (id) on delete cascade,
+  school_key text not null,
+  school_name text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (supervisor_id, school_key)
+);
+alter table public.supervisor_schools enable row level security;
+drop policy if exists sup_schools_select on public.supervisor_schools;
+create policy sup_schools_select on public.supervisor_schools for select using (
+  public.is_admin() or supervisor_id = auth.uid() or public.is_team_lead_of(supervisor_id));
+drop policy if exists sup_schools_admin_write on public.supervisor_schools;
+create policy sup_schools_admin_write on public.supervisor_schools for all
+  using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.supervisor_schools to authenticated;
+
+-- ========== 4) طلبات فتح الزيارات المقفلة ==========
+create table if not exists public.unlock_requests (
+  id uuid primary key default gen_random_uuid(),
+  visit_id uuid not null references public.visits (id) on delete cascade,
+  requested_by uuid not null default auth.uid() references public.profiles (id),
+  reason text not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  decided_by uuid references public.profiles (id),
+  decided_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.unlock_requests enable row level security;
+drop policy if exists unlock_select on public.unlock_requests;
+create policy unlock_select on public.unlock_requests for select using (
+  public.is_admin() or requested_by = auth.uid());
+drop policy if exists unlock_insert on public.unlock_requests;
+create policy unlock_insert on public.unlock_requests for insert with check (
+  requested_by = auth.uid() and public.is_active_user()
+  and exists (select 1 from public.visits v
+    where v.id = visit_id and v.supervisor_id = auth.uid()));
+drop policy if exists unlock_admin_update on public.unlock_requests;
+create policy unlock_admin_update on public.unlock_requests for update
+  using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update on public.unlock_requests to authenticated;
+
+-- ========== 5) سجل النشاط ==========
+create table if not exists public.activity_log (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references public.profiles (id),
+  action text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists activity_log_created_idx on public.activity_log (created_at desc);
+alter table public.activity_log enable row level security;
+drop policy if exists activity_insert on public.activity_log;
+create policy activity_insert on public.activity_log for insert
+  with check (user_id = auth.uid() and public.is_active_user());
+drop policy if exists activity_select on public.activity_log;
+create policy activity_select on public.activity_log for select using (
+  public.is_admin() or user_id = auth.uid());
+grant select, insert on public.activity_log to authenticated;
+
+-- ========== 6) مخزن مرفقات الشواهد (خاص) ==========
+-- المسار: <visit_id>/<اسم الملف> — القراءة للمالك والمدير والمشرف الأول،
+-- والرفع/الحذف لصاحب الزيارة النشط ضمن مهلة التعديل أو الفتح الاستثنائي
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('visit-evidence', 'visit-evidence', false, 10485760,
+  array['image/png','image/jpeg','image/webp','image/gif','application/pdf'])
+on conflict (id) do update set public = false,
+  file_size_limit = 10485760,
+  allowed_mime_types = array['image/png','image/jpeg','image/webp','image/gif','application/pdf'];
+
+drop policy if exists evidence_select on storage.objects;
+create policy evidence_select on storage.objects for select using (
+  bucket_id = 'visit-evidence' and exists (
+    select 1 from public.visits v
+    where v.id::text = (storage.foldername(name))[1]
+      and (public.is_admin() or v.supervisor_id = auth.uid()
+           or public.is_team_lead_of(v.supervisor_id))));
+drop policy if exists evidence_insert on storage.objects;
+create policy evidence_insert on storage.objects for insert with check (
+  bucket_id = 'visit-evidence' and public.is_active_user() and exists (
+    select 1 from public.visits v
+    where v.id::text = (storage.foldername(name))[1]
+      and v.supervisor_id = auth.uid()
+      and ((v.status <> 'approved' and v.created_at > now() - interval '5 days')
+           or (v.unlock_until is not null and v.unlock_until > now()))));
+drop policy if exists evidence_delete on storage.objects;
+create policy evidence_delete on storage.objects for delete using (
+  bucket_id = 'visit-evidence' and public.is_active_user() and exists (
+    select 1 from public.visits v
+    where v.id::text = (storage.foldername(name))[1]
+      and v.supervisor_id = auth.uid()
+      and ((v.status <> 'approved' and v.created_at > now() - interval '5 days')
+           or (v.unlock_until is not null and v.unlock_until > now()))));
+
+-- بعد إنشاء حساب المدير، رقِّه مرة واحدة (مع بريده الفعلي):
+-- update public.profiles set role = 'admin', is_active = true where email = 'ADMIN_EMAIL_HERE';
+
+-- ========== 7) بيانات الدخول: هاتف واتساب وإلزام تغيير كلمة المرور المؤقتة ==========
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists must_change_password boolean not null default false;
+
+-- المستخدم يحدّث ملفه لغرض إلغاء must_change_password بعد تغيير كلمة مروره،
+-- والحارس يمنع غير المدير من تغيير أي حقل آخر في ملفه أو ملف غيره.
+drop policy if exists profiles_self_update on public.profiles;
+create policy profiles_self_update on public.profiles for update
+  using (id = auth.uid()) with check (id = auth.uid());
+
+create or replace function public.guard_profile_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    if auth.uid() <> old.id then
+      raise exception 'لا يمكنك تعديل ملف مستخدم آخر';
+    end if;
+    new.id := old.id;
+    new.email := old.email;
+    new.full_name := old.full_name;
+    new.role := old.role;
+    new.is_active := old.is_active;
+    new.created_at := old.created_at;
+    new.phone := old.phone;
+    new.team_lead_id := old.team_lead_id;
+    new.monthly_target := old.monthly_target;
+  end if;
+  return new;
+end; $$;
+
+drop trigger if exists profiles_guard_update on public.profiles;
+create trigger profiles_guard_update
+  before update on public.profiles
+  for each row execute function public.guard_profile_update();
+
+-- ========== 8) حذف الأدمن دائمًا + إشعارات النظام (step13) ==========
+-- الأدمن يحذف أي زيارة في جميع الأوقات (حتى المعتمدة/المقفلة)،
+-- والمشرف صاحب الزيارة ضمن فترة السماحية فقط (5 أيام غير معتمدة، أو فتح استثنائي سارٍ)
+drop policy if exists visits_delete on public.visits;
+create policy visits_delete on public.visits for delete
+  using (
+    public.is_admin()
+    or (supervisor_id = auth.uid() and public.is_active_user() and (
+      (status <> 'approved' and created_at > now() - interval '5 days')
+      or (unlock_until is not null and unlock_until > now())))
+  );
+
+-- إشعارات داخل النظام عند حذف/تعديل/اعتماد زيارة (للمدير وصاحب الزيارة)،
+-- تبقى بعد حذف الزيارة (visit_id بدون مفتاح خارجي)
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  actor_id uuid references public.profiles (id) on delete set null,
+  actor_name text not null default '',
+  event_type text not null,
+  visit_id uuid,
+  school_name text not null default '',
+  specialist_name text not null default '',
+  details jsonb not null default '{}'::jsonb,
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists notifications_user_idx
+  on public.notifications (user_id, created_at desc);
+alter table public.notifications enable row level security;
+drop policy if exists notifications_select on public.notifications;
+create policy notifications_select on public.notifications for select
+  using (user_id = auth.uid() or public.is_admin());
+drop policy if exists notifications_insert on public.notifications;
+create policy notifications_insert on public.notifications for insert
+  with check (actor_id = auth.uid() and public.is_active_user());
+drop policy if exists notifications_update on public.notifications;
+create policy notifications_update on public.notifications for update
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update on public.notifications to authenticated;
+
+
+-- ========== 9) إلغاء الاعتماد للأدمن فقط (مدمج في step13) ==========
+-- الأدمن يحدّث حالة الاعتماد/الفتح الاستثنائي لأي زيارة (اعتماد أو إلغاء اعتماد)،
+-- والحارس guard_visit_update يمنعه من تغيير محتوى زيارة غيره.
+-- (السياسة والحارس معرّفان في القسم 2 أعلاه؛ إعادة تأكيدهما هنا لتوثيق الميزة)
+drop policy if exists visits_admin_update on public.visits;
+create policy visits_admin_update on public.visits for update
+  using (public.is_admin()) with check (public.is_admin());
+
+-- ========== 10) لوحة تحكم الأدمن (مدمج في step13) ==========
+-- 4) لوحة تحكم الأدمن: بنية الاستمارة والإعدادات + سلة محذوفات + منع التكرار
+create table if not exists public.form_config (
+  id int primary key check (id = 1),
+  config jsonb not null default '{}'::jsonb,
+  version int not null default 0,
+  updated_by uuid references public.profiles (id),
+  updated_at timestamptz not null default now()
+);
+alter table public.form_config enable row level security;
+drop policy if exists form_config_select on public.form_config;
+create policy form_config_select on public.form_config for select
+  using (public.is_active_user() or public.is_admin());
+drop policy if exists form_config_admin_write on public.form_config;
+create policy form_config_admin_write on public.form_config for all
+  using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update on public.form_config to authenticated;
+
+create table if not exists public.form_config_history (
+  id uuid primary key default gen_random_uuid(),
+  config jsonb not null,
+  version int not null,
+  note text not null default '',
+  updated_by uuid references public.profiles (id),
+  created_at timestamptz not null default now()
+);
+alter table public.form_config_history enable row level security;
+drop policy if exists form_config_history_admin on public.form_config_history;
+create policy form_config_history_admin on public.form_config_history for all
+  using (public.is_admin()) with check (public.is_admin());
+grant select, insert on public.form_config_history to authenticated;
+
+-- مدة السماحية من إعدادات الأدمن (افتراضي 5 أيام)
+create or replace function public.grace_interval() returns interval
+language sql stable security definer set search_path = public as $$
+  select make_interval(days => coalesce(
+    nullif((select config->'settings'->>'graceDays' from public.form_config where id = 1), '')::int, 5));
+$$;
+
+-- حذف ناعم: سلة محذوفات
+alter table public.visits add column if not exists deleted_at timestamptz;
+alter table public.visits add column if not exists deleted_by uuid references public.profiles (id);
+
+-- القراءة: غير الأدمن لا يرى المحذوفة؛ الأدمن يرى الكل (للسلة)
+drop policy if exists visits_select on public.visits;
+create policy visits_select on public.visits for select using (
+  public.is_admin()
+  or (deleted_at is null and supervisor_id = auth.uid() and public.is_active_user())
+  or (deleted_at is null and public.is_team_lead_of(supervisor_id)));
+
+-- التعديل لصاحبها ضمن مدة السماحية من الإعدادات (يشمل الحذف الناعم)، أو فتح استثنائي
+drop policy if exists visits_update on public.visits;
+create policy visits_update on public.visits for update
+  using (supervisor_id = auth.uid() and public.is_active_user() and (
+    (status <> 'approved' and created_at > now() - public.grace_interval())
+    or (unlock_until is not null and unlock_until > now())))
+  with check (supervisor_id = auth.uid() and public.is_active_user());
+
+-- الحذف النهائي للأدمن فقط (من سلة المحذوفات)
+drop policy if exists visits_delete on public.visits;
+create policy visits_delete on public.visits for delete using (public.is_admin());
+
+-- الأدمن يستعيد نسخة احتياطية بزيارات مشرفين آخرين
+drop policy if exists visits_admin_insert on public.visits;
+create policy visits_admin_insert on public.visits for insert
+  with check (public.is_admin());
+
+-- حماية الحذف الناعم في الحارس: غير الأدمن لا يستعيد محذوفة ولا يحذف باسم غيره
+create or replace function public.guard_visit_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.supervisor_id := old.supervisor_id;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if auth.uid() is not null and not public.is_admin() then
+    new.status := old.status;
+    new.approved_by := old.approved_by;
+    new.approved_at := old.approved_at;
+    new.admin_comment := old.admin_comment;
+    new.unlock_until := old.unlock_until;
+    if old.deleted_at is not null then
+      new.deleted_at := old.deleted_at;
+      new.deleted_by := old.deleted_by;
+    elsif new.deleted_at is not null then
+      new.deleted_by := auth.uid();
+    end if;
+  end if;
+  if auth.uid() is not null and auth.uid() <> old.supervisor_id then
+    new.form_data := old.form_data;
+    new.school_name := old.school_name;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.total_score := old.total_score;
+    new.percentage := old.percentage;
+    new.rating := old.rating;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visits_guard_update on public.visits;
+create trigger visits_guard_update before update on public.visits
+  for each row execute function public.guard_visit_update();
+
+-- إدارة الإشعارات: حذف للأدمن أو صاحب الإشعار
+drop policy if exists notifications_delete on public.notifications;
+create policy notifications_delete on public.notifications for delete
+  using (public.is_admin() or user_id = auth.uid());
+grant delete on public.notifications to authenticated;
+
+-- منع التكرار في البيانات الأساسية (إن وُجدت مكررات حالية يُتخطى الفهرس مع تنبيه)
+do $$ begin
+  create unique index if not exists reference_specialist_employee_uq
+    on public.reference_records ((lower(data->>'employee_number')))
+    where kind = 'specialist' and coalesce(data->>'employee_number','') <> '';
+exception when others then
+  raise notice 'تخطي فهرس الرقم الوظيفي الفريد: توجد مكررات حالية يجب تنظيفها أولًا';
+end $$;
+do $$ begin
+  create unique index if not exists reference_school_name_code_uq
+    on public.reference_records ((lower(data->>'school_name')), (coalesce(data->>'school_code','')))
+    where kind = 'school' and coalesce(data->>'school_name','') <> '';
+exception when others then
+  raise notice 'تخطي فهرس المدرسة الفريد: توجد مكررات حالية يجب تنظيفها أولًا';
+end $$;
+
+-- ========== 11) المستخدمون والصلاحيات الدقيقة (مدمج في step13) ==========
+-- 5) صلاحيات دقيقة لكل مستخدم
+alter table public.profiles add column if not exists permissions jsonb not null default '{}'::jsonb;
+
+-- فحص صلاحية: المدير له كل شيء؛ غيره بحسب permissions، وعند غياب المفتاح
+-- تُستخدم قوالب الدور الافتراضية نفسها في الواجهة
+create or replace function public.has_perm(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case
+      when pr.role = 'admin' then true
+      when not pr.is_active then false
+      when pr.permissions ? p then (pr.permissions->>p)::boolean
+      when pr.role = 'senior' then p in ('createVisit','editOwn','deleteOwn','viewTeam',
+        'exportExcel','sharePdf','specialistEmail','activityLog')
+      else p in ('createVisit','editOwn','deleteOwn','exportExcel','sharePdf','specialistEmail')
+    end
+    from public.profiles pr where pr.id = auth.uid()), false);
+$$;
+
+-- حارس الملف الشخصي: غير الأدمن (ومن لا يملك إدارة المستخدمين) لا يغيّر
+-- دوره أو حالته أو صلاحياته أو هدفه أو مشرفه الأول
+create or replace function public.guard_profile_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.has_perm('manageUsers') then
+    if auth.uid() <> old.id then
+      raise exception 'لا يمكنك تعديل ملف مستخدم آخر';
+    end if;
+    new.id := old.id;
+    new.email := old.email;
+    new.full_name := old.full_name;
+    new.role := old.role;
+    new.is_active := old.is_active;
+    new.created_at := old.created_at;
+    new.phone := old.phone;
+    new.team_lead_id := old.team_lead_id;
+    new.monthly_target := old.monthly_target;
+    new.permissions := old.permissions;
+    -- يُسمح له فقط بإلغاء must_change_password بعد تغيير كلمة مروره
+    if new.must_change_password and not old.must_change_password then
+      new.must_change_password := old.must_change_password;
+    end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists profiles_guard_update on public.profiles;
+create trigger profiles_guard_update before update on public.profiles
+  for each row execute function public.guard_profile_update();
+drop policy if exists profiles_admin_write on public.profiles;
+create policy profiles_admin_write on public.profiles for all
+  using (public.has_perm('manageUsers')) with check (public.has_perm('manageUsers'));
+
+-- الزيارات: قراءة كل الزيارات/الفريق بالصلاحية، إنشاء/تعديل بالصلاحية
+drop policy if exists visits_select on public.visits;
+create policy visits_select on public.visits for select using (
+  public.is_admin() or public.has_perm('viewAll') or public.has_perm('trash')
+  or (deleted_at is null and supervisor_id = auth.uid() and public.is_active_user())
+  or (deleted_at is null and public.has_perm('viewTeam') and public.is_team_lead_of(supervisor_id)));
+drop policy if exists visits_insert on public.visits;
+create policy visits_insert on public.visits for insert
+  with check (supervisor_id = auth.uid() and public.is_active_user() and public.has_perm('createVisit'));
+drop policy if exists visits_update on public.visits;
+create policy visits_update on public.visits for update
+  using (supervisor_id = auth.uid() and public.is_active_user() and public.has_perm('editOwn') and (
+    (status <> 'approved' and created_at > now() - public.grace_interval())
+    or (unlock_until is not null and unlock_until > now())))
+  with check (supervisor_id = auth.uid() and public.is_active_user());
+drop policy if exists visits_admin_update on public.visits;
+create policy visits_admin_update on public.visits for update
+  using (public.is_admin() or public.has_perm('approve') or public.has_perm('unapprove')
+         or public.has_perm('deleteAny') or public.has_perm('trash') or public.has_perm('manageUsers'))
+  with check (public.is_admin() or public.has_perm('approve') or public.has_perm('unapprove')
+         or public.has_perm('deleteAny') or public.has_perm('trash') or public.has_perm('manageUsers'));
+drop policy if exists visits_delete on public.visits;
+create policy visits_delete on public.visits for delete
+  using (public.is_admin() or public.has_perm('trash'));
+drop policy if exists visits_admin_insert on public.visits;
+create policy visits_admin_insert on public.visits for insert
+  with check (public.is_admin() or public.has_perm('backup'));
+
+-- حارس الزيارة مع الصلاحيات: تغيير الحالة/الاعتماد بصلاحيته، ونقل الملكية
+-- لإدارة المستخدمين، والمحتوى لصاحبها فقط
+create or replace function public.guard_visit_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (public.is_admin() or public.has_perm('manageUsers')) then
+    new.supervisor_id := old.supervisor_id;
+  end if;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if auth.uid() is not null and not public.is_admin() then
+    if not public.has_perm('approve') and not public.has_perm('unapprove') then
+      new.status := old.status;
+      new.approved_by := old.approved_by;
+      new.approved_at := old.approved_at;
+      new.admin_comment := old.admin_comment;
+    end if;
+    if not public.has_perm('approve') and not public.has_perm('unapprove') then
+      new.unlock_until := old.unlock_until;
+    end if;
+    if old.deleted_at is not null and not public.has_perm('trash') then
+      new.deleted_at := old.deleted_at;
+      new.deleted_by := old.deleted_by;
+    elsif new.deleted_at is not null and old.deleted_at is null
+          and auth.uid() = old.supervisor_id and not public.has_perm('deleteOwn')
+          and not public.has_perm('deleteAny') then
+      new.deleted_at := null;
+      new.deleted_by := null;
+    elsif new.deleted_at is not null and old.deleted_at is null then
+      new.deleted_by := auth.uid();
+    end if;
+  end if;
+  if auth.uid() is not null and auth.uid() <> old.supervisor_id
+     and not public.has_perm('manageUsers') then
+    new.form_data := old.form_data;
+    new.school_name := old.school_name;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.total_score := old.total_score;
+    new.percentage := old.percentage;
+    new.rating := old.rating;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visits_guard_update on public.visits;
+create trigger visits_guard_update before update on public.visits
+  for each row execute function public.guard_visit_update();
+
+-- البيانات الأساسية والإعدادات وسجل النشاط بالصلاحية
+drop policy if exists reference_admin_write on public.reference_records;
+create policy reference_admin_write on public.reference_records for all
+  using (public.is_admin() or public.has_perm('referenceEdit'))
+  with check (public.is_admin() or public.has_perm('referenceEdit'));
+drop policy if exists form_config_admin_write on public.form_config;
+create policy form_config_admin_write on public.form_config for all
+  using (public.is_admin() or public.has_perm('editConfig'))
+  with check (public.is_admin() or public.has_perm('editConfig'));
+drop policy if exists form_config_history_admin on public.form_config_history;
+create policy form_config_history_admin on public.form_config_history for all
+  using (public.is_admin() or public.has_perm('editConfig'))
+  with check (public.is_admin() or public.has_perm('editConfig'));
+drop policy if exists activity_select on public.activity_log;
+create policy activity_select on public.activity_log for select using (
+  public.is_admin() or public.has_perm('activityLog') or user_id = auth.uid());
+
+-- ========== 12) حماية الأدمن الرئيسي (مدمج في step13) ==========
+-- 6) حماية الأدمن الرئيسي nho2966@gmail.com
+alter table public.profiles add column if not exists is_main_admin boolean not null default false;
+update public.profiles set is_main_admin = true, role = 'admin', is_active = true
+where lower(email) = 'nho2966@gmail.com';
+
+-- لا حذف لصف الأدمن الرئيسي ولا لحساب النفس
+drop policy if exists profiles_admin_write on public.profiles;
+drop policy if exists profiles_admin_insert on public.profiles;
+create policy profiles_admin_insert on public.profiles for insert
+  with check (public.has_perm('manageUsers') and not coalesce(is_main_admin,false));
+drop policy if exists profiles_admin_update on public.profiles;
+create policy profiles_admin_update on public.profiles for update
+  using (public.has_perm('manageUsers') or id = auth.uid())
+  with check (public.has_perm('manageUsers') or id = auth.uid());
+drop policy if exists profiles_admin_delete on public.profiles;
+create policy profiles_admin_delete on public.profiles for delete
+  using (public.has_perm('manageUsers') and not coalesce(is_main_admin,false) and id <> auth.uid());
+drop policy if exists profiles_self_update on public.profiles;
+
+-- الحارس: صف الأدمن الرئيسي لا يعدّله إلا هو نفسه، ولا أحد يمنح نفسه العلم
+create or replace function public.guard_profile_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.is_main_admin and auth.uid() is not null and auth.uid() <> old.id then
+    new.email := old.email;
+    new.full_name := old.full_name;
+    new.role := old.role;
+    new.is_active := old.is_active;
+    new.phone := old.phone;
+    new.team_lead_id := old.team_lead_id;
+    new.monthly_target := old.monthly_target;
+    new.permissions := old.permissions;
+    new.must_change_password := old.must_change_password;
+    new.is_main_admin := old.is_main_admin;
+    return new;
+  end if;
+  if auth.uid() is not null and auth.uid() <> old.id then
+    new.is_main_admin := old.is_main_admin;
+  end if;
+  if auth.uid() is not null and not public.has_perm('manageUsers') then
+    if auth.uid() <> old.id then
+      raise exception 'لا يمكنك تعديل ملف مستخدم آخر';
+    end if;
+    new.id := old.id;
+    new.email := old.email;
+    new.full_name := old.full_name;
+    new.role := old.role;
+    new.is_active := old.is_active;
+    new.created_at := old.created_at;
+    new.phone := old.phone;
+    new.team_lead_id := old.team_lead_id;
+    new.monthly_target := old.monthly_target;
+    new.permissions := old.permissions;
+    new.is_main_admin := old.is_main_admin;
+    if new.must_change_password and not old.must_change_password then
+      new.must_change_password := old.must_change_password;
+    end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists profiles_guard_update on public.profiles;
+create trigger profiles_guard_update before update on public.profiles
+  for each row execute function public.guard_profile_update();
+
+-- زيارات الأدمن الرئيسي لا تُنقل لغيره إلا بفعله هو
+create or replace function public.guard_visit_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.supervisor_id is distinct from old.supervisor_id then
+    if exists (select 1 from public.profiles p where p.id = old.supervisor_id and p.is_main_admin)
+       and auth.uid() is distinct from old.supervisor_id then
+      new.supervisor_id := old.supervisor_id;
+    elsif not (public.is_admin() or public.has_perm('manageUsers')) then
+      new.supervisor_id := old.supervisor_id;
+    end if;
+  end if;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if auth.uid() is not null and not public.is_admin() then
+    if not public.has_perm('approve') and not public.has_perm('unapprove') then
+      new.status := old.status;
+      new.approved_by := old.approved_by;
+      new.approved_at := old.approved_at;
+      new.admin_comment := old.admin_comment;
+      new.unlock_until := old.unlock_until;
+    end if;
+    if old.deleted_at is not null and not public.has_perm('trash') then
+      new.deleted_at := old.deleted_at;
+      new.deleted_by := old.deleted_by;
+    elsif new.deleted_at is not null and old.deleted_at is null
+          and auth.uid() = old.supervisor_id and not public.has_perm('deleteOwn')
+          and not public.has_perm('deleteAny') then
+      new.deleted_at := null;
+      new.deleted_by := null;
+    elsif new.deleted_at is not null and old.deleted_at is null then
+      new.deleted_by := auth.uid();
+    end if;
+  end if;
+  if auth.uid() is not null and auth.uid() <> old.supervisor_id
+     and not public.has_perm('manageUsers') then
+    new.form_data := old.form_data;
+    new.school_name := old.school_name;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.total_score := old.total_score;
+    new.percentage := old.percentage;
+    new.rating := old.rating;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visits_guard_update on public.visits;
+create trigger visits_guard_update before update on public.visits
+  for each row execute function public.guard_visit_update();
+
+
+-- ===== الاسم الظاهر + الدور المزدوج (step15) =====
+-- الخطوة 15: الاسم الظاهر + الدور المزدوج «مشرف + أدمن»
+-- آمن لإعادة التشغيل. يُشغَّل مرة واحدة في Supabase ← SQL Editor ← New query ← Run
+-- (بعد step14-final-all-in-one.sql الذي شغّله ناصر بنجاح)
+
+-- 1) عمود «يعمل كمشرف أيضًا» للمدير/المشرف الأول
+alter table public.profiles add column if not exists also_supervisor boolean not null default false;
+
+-- 2) ناصر: أدمن رئيسي + مشرف فعلي في الوقت نفسه
+update public.profiles
+set also_supervisor = true, is_main_admin = true, role = 'admin', is_active = true
+where lower(email) = 'nho2966@gmail.com';
+
+-- 3) الحارس: يسمح للمستخدم بتعديل اسمه الظاهر بنفسه،
+--    ويمنع تغيير also_supervisor إلا من مدير النظام/إدارة المستخدمين،
+--    وصف الأدمن الرئيسي لا يعدّله إلا هو نفسه
+create or replace function public.guard_profile_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.is_main_admin and auth.uid() is not null and auth.uid() <> old.id then
+    new.email := old.email;
+    new.full_name := old.full_name;
+    new.role := old.role;
+    new.is_active := old.is_active;
+    new.phone := old.phone;
+    new.team_lead_id := old.team_lead_id;
+    new.monthly_target := old.monthly_target;
+    new.permissions := old.permissions;
+    new.also_supervisor := old.also_supervisor;
+    new.must_change_password := old.must_change_password;
+    new.is_main_admin := old.is_main_admin;
+    return new;
+  end if;
+  if auth.uid() is not null and auth.uid() <> old.id then
+    new.is_main_admin := old.is_main_admin;
+  end if;
+  if auth.uid() is not null and not public.has_perm('manageUsers') then
+    if auth.uid() <> old.id then
+      raise exception 'لا يمكنك تعديل ملف مستخدم آخر';
+    end if;
+    -- يُسمح للمستخدم بتعديل اسمه الظاهر وكلمة مروره فقط
+    new.id := old.id;
+    new.email := old.email;
+    new.role := old.role;
+    new.is_active := old.is_active;
+    new.created_at := old.created_at;
+    new.phone := old.phone;
+    new.team_lead_id := old.team_lead_id;
+    new.monthly_target := old.monthly_target;
+    new.permissions := old.permissions;
+    new.also_supervisor := old.also_supervisor;
+    new.is_main_admin := old.is_main_admin;
+    if new.must_change_password and not old.must_change_password then
+      new.must_change_password := old.must_change_password;
+    end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists profiles_guard_update on public.profiles;
+create trigger profiles_guard_update before update on public.profiles
+  for each row execute function public.guard_profile_update();
+
+-- تحقق: يجب أن يظهر also_supervisor = true لحساب الأدمن الرئيسي
+select email, full_name, role, is_active, is_main_admin, also_supervisor
+from public.profiles order by created_at;
+-- الخطوة 16: خطة الزيارات (أسبوعية/شهرية) + اعتمادها + تنبيهاتها
+-- آمن لإعادة التشغيل. يُشغَّل مرة واحدة في Supabase ← SQL Editor ← New query ← Run
+-- (بعد step14-final-all-in-one.sql وstep15-name-dual-role.sql)
+
+-- 1) الجداول
+create table if not exists public.visit_plans (
+  id uuid primary key default gen_random_uuid(),
+  supervisor_id uuid not null references public.profiles (id) on delete cascade,
+  period_type text not null check (period_type in ('weekly','monthly')),
+  period_start date not null,
+  period_end date not null,
+  status text not null default 'draft' check (status in ('draft','pending','approved')),
+  approved_by uuid references public.profiles (id) on delete set null,
+  approved_at timestamptz,
+  submitted_by uuid references public.profiles (id) on delete set null,
+  submitted_at timestamptz,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (supervisor_id, period_type, period_start)
+);
+create table if not exists public.visit_plan_items (
+  id uuid primary key default gen_random_uuid(),
+  plan_id uuid not null references public.visit_plans (id) on delete cascade,
+  supervisor_id uuid not null references public.profiles (id) on delete cascade,
+  school_name text not null,
+  wilayat text not null default '',
+  specialist_name text not null default '',
+  visit_date date not null,
+  visit_time time,
+  goal text not null default '',
+  notes text not null default '',
+  status text not null default 'planned' check (status in ('planned','done','postponed','cancelled')),
+  linked_visit_id uuid references public.visits (id) on delete set null,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists visit_plan_items_sup_date_idx on public.visit_plan_items (supervisor_id, visit_date);
+create index if not exists visit_plan_items_plan_idx on public.visit_plan_items (plan_id);
+
+alter table public.visit_plans add column if not exists submitted_by uuid references public.profiles (id) on delete set null;
+alter table public.visit_plans add column if not exists submitted_at timestamptz;
+do $$ begin
+  alter table public.visit_plans drop constraint if exists visit_plans_status_check;
+  alter table public.visit_plans add constraint visit_plans_status_check
+    check (status in ('draft','pending','approved'));
+exception when others then null; end $$;
+
+-- 2) صلاحيات الخطة في قوالب الأدوار الافتراضية:
+--    المشرف الأول يعتمد خطط فريقه افتراضيًا، وإدارة خطط الجميع بصلاحية صريحة
+create or replace function public.has_perm(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case
+      when pr.role = 'admin' then true
+      when not pr.is_active then false
+      when pr.permissions ? p then (pr.permissions->>p)::boolean
+      when pr.role = 'senior' then p in ('createVisit','editOwn','deleteOwn','viewTeam',
+        'exportExcel','sharePdf','specialistEmail','activityLog','approve_visit_plan')
+      else p in ('createVisit','editOwn','deleteOwn','exportExcel','sharePdf','specialistEmail')
+    end
+    from public.profiles pr where pr.id = auth.uid()), false);
+$$;
+
+-- 3) من يرى خطة مشرف معين؟
+create or replace function public.can_view_plan(owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (
+    owner = auth.uid()
+    or public.is_admin()
+    or public.has_perm('manage_visit_plan')
+    or public.has_perm('approve_visit_plan')
+    or (public.has_perm('viewTeam') and public.is_team_lead_of(owner)));
+$$;
+create or replace function public.is_plan_manager() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (public.is_admin() or public.has_perm('manage_visit_plan'));
+$$;
+create or replace function public.can_edit_plan(owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (
+    owner = auth.uid() or public.is_admin() or public.has_perm('manage_visit_plan'));
+$$;
+
+-- 4) RLS
+alter table public.visit_plans enable row level security;
+alter table public.visit_plan_items enable row level security;
+drop policy if exists visit_plans_select on public.visit_plans;
+create policy visit_plans_select on public.visit_plans for select
+  using (public.can_view_plan(supervisor_id));
+drop policy if exists visit_plans_insert on public.visit_plans;
+create policy visit_plans_insert on public.visit_plans for insert
+  with check (public.can_edit_plan(supervisor_id));
+drop policy if exists visit_plans_update on public.visit_plans;
+create policy visit_plans_update on public.visit_plans for update
+  using (public.can_edit_plan(supervisor_id) or public.has_perm('approve_visit_plan'))
+  with check (public.can_edit_plan(supervisor_id) or public.has_perm('approve_visit_plan'));
+drop policy if exists visit_plans_delete on public.visit_plans;
+create policy visit_plans_delete on public.visit_plans for delete
+  using (public.can_edit_plan(supervisor_id) and (status = 'draft' or public.is_plan_manager()));
+
+drop policy if exists visit_plan_items_select on public.visit_plan_items;
+create policy visit_plan_items_select on public.visit_plan_items for select
+  using (public.can_view_plan(supervisor_id));
+-- الإضافة فقط في خطة مسودة (المعتمدة مقفلة حتى إلغاء الاعتماد)
+drop policy if exists visit_plan_items_insert on public.visit_plan_items;
+create policy visit_plan_items_insert on public.visit_plan_items for insert
+  with check (public.can_edit_plan(supervisor_id) and exists (
+    select 1 from public.visit_plans p
+    where p.id = plan_id and p.supervisor_id = supervisor_id
+      and (p.status = 'draft' or public.is_plan_manager())));
+drop policy if exists visit_plan_items_update on public.visit_plan_items;
+create policy visit_plan_items_update on public.visit_plan_items for update
+  using (public.can_edit_plan(supervisor_id))
+  with check (public.can_edit_plan(supervisor_id));
+drop policy if exists visit_plan_items_delete on public.visit_plan_items;
+create policy visit_plan_items_delete on public.visit_plan_items for delete
+  using (public.can_edit_plan(supervisor_id) and exists (
+    select 1 from public.visit_plans p where p.id = plan_id
+      and (p.status = 'draft' or public.is_plan_manager())));
+grant select, insert, update, delete on public.visit_plans, public.visit_plan_items to authenticated;
+
+-- 5) حارس الخطة: الاعتماد وإلغاؤه بصلاحيته فقط، ولا اعتماد ذاتي لغير الأدمن
+create or replace function public.guard_visit_plan_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.supervisor_id := old.supervisor_id;
+  new.period_type := old.period_type;
+  new.period_start := old.period_start;
+  new.period_end := old.period_end;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if new.status is distinct from old.status then
+    if old.status = 'draft' and new.status = 'pending' then
+      -- إرسال للاعتماد: صاحب الخطة أو مدير الخطة
+      if not public.can_edit_plan(old.supervisor_id) then
+        raise exception 'لا يمكنك إرسال خطة مشرف آخر للاعتماد';
+      end if;
+      new.submitted_by := auth.uid();
+      new.submitted_at := now();
+      new.approved_by := null;
+      new.approved_at := null;
+    elsif new.status = 'approved' and old.status in ('draft','pending') then
+      if not (public.is_admin() or public.has_perm('approve_visit_plan')) then
+        raise exception 'ليست لديك صلاحية اعتماد خطة الزيارات';
+      end if;
+      new.approved_by := auth.uid();
+      new.approved_at := now();
+      new.submitted_by := old.submitted_by;
+      new.submitted_at := old.submitted_at;
+    elsif new.status = 'draft' and old.status in ('pending','approved') then
+      -- سحب الإرسال لصاحبها، وإلغاء الاعتماد/الإرجاع لصاحب صلاحية الاعتماد
+      if old.status = 'approved'
+         and not (public.is_admin() or public.has_perm('approve_visit_plan')) then
+        raise exception 'الخطة معتمدة؛ إلغاء الاعتماد للأدمن أو صاحب صلاحية الاعتماد فقط';
+      end if;
+      if old.status = 'pending'
+         and not (public.can_edit_plan(old.supervisor_id)
+                  or public.is_admin() or public.has_perm('approve_visit_plan')) then
+        raise exception 'لا يمكنك إرجاع هذه الخطة إلى مسودة';
+      end if;
+      new.approved_by := null;
+      new.approved_at := null;
+      new.submitted_by := null;
+      new.submitted_at := null;
+    else
+      raise exception 'انتقال حالة غير مسموح لخطة الزيارات';
+    end if;
+  else
+    new.approved_by := old.approved_by;
+    new.approved_at := old.approved_at;
+    new.submitted_by := old.submitted_by;
+    new.submitted_at := old.submitted_at;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visit_plans_guard_update on public.visit_plans;
+create trigger visit_plans_guard_update before update on public.visit_plans
+  for each row execute function public.guard_visit_plan_update();
+
+-- 6) حارس بنود الخطة: في الخطة المعتمدة لا يُعدَّل إلا حالة التنفيذ والربط بزيارة
+create or replace function public.guard_visit_plan_item() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare plan_status text;
+begin
+  if tg_op = 'DELETE' then
+    select status into plan_status from public.visit_plans where id = old.plan_id;
+    if plan_status <> 'draft' and not public.is_plan_manager() then
+      raise exception 'الخطة ليست مسودة ومقفلة على المشرف؛ التعديل للأدمن/صاحب صلاحية إدارة الخطة أو بعد إلغاء الاعتماد';
+    end if;
+    return old;
+  end if;
+  select status into plan_status from public.visit_plans where id = new.plan_id;
+  if tg_op = 'INSERT' then
+    if plan_status <> 'draft' and not public.is_plan_manager() then
+      raise exception 'الخطة ليست مسودة ومقفلة على المشرف؛ التعديل للأدمن/صاحب صلاحية إدارة الخطة أو بعد إلغاء الاعتماد';
+    end if;
+    new.created_by := coalesce(new.created_by, auth.uid());
+    return new;
+  end if;
+  new.plan_id := old.plan_id;
+  new.supervisor_id := old.supervisor_id;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if plan_status <> 'draft' and not public.is_plan_manager() then
+    -- للمشرف يُسمح فقط بتحديث حالة التنفيذ والربط بالزيارة المنفذة
+    new.school_name := old.school_name;
+    new.wilayat := old.wilayat;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.visit_time := old.visit_time;
+    new.goal := old.goal;
+    new.notes := old.notes;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visit_plan_items_guard on public.visit_plan_items;
+create trigger visit_plan_items_guard before insert or update or delete on public.visit_plan_items
+  for each row execute function public.guard_visit_plan_item();
+
+-- تحقق: يجب أن يظهر الجدولان وعدد سياساتهما
+select 'visit_plans' as table_name, count(*) as policies from pg_policies
+  where schemaname = 'public' and tablename = 'visit_plans'
+union all
+select 'visit_plan_items', count(*) from pg_policies
+  where schemaname = 'public' and tablename = 'visit_plan_items';
+
+
+-- ===== الإرسال الآلي PDF بالبريد (step18) =====
+-- الخطوة 18: الإرسال الآلي لاستمارة الزيارة PDF بالبريد للأخصائي بعد انتهاء السماحية
+-- آمن لإعادة التشغيل. يُشغَّل مرة واحدة في Supabase ← SQL Editor ← New query ← Run
+-- (بعد step14 وstep17 اللذين شغّلهما ناصر بنجاح). لا أسرار في هذا الملف.
+-- قبل الجدولة: ضع سرّين بنفسك ولا ترسلهما في المحادثة:
+--   1) Edge Functions ← Secrets: ‏RESEND_API_KEY وCRON_SECRET (قيمة عشوائية طويلة تختارها)
+--   2) SQL Editor: شغّل سطر Vault في دليل الإعداد بنفس قيمة CRON_SECRET
+
+-- 1) أعمدة حالة إرسال التقرير في الزيارة
+alter table public.visits add column if not exists report_pdf_path text;
+alter table public.visits add column if not exists report_pdf_updated_at timestamptz;
+alter table public.visits add column if not exists report_email_to text;
+alter table public.visits add column if not exists report_email_status text not null default 'pending';
+alter table public.visits add column if not exists report_email_sent_at timestamptz;
+alter table public.visits add column if not exists report_email_attempts int not null default 0;
+alter table public.visits add column if not exists report_email_error text;
+alter table public.visits add column if not exists report_email_next_retry_at timestamptz;
+alter table public.visits add column if not exists report_email_resend_id text;
+do $$ begin
+  alter table public.visits add constraint visits_report_email_status_check
+    check (report_email_status in ('pending','sending','sent','failed'));
+exception when duplicate_object then null; end $$;
+create index if not exists visits_report_email_idx
+  on public.visits (report_email_status, report_email_next_retry_at)
+  where deleted_at is null and report_pdf_path is not null;
+
+-- 2) Bucket خاص لتقارير PDF (المسار: <supervisor_id>/<visit_id>.pdf)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('visit-reports', 'visit-reports', false, 10485760, array['application/pdf'])
+on conflict (id) do update
+  set public = false, file_size_limit = 10485760,
+      allowed_mime_types = array['application/pdf'];
+
+drop policy if exists visit_reports_owner_insert on storage.objects;
+create policy visit_reports_owner_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'visit-reports' and public.is_active_user()
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text));
+drop policy if exists visit_reports_owner_update on storage.objects;
+create policy visit_reports_owner_update on storage.objects for update to authenticated
+  using (bucket_id = 'visit-reports' and public.is_active_user()
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text))
+  with check (bucket_id = 'visit-reports' and public.is_active_user()
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text));
+drop policy if exists visit_reports_owner_select on storage.objects;
+create policy visit_reports_owner_select on storage.objects for select to authenticated
+  using (bucket_id = 'visit-reports' and public.is_active_user()
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text));
+drop policy if exists visit_reports_owner_delete on storage.objects;
+create policy visit_reports_owner_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'visit-reports' and public.is_admin());
+
+-- 3) الجدولة: pg_cron يستدعي Edge Function كل 15 دقيقة عبر pg_net
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+do $$
+declare
+  v_secret text;
+  v_url text := 'https://krfpzytyjxwyaulplrrx.supabase.co/functions/v1/send-visit-reports';
+begin
+  select decrypted_secret into v_secret
+    from vault.decrypted_secrets where name = 'auto_email_cron_secret' limit 1;
+  if v_secret is null then
+    raise notice 'لم يُجدول الإرسال بعد: أنشئ سر Vault باسم auto_email_cron_secret بنفس قيمة CRON_SECRET ثم أعد تشغيل هذا الملف.';
+    return;
+  end if;
+  perform cron.unschedule('send-visit-reports')
+    where exists (select 1 from cron.job where jobname = 'send-visit-reports');
+  perform cron.schedule('send-visit-reports', '*/15 * * * *', format(
+    $job$select net.http_post(
+      url := %L,
+      headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',%L),
+      body := '{}'::jsonb)$job$, v_url, v_secret));
+  raise notice 'جُدول الإرسال الآلي كل 15 دقيقة ✓';
+end $$;
+
+-- تحقق: أعمدة الحالة والـBucket والجدولة
+select column_name from information_schema.columns
+ where table_schema = 'public' and table_name = 'visits'
+   and column_name like 'report_%' order by column_name;
+select id, public from storage.buckets where id = 'visit-reports';
+select jobname, schedule, active from cron.job where jobname = 'send-visit-reports';
