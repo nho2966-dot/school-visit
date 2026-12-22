@@ -692,8 +692,8 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <div class="toolbar">
 <select id="planSupFilter" class="hidden" aria-label="المشرف"></select>
 <select id="planSchoolTypeFilter" aria-label="تصنيف المدرسة"><option value="">كل تصنيفات المدارس</option><option>حكومية</option><option>خاصة</option></select><select id="planStatusFilter" aria-label="حالة البند"><option value="">كل الحالات</option><option value="planned">مخططة</option><option value="done">منفذة</option><option value="postponed">مؤجلة</option><option value="cancelled">ملغاة</option></select>
-<button type="button" class="secondary" onclick="downloadPlanTemplate()">⬇️ قالب Excel</button>
-<label class="muted">استيراد خطة <input type="file" id="planImportFile" accept=".xlsx,.xls,.csv"></label>
+<button type="button" class="secondary" onclick="downloadPlanTemplate()">⬇️ تنزيل قالب خطة Excel</button>
+<button type="button" class="secondary" onclick="document.getElementById('planImportFile').click()">📥 استيراد خطة</button><input type="file" id="planImportFile" accept=".xlsx,.xls,.csv" class="hidden">
 <button type="button" class="secondary" onclick="exportPlanExcel()">تصدير Excel</button>
 <button type="button" class="ghost" onclick="exportPlanCsv()">CSV</button>
 <button type="button" class="secondary" onclick="window.print()">🖨️ طباعة / PDF</button>
@@ -964,7 +964,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-12";
+const APP_VERSION="2026.12.22-13";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4593,8 +4593,11 @@ function unapprovePlan(){ if(confirm("إلغاء اعتماد الخطة وإع�
 function withdrawPlan(){ changePlanStatus("draft"); }
 /* استيراد/تصدير الخطة */
 function downloadPlanTemplate(){
-  const rows=[{"المشرف":"اسم المشرف أو بريده","المدرسة":"مدرسة مثال","تصنيف المدرسة":"حكومية","الولاية":"الرستاق","الأخصائي":"أخصائي مثال",
-    "تاريخ الزيارة":"2026-12-28","الوقت":"09:00","الهدف":"زيارة إشرافية عامة","ملاحظات":"","الحالة":"مخططة"}];
+  const base={"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال","رمز المدرسة":"1234","تصنيف المدرسة":"حكومية","الولاية":"الرستاق","الأخصائي":"أخصائي مثال","الوقت":"09:00","الهدف":"زيارة إشرافية عامة","ملاحظات":"","الحالة":"مخططة","زيارة مستحدثة":"لا"};
+  const rows=[{...base,"نوع الخطة":"أسبوعية","تاريخ الزيارة":"2026-12-28"},
+    {...base,"نوع الخطة":"شهرية","تاريخ الزيارة":"2027-01-05"},
+    {...base,"نوع الخطة":"فصلية","تاريخ الزيارة":"2027-02-08"},
+    {...base,"نوع الخطة":"سنوية","تاريخ الزيارة":"2027-03-01","زيارة مستحدثة":"نعم","الهدف":"زيارة مستحدثة"}];
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"خطة الزيارات"); XLSX.writeFile(wb,"قالب-خطة-الزيارات.xlsx");
 }
@@ -4603,8 +4606,9 @@ function planExportRows(){ return planVisibleItems().map(it=>({
   "نوع الزيارة":visitTypeLabel(typeOfSchoolType(schoolTypeByName(it.school_name))),"الولاية":it.wilayat||"",
   "الأخصائي":it.specialist_name||"","تاريخ الزيارة":it.visit_date,
   "الوقت":it.visit_time?String(it.visit_time).slice(0,5):"","الهدف":it.goal||"",
-  "ملاحظات":it.notes||"","الحالة":PLAN_STATUS[it.status]||it.status,
-  "تصنيف الخطة":PLAN_TYPE_LABEL[planType]||planType})); }
+  "ملاحظات":it.notes||"","الحالة":PLAN_STATUS[it.status]||it.status,"زيارة مستحدثة":it.is_adhoc?"نعم":"لا",
+  "رمز المدرسة":referenceRecords.find(r=>r.kind==="school"&&r.data.school_name===it.school_name)?.data.school_code||"",
+  "نوع الخطة":PLAN_TYPE_LABEL[planType]||planType,"تصنيف الخطة":PLAN_TYPE_LABEL[planType]||planType})); }
 function exportPlanExcel(){ const rows=planExportRows();
   if(!rows.length){ toast("لا توجد بنود لتصديرها.",true); return; }
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
@@ -4637,12 +4641,17 @@ async function handlePlanImport(file){
     const get=(r,keys)=>{ for(const k of keys) if(r[k]!==undefined&&String(r[k]).trim()!=="") return r[k]; return ""; };
     planImportRows=[]; const errors=[];
     raw.forEach((r,i)=>{
-      const supTxt=String(get(r,["المشرف","اسم المشرف","بريد المشرف","الإيميل"])).trim();
+      const supTxt=String(get(r,["بريد المشرف","المشرف","اسم المشرف","الإيميل","supervisor_email"])).trim();
+      const supName=String(get(r,["اسم المشرف","المشرف"])).trim();
       let sup=null;
-      if(supTxt) sup=profilesAll.find(p=>p.email?.toLowerCase()===supTxt.toLowerCase()
-        ||cleanName(p.full_name,p.email)===supTxt);
+      if(supTxt||supName) sup=profilesAll.find(p=>p.email?.toLowerCase()===supTxt.toLowerCase())
+        ||profilesAll.find(p=>cleanName(p.full_name,p.email)===supName||cleanName(p.full_name,p.email)===supTxt);
       else sup=currentProfile;
-      const school=String(get(r,["المدرسة","اسم المدرسة"])).trim();
+      let school=String(get(r,["المدرسة","اسم المدرسة","school_name"])).trim();
+      const schoolCode=String(get(r,["رمز المدرسة","school_code","code"])).trim();
+      const schoolRec=referenceRecords.find(x=>x.kind==="school"&&((schoolCode&&String(x.data.school_code||"")===schoolCode)||(school&&x.data.school_name===school)));
+      if(schoolCode&&!schoolRec){ errors.push("صف "+(i+2)+": رمز مدرسة غير معروف «"+schoolCode+"»"); return; }
+      if(schoolRec) school=schoolRec.data.school_name||school;
       const date=parsePlanDateCell(get(r,["تاريخ الزيارة","التاريخ"]));
       if(!school&&!date) return;
       if(!sup){ errors.push("صف "+(i+2)+": مشرف غير معروف «"+supTxt+"»"); return; }
@@ -4654,36 +4663,58 @@ async function handlePlanImport(file){
       const status=Object.entries(PLAN_STATUS).find(([,v])=>v===statusTxt)?.[0]||"planned";
       let time=String(get(r,["الوقت"])).trim();
       const tm=time.match(/(\d{1,2}):(\d{2})/); time=tm?tm[1].padStart(2,"0")+":"+tm[2]:null;
-      planImportRows.push({supervisor_id:sup.id,school_name:school,
+      const typeTxt=String(get(r,["نوع الخطة","تصنيف الخطة","period_type"])).trim();
+      const typeMap={"أسبوعية":"weekly","اسبوعية":"weekly","weekly":"weekly","شهرية":"monthly","monthly":"monthly","فصلية":"semester","semester":"semester","سنوية":"yearly","yearly":"yearly","annual":"yearly"};
+      const rowType=typeMap[typeTxt]||(typeTxt?"":planType);
+      if(!rowType){ errors.push("صف "+(i+2)+": نوع خطة غير معروف «"+typeTxt+"» (أسبوعية/شهرية/فصلية/سنوية)"); return; }
+      const adhocTxt=String(get(r,["زيارة مستحدثة","مستحدثة","is_adhoc"])).trim().toLowerCase();
+      const is_adhoc=["نعم","yes","true","1","مستحدثة"].includes(adhocTxt);
+      planImportRows.push({supervisor_id:sup.id,school_name:school,period_type:rowType,is_adhoc,
         wilayat:String(get(r,["الولاية"])).trim()||info.wilayat,
         specialist_name:String(get(r,["الأخصائي","اسم الأخصائي"])).trim()||info.specialist,
         visit_date:date,visit_time:time,goal:String(get(r,["الهدف","نوع الزيارة"])).trim(),
         notes:String(get(r,["ملاحظات"])).trim(),status});
     });
-    const planInfo=dedupeByKey(planImportRows,r=>[r.supervisor_id,String(r.school_name).trim().toLowerCase(),r.visit_date,r.visit_time||""].join("\u0000"));
+    const planInfo=dedupeByKey(planImportRows,r=>[r.supervisor_id,r.period_type,String(r.school_name).trim().toLowerCase(),r.visit_date,r.visit_time||""].join("\u0000"));
     planImportRows=planInfo.rows;
-    box.innerHTML="<p>بنود صالحة: <b>"+planImportRows.length+"</b>"+(planInfo.merged?" بعد دمج <b>"+planInfo.merged+"</b> بندًا مكررًا داخل الملف":"")+" — ستُصنَّف خططها كـ"
-      +(PLAN_TYPE_LABEL[planType]||planType)+" بحسب تاريخ كل بند.</p>"
+    const byType={}; planImportRows.forEach(r=>byType[r.period_type]=(byType[r.period_type]||0)+1);
+    box.innerHTML="<p>معاينة استيراد الخطة — بنود صالحة: <b>"+planImportRows.length+"</b>"+(planInfo.merged?" بعد دمج <b>"+planInfo.merged+"</b> بندًا مكررًا داخل الملف":"")
+      +" ("+Object.entries(byType).map(([t,c])=>(PLAN_TYPE_LABEL[t]||t)+": "+c).join("، ")+"). اختر الدمج أو الاستبدال ثم أكّد الحفظ.</p>"
       +(errors.length?"<div class='alerts'><b>أخطاء:</b><ul style='margin:6px 0;padding-inline-start:18px'>"
         +errors.map(e=>"<li>"+esc(e)+"</li>").join("")+"</ul></div>":"")
-      +(planImportRows.length?'<div style="overflow-x:auto"><table><thead><tr><th>المشرف</th><th>المدرسة</th><th>التاريخ</th><th>الهدف</th></tr></thead><tbody>'
-        +planImportRows.slice(0,15).map(r=>"<tr><td>"+esc(profileName(r.supervisor_id,""))+"</td><td>"+esc(r.school_name)
-          +"</td><td>"+esc(r.visit_date)+"</td><td>"+esc(r.goal)+"</td></tr>").join("")+"</tbody></table></div>"
-        +'<div class="actions" style="justify-content:flex-start"><button type="button" onclick="savePlanImport()">حفظ البنود المستوردة</button></div>':"");
+      +(planImportRows.length?'<div style="overflow-x:auto"><table><thead><tr><th>المشرف</th><th>نوع الخطة</th><th>المدرسة</th><th>التاريخ</th><th>مستحدثة</th><th>الهدف</th></tr></thead><tbody>'
+        +planImportRows.slice(0,15).map(r=>"<tr><td>"+esc(profileName(r.supervisor_id,""))+"</td><td>"+esc(PLAN_TYPE_LABEL[r.period_type]||r.period_type)+"</td><td>"+esc(r.school_name)
+          +"</td><td>"+esc(r.visit_date)+"</td><td>"+(r.is_adhoc?"نعم":"لا")+"</td><td>"+esc(r.goal)+"</td></tr>").join("")+"</tbody></table></div>"
+        +'<div class="toolbar"><label>طريقة الاستيراد <select id="planImportMode"><option value="merge">دمج مع الحالي (تخطّي المكرر)</option><option value="replace">استبدال بنود الخطط الواردة</option></select></label><button type="button" onclick="savePlanImport()">تأكيد حفظ البنود المستوردة</button><button type="button" class="ghost" onclick="planImportRows=[];document.getElementById(\'planImportPreview\').innerHTML=\'\'">إلغاء المعاينة</button></div>':"");
   }catch(e){ box.innerHTML=""; toast("تعذّرت قراءة ملف الخطة: "+e.message,true); }
 }
 async function savePlanImport(){
   if(!planImportRows.length) return;
-  let ok=0; const errs=[];
+  const mode=$("planImportMode")?.value||"merge";
+  if(mode==="replace"&&!confirm("استبدال بنود الخطط الواردة في الملف؟ ستُحذف بنودها الحالية أولًا.")) return;
+  let ok=0,skipped=0; const errs=[]; const replaced=new Set();
   for(const r of planImportRows){
-    try{ const plan=await ensurePlan(r.supervisor_id,planType,r.visit_date);
-      if(plan.status!=="draft"&&!planManager()){ errs.push(r.school_name+" "+r.visit_date+": الخطة ليست مسودة"); continue; }
-      const {data,error}=await sb.from("visit_plan_items").insert({...r,plan_id:plan.id,created_by:currentUser.id}).select().single();
-      if(error) throw error; planItems.push(data); ok++;
+    try{ const plan=await ensurePlan(r.supervisor_id,r.period_type||planType,r.visit_date);
+      if(plan.status!=="draft"&&!planManager()&&!r.is_adhoc){ errs.push(r.school_name+" "+r.visit_date+": الخطة ليست مسودة"); continue; }
+      if(mode==="replace"&&!replaced.has(plan.id)){
+        if(plan.status!=="draft"&&!planManager()){ errs.push(r.school_name+": لا يمكن استبدال خطة غير مسودة"); continue; }
+        const {error:delErr}=await sb.from("visit_plan_items").delete().eq("plan_id",plan.id);
+        if(delErr) throw delErr;
+        planItems=planItems.filter(it=>it.plan_id!==plan.id); replaced.add(plan.id);
+      }
+      if(mode==="merge"&&planItems.some(it=>it.plan_id===plan.id&&it.school_name===r.school_name&&it.visit_date===r.visit_date&&String(it.visit_time||"").slice(0,5)===String(r.visit_time||"").slice(0,5))){ skipped++; continue; }
+      const {period_type,...row}=r;
+      let ins=await sb.from("visit_plan_items").insert({...row,plan_id:plan.id,created_by:currentUser.id}).select().single();
+      if(ins.error&&/is_adhoc/.test(ins.error.message||"")){
+        if(r.is_adhoc) throw new Error("الزيارة المستحدثة تحتاج تشغيل step21-school-groups.sql مرة واحدة");
+        const {is_adhoc,...row2}=row;
+        ins=await sb.from("visit_plan_items").insert({...row2,plan_id:plan.id,created_by:currentUser.id}).select().single();
+      }
+      if(ins.error) throw ins.error; planItems.push(ins.data); ok++;
     }catch(e){ errs.push(r.school_name+": "+friendlyImportError(e)); }
   }
-  logActivity("plan_import",{count:ok,errors:errs.length,period_type:planType});
-  toast("استُورد "+ok+" بندًا ✓"+(errs.length?" — تعذّر "+errs.length:""),!!errs.length&&!ok);
+  logActivity("plan_import",{count:ok,skipped,errors:errs.length,mode});
+  toast("استُورد "+ok+" بندًا ✓"+(skipped?" — تخطّي "+skipped+" مكررًا":"")+(errs.length?" — تعذّر "+errs.length:""),!!errs.length&&!ok);
   if(errs.length) $("planImportPreview").innerHTML="<div class='alerts'><b>لم تُستورد:</b><ul style='margin:6px 0;padding-inline-start:18px'>"
     +errs.map(e=>"<li>"+esc(e)+"</li>").join("")+"</ul></div>";
   else $("planImportPreview").innerHTML="";
@@ -4819,10 +4850,10 @@ async function renderSchoolLinks(){
   +'<button type="button" class="danger" onclick="deleteSchoolGroup()">حذف المجموعة</button></div>'
   +(linkState.groupsLoaded?"":'<p class="muted">⚠️ المجموعات المسماة تحتاج تشغيل step21-school-groups.sql مرة واحدة في SQL Editor.</p>')
   +'<div class="toolbar"><button type="button" class="secondary" onclick="exportLinksExcel()">📗 تصدير الربط Excel</button>'
-  +'<button type="button" class="ghost" onclick="downloadLinksTemplate()">📄 قالب الاستيراد</button>'
-  +'<label class="muted">استيراد الربط <input type="file" id="linkImportFile" accept=".xlsx,.xls,.csv"></label>'
+  +'<button type="button" class="ghost" onclick="downloadLinksTemplate()">📄 تنزيل قالب ربط Excel</button>'
+  +'<button type="button" class="secondary" onclick="document.getElementById(\'linkImportFile\').click()">📥 استيراد الربط</button><input type="file" id="linkImportFile" accept=".xlsx,.xls,.csv" class="hidden">'
   +'<select id="linkImportMode"><option value="merge">دمج مع الحالي</option><option value="replace">استبدال ربط المشرفين الواردين</option></select></div>'
-  +'<p id="linkStatus" class="muted"></p><div id="linkList"></div>'
+  +'<p id="linkStatus" class="muted"></p><div id="linkImportPreview"></div><div id="linkList"></div>'
   +'<div class="card"><h3>📊 ملخص الربط</h3>'
   +'<p>'+people.map(p=>esc(displayName(p))+": <b>"+assignedForSupervisor(p.id).length+"</b>").join("، ")+"</p>"
   +'<p><b>مدارس غير مرتبطة ('+unlinked.length+"):</b> "+(unlinked.map(r=>esc(r.data.school_name)).join("، ")||"لا يوجد")+"</p>"
@@ -4949,41 +4980,60 @@ function exportLinksExcel(){
   XLSX.utils.book_append_sheet(wb,ws,"ربط المشرفين بالمدارس");
   XLSX.writeFile(wb,"ربط-المشرفين-بالمدارس.xlsx"); }
 function downloadLinksTemplate(){
-  const rows=[{"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال","رمز المدرسة":"1234"}];
+  const rows=[{"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال","رمز المدرسة":"1234"},{"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال ثانية","رمز المدرسة":"5678"}];
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"ربط المشرفين بالمدارس");
   XLSX.writeFile(wb,"قالب-ربط-المشرفين-بالمدارس.xlsx"); }
+let linkImportState=null;
 async function importLinksExcel(file){
   if(!canLinkSchools()){ toast("ليست لديك صلاحية ربط المشرفين بالمدارس.",true); return; }
-  const st=$("linkStatus"); if(st) st.textContent="جارٍ قراءة ملف الربط...";
+  const st=$("linkStatus"),box=$("linkImportPreview");
+  if(st) st.textContent="جارٍ قراءة ملف الربط...";
   try{
     const buf=await file.arrayBuffer();
     const wb=XLSX.read(buf,{type:"array"});
     const raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
     const pick=(row,keys)=>{ for(const k of keys){ const v=String(row[k]??"").trim(); if(v) return v; } return ""; };
-    const bySup=new Map(); let skipped=0;
-    raw.forEach(row=>{
+    const bySup=new Map(); const errors=[];
+    raw.forEach((row,i)=>{
       const email=pick(row,["بريد المشرف","البريد الإلكتروني","email","supervisor_email"]).toLowerCase();
       const supName=pick(row,["اسم المشرف","المشرف","supervisor","supervisor_name"]);
-      const p=supervisors.find(x=>email&&String(x.email||"").toLowerCase()===email)
-        ||supervisors.find(x=>supName&&displayName(x)===supName);
       const code=pick(row,["رمز المدرسة","school_code","code"]);
       const sname=pick(row,["اسم المدرسة","المدرسة","school_name","school"]);
+      if(!email&&!supName&&!code&&!sname) return;
+      const p=supervisors.find(x=>email&&String(x.email||"").toLowerCase()===email)
+        ||supervisors.find(x=>supName&&displayName(x)===supName);
+      if(!p){ errors.push("صف "+(i+2)+": مشرف غير معروف «"+(email||supName||"فارغ")+"»"); return; }
       const r=allSchoolRecords().find(x=>code&&String(x.data.school_code||"")===code)
         ||allSchoolRecords().find(x=>sname&&x.data.school_name===sname);
-      if(!p||!r){ skipped++; return; }
+      if(!r){ errors.push("صف "+(i+2)+": مدرسة غير معروفة «"+(code||sname||"فارغة")+"»"); return; }
       if(!bySup.has(p.id)) bySup.set(p.id,new Set());
       bySup.get(p.id).add(r.external_key);
     });
-    if(!bySup.size) throw new Error("لم يُطابَق أي صف بمشرف ومدرسة معروفين. تحقق من البريد ورمز/اسم المدرسة.");
-    const mode=$("linkImportMode")?.value||"merge";
-    let total=0;
-    for(const [supId,keys] of bySup){ await writeLinks(supId,keys,mode==="replace"?"replace":"add"); total+=keys.size; }
-    logActivity("supervisor_schools_import",{supervisors:bySup.size,count:total,mode,skipped});
-    toast("استُورد الربط: "+total+" مدرسة لـ"+bySup.size+" مشرفًا"+(skipped?" (تخطّي "+skipped+" صفًا غير مطابق)":"")+" ✓");
-    linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
+    const total=[...bySup.values()].reduce((a,v)=>a+v.size,0);
+    linkImportState={bySup,errors,total};
+    if(box) box.innerHTML="<div class='card'><p>معاينة استيراد الربط — روابط صالحة: <b>"+total+"</b> لـ<b>"+bySup.size+"</b> مشرفًا. اختر الدمج أو الاستبدال ثم أكّد الحفظ.</p>"
+      +(errors.length?"<div class='alerts'><b>أخطاء صفوف:</b><ul style='margin:6px 0;padding-inline-start:18px'>"+errors.map(e=>"<li>"+esc(e)+"</li>").join("")+"</ul></div>":"")
+      +(total?'<div style="overflow-x:auto"><table><thead><tr><th>المشرف</th><th>عدد المدارس</th><th>المدارس</th></tr></thead><tbody>'
+        +[...bySup.entries()].map(([id,keys])=>"<tr><td>"+esc(profileName(id,""))+"</td><td>"+keys.size+"</td><td>"+esc(allSchoolRecords().filter(r=>keys.has(r.external_key)).map(r=>r.data.school_name).slice(0,8).join("، "))+"</td></tr>").join("")
+        +'</tbody></table></div><div class="toolbar"><label>طريقة الاستيراد <select id="linkImportModePreview"><option value="merge"'+(($("linkImportMode")?.value||"merge")==="merge"?" selected":"")+'>دمج مع الحالي</option><option value="replace"'+(($("linkImportMode")?.value)==="replace"?" selected":"")+'>استبدال ربط المشرفين الواردين</option></select></label><button type="button" onclick="saveLinkImport()">تأكيد حفظ الربط المستورد</button><button type="button" class="ghost" onclick="linkImportState=null;document.getElementById(\'linkImportPreview\').innerHTML=\'\'">إلغاء المعاينة</button></div>':"")
+      +"</div>";
+    if(st) st.textContent=total?"راجع المعاينة ثم أكّد الحفظ.":"لا روابط صالحة في الملف.";
+  }catch(e){ if(st) st.textContent="تعذّرت قراءة ملف الربط: "+e.message; }
+}
+async function saveLinkImport(){
+  if(!canLinkSchools()||!linkImportState?.total) return;
+  const mode=$("linkImportModePreview")?.value||$("linkImportMode")?.value||"merge";
+  if(mode==="replace"&&!confirm("استبدال ربط المشرفين الواردين في الملف بروابط الملف فقط؟")) return;
+  const st=$("linkStatus"); if(st) st.textContent="جارٍ حفظ الربط المستورد...";
+  try{ let total=0;
+    for(const [supId,keys] of linkImportState.bySup){ await writeLinks(supId,keys,mode==="replace"?"replace":"add"); total+=keys.size; }
+    logActivity("supervisor_schools_import",{supervisors:linkImportState.bySup.size,count:total,mode,errors:linkImportState.errors.length});
+    toast("استُورد الربط: "+total+" مدرسة لـ"+linkImportState.bySup.size+" مشرفًا ✓");
+    linkImportState=null; linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
   }catch(e){ if(st) st.textContent="تعذّر استيراد الربط: "+e.message; }
 }
+
 /* توليد خطة مرنة من المدارس المرتبطة */
 function linkedSchoolRecords(supId){
   const linked=assignedForSupervisor(supId),keys=linkedKeys(linked);
@@ -5924,6 +5974,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-13":["استيراد الخطة والربط صارا بزر ظاهر وقالب Excel عربي ومعاينة وأخطاء صفوف ودمج أو استبدال: قالب الخطة يدعم الأنواع الأربعة أسبوعية وشهرية وفصلية وسنوية والزيارة المستحدثة والمشرف بالبريد أو الاسم والمدرسة بالرمز أو الاسم، واستيراد الربط يعاين روابط كل مشرف قبل تأكيد الحفظ."],
  "2026.12.22-12":["خيارات ربط المشرف بالمدارس وتوليد الخطة صارت أكثر مرونة: ربط سريع بنقرة لولاية كاملة أو تصنيف أو جنس طلبة، تحديد بالسحب وShift+نقر وعكس التحديد وفرز وتصفية بالحالة، نقل المدارس بين المشرفين ونسخ الربط وإلغاء جماعي، استيراد/تصدير الربط Excel مع قالب، وحفظ مجموعات مدارس مسماة وإعادة استخدامها. توليد الخطة: اختيار أيام العمل وعدد الزيارات باليوم وبداية التوزيع والترتيب حسب الولاية أو الأبجدية أو الأقل زيارة، واستثناء مدارس وتعديل/حذف/نقل أي بند في المعاينة، مع إعادة توليد فورية عند تغيير أي خيار. أنواع الخطة: أسبوعية وشهرية وفصلية وسنوية بتوزيع متوازن على أيام العمل وجولات لكل مدرسة، وزر «زيارة مستحدثة» لإضافة زيارة خارج الخطة في أي وقت حتى بعد اعتمادها. كل مشرف يرى خطة زياراته فقط، وصلاحية مستقلة «الاطلاع على كامل خطة الزيارات» يمنحها الأدمن لمن يختاره للاطلاع على خطط كل المشرفين دون إدارة أو اعتماد."],
  "2026.12.22-11":["ربط المشرف بالمدارس من لوحة تحكم الأدمن: اختيار مشرف وتحديد مدارسه ببحث وفرز ولاية/تصنيف، وعرض عدد مدارس كل مشرف والمدارس غير المرتبطة أو المرتبطة بأكثر من مشرف، وتوليد خطة أسبوعية/شهرية متوازنة من مدارسه المرتبطة بمعاينة قبل الحفظ، وقصر قوائم مدارس الزيارة الجديدة والخطة على المرتبطة بالمشرف (الأدمن يرى الكل، ومن لا ربط له يرى الكل مع تنبيه). عملية الربط للأدمن أو صاحب صلاحية «ربط المشرفين بالمدارس» فقط."],
  "2026.12.22-10":["رابط استعادة كلمة المرور صار داخل رسالة بيانات الدخول الجاهزة للنسخ وواتساب وإيميل: يفتح شاشة الاستعادة معبأة ببريد المشرف ليطلب الرابط الرسمي إلى بريده بنقرة واحدة."],
