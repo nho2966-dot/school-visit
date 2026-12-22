@@ -126,13 +126,15 @@ async function notify(v: Visit, ok: boolean, error = "") {
     });
   } catch (_) { /* الإشعار لا يعطّل الإرسال */ }
 }
-async function sendOne(v: Visit, settings: any): Promise<"sent" | "failed"> {
+async function sendOne(v: Visit, settings: any, allowResend = false): Promise<{ status: "sent" | "failed"; error?: string }> {
   const attempts = (v.report_email_attempts || 0) + 1;
   // مطالبة ذرية حتى لا يُرسل مرتين من تشغيلين متزامنين
   const { data: claimed } = await admin.from("visits")
     .update({ report_email_status: "sending", report_email_attempts: attempts })
-    .eq("id", v.id).in("report_email_status", ["pending", "failed"]).select("id");
-  if (!claimed?.length) return "failed";
+    .eq("id", v.id)
+    .in("report_email_status", allowResend ? ["pending", "failed", "sent"] : ["pending", "failed"])
+    .select("id");
+  if (!claimed?.length) return { status: "failed", error: "الزيارة قيد الإرسال أو أُرسلت من تشغيل آخر" };
   try {
     const { data: file, error: dlErr } = await admin.storage.from("visit-reports").download(v.report_pdf_path);
     if (dlErr || !file) throw new Error("تعذّر تنزيل PDF المحفوظ: " + (dlErr?.message || ""));
@@ -154,7 +156,7 @@ async function sendOne(v: Visit, settings: any): Promise<"sent" | "failed"> {
       report_email_resend_id: sent?.id || null,
     }).eq("id", v.id);
     await notify(v, true);
-    return "sent";
+    return { status: "sent" };
   } catch (e) {
     const msg = String((e as Error)?.message || e);
     const backoffMin = Math.min(24 * 60, 15 * 2 ** (attempts - 1));
@@ -166,7 +168,7 @@ async function sendOne(v: Visit, settings: any): Promise<"sent" | "failed"> {
         : new Date(Date.now() + backoffMin * 60000).toISOString(),
     }).eq("id", v.id);
     await notify(v, false, msg);
-    return "failed";
+    return { status: "failed", error: msg };
   }
 }
 
@@ -181,6 +183,8 @@ Deno.serve(async (req) => {
   const isCron = (CRON_SECRET && req.headers.get("x-cron-secret") === CRON_SECRET) ||
     auth === `Bearer ${SERVICE_KEY}`;
   let isAdminCall = false;
+  let callerId = "";
+  let canManualSend = false;
   if (!isCron) {
     // استدعاء من الواجهة: أدمن فقط (اختبار / إرسال الآن)
     const token = auth.replace(/^Bearer\s+/i, "").trim();
@@ -192,19 +196,26 @@ Deno.serve(async (req) => {
     }
     // ملف المستخدم الحالي بعميله نفسه: RLS يسمح بقراءة ملفه، فلا يعتمد التحقق
     // على مفتاح خدمة قد يكون publishable في المشاريع الجديدة (permission denied).
+    callerId = user.id;
     let { data: profile, error: profileErr } = await userClient.from("profiles")
-      .select("role,is_active").eq("id", user.id).maybeSingle();
+      .select("role,is_active,permissions").eq("id", user.id).maybeSingle();
     if (profileErr || !profile) {
-      const fallback = await admin.from("profiles").select("role,is_active").eq("id", user.id).maybeSingle();
+      const fallback = await admin.from("profiles").select("role,is_active,permissions").eq("id", user.id).maybeSingle();
       if (!fallback.error && fallback.data) { profile = fallback.data; profileErr = null; }
       else if (!profileErr) profileErr = fallback.error;
     }
     if (profileErr) return json({ ok: false, error: "تعذّر التحقق من صلاحية الأدمن: " + profileErr.message }, 500);
     isAdminCall = profile?.role === "admin" && !!profile?.is_active;
-    if (!isAdminCall) {
+    const emailPerm = (profile?.permissions || {}).specialistEmail;
+    canManualSend = !!profile?.is_active && (isAdminCall || emailPerm === true ||
+      (emailPerm === undefined && ["supervisor", "senior"].includes(profile?.role || "")));
+    const manualVisit = !!(body?.visit_id && body?.force);
+    if (!isAdminCall && !(manualVisit && canManualSend)) {
       return json({ ok: false, error: profile && !profile.is_active
-        ? "حسابك موقوف — الإرسال الآلي للأدمن النشط فقط"
-        : "ليست لديك صلاحية أدمن — الإرسال الآلي والاختبار للأدمن فقط" }, 403);
+        ? "حسابك موقوف — لا يمكنك الإرسال الآلي"
+        : manualVisit
+        ? "ليست لديك صلاحية إرسال إيميل للأخصائي"
+        : "ليست لديك صلاحية أدمن — الاختبار والإرسال الجماعي للأدمن فقط" }, 403);
     }
   }
 
@@ -235,20 +246,35 @@ Deno.serve(async (req) => {
     return json({ ok: true, sent: 0, failed: 0, skipped: 0, note: "الإرسال الآلي موقوف من إعدادات الأدمن" });
   }
 
-  let q = admin.from("visits").select("*").is("deleted_at", null)
-    .in("report_email_status", ["pending", "failed"])
-    .not("report_pdf_path", "is", null).limit(50);
+  const manualVisit = !!(body?.visit_id && body?.force && !isCron);
+  let q = admin.from("visits").select("*").is("deleted_at", null).limit(50);
   if (body?.visit_id) q = q.eq("id", body.visit_id);
+  else q = q.in("report_email_status", ["pending", "failed"]).not("report_pdf_path", "is", null);
   const { data: visits, error } = await q;
   if (error) return json({ ok: false, error: error.message }, 500);
+  if (body?.visit_id && !(visits || []).length) {
+    return json({ ok: false, error: "الزيارة غير موجودة أو محذوفة" }, 404);
+  }
 
   let sent = 0, failed = 0, skipped = 0;
+  let lastError = "";
   for (const v of visits || []) {
+    if (manualVisit) {
+      if (!isAdminCall && v.supervisor_id !== callerId) {
+        return json({ ok: false, error: "يمكنك إرسال زياراتك فقط؛ إرسال زيارة مشرف آخر للأدمن" }, 403);
+      }
+      if (!specialistEmail(v)) return json({ ok: false, error: "لا يوجد بريد للأخصائي في هذه الزيارة" }, 400);
+      if (!v.report_pdf_path) return json({ ok: false, error: "لا يوجد PDF محفوظ لهذه الزيارة — احفظها من جديد ثم أعد الإرسال" }, 400);
+      const r = await sendOne(v, settings, true);
+      if (r.status === "sent") sent++; else { failed++; lastError = r.error || ""; }
+      continue;
+    }
     const due = body?.force && isAdminCall
-      ? !!specialistEmail(v) && (v.report_email_status !== "sent")
+      ? !!specialistEmail(v) && !!v.report_pdf_path && (v.report_email_status !== "sent")
       : isDue(v, graceDays);
     if (!due) { skipped++; continue; }
-    (await sendOne(v, settings)) === "sent" ? sent++ : failed++;
+    const r = await sendOne(v, settings);
+    if (r.status === "sent") sent++; else { failed++; lastError = r.error || ""; }
   }
-  return json({ ok: true, sent, failed, skipped });
+  return json({ ok: failed === 0, sent, failed, skipped, ...(lastError ? { error: lastError } : {}) });
 });

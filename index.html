@@ -764,7 +764,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <button type="button" id="printBtn" class="secondary">🖨️ طباعة / PDF</button>
 <button type="button" id="sectionReportsBtn" class="secondary">🗂️ تقارير الأقسام</button>
 <button type="button" id="sharePdfBtn" class="secondary hidden">📤 مشاركة الزيارة PDF</button>
-<button type="button" id="emailBtn" class="secondary hidden">📧 إرسال بالإيميل للأخصائي</button>
+<button type="button" id="emailBtn" class="secondary hidden">📧 إرسال PDF بالإيميل آليًا للأخصائي</button>
 <button type="button" id="copySummaryBtn" class="ghost hidden">📋 نسخ ملخص الزيارة</button>
 <button type="button" id="copyTemplateBtn" class="ghost hidden">📄 نسخ كقالب</button>
 <button type="button" id="approveBtn" class="hidden">✅ اعتماد الزيارة</button>
@@ -800,12 +800,12 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p class="muted" id="shareNote">جهز ملف PDF بالترويسة الرسمية. اختر طريقة المشاركة:</p>
 <div class="actions" style="flex-direction:column;align-items:stretch">
 <button type="button" id="shareDownloadBtn">💾 حفظ في الجهاز (تنزيل PDF)</button>
-<button type="button" id="shareEmailBtn" class="secondary">📧 إرسال بالإيميل</button>
+<button type="button" id="shareEmailBtn" class="secondary">📧 إرسال التقرير الكامل بالإيميل آليًا (PDF مرفق)</button>
 <button type="button" id="shareWaBtn" class="secondary">💬 مشاركة عبر واتساب</button>
 <button type="button" id="shareCopyBtn" class="ghost">📋 نسخ ملخص الزيارة</button>
 <button type="button" id="shareCloseBtn" class="ghost">إغلاق</button>
 </div>
-<p class="muted">تنبيه: الإيميل وواتساب عبر المتصفح لا يرفقان الملف تلقائيًا؛ سيُنزَّل PDF أولًا ثم أرفقه يدويًا في الرسالة.</p>
+<p class="muted">الإيميل يُرسل آليًا عبر النظام مع إرفاق تقرير الزيارة الكامل PDF. واتساب عبر المتصفح يرسل نص الملخص فقط.</p>
 </div></div>
 <!-- نافذة بيانات دخول المشرف -->
 <div id="credModal" class="modalOverlay hidden"><div class="modalBox">
@@ -936,7 +936,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-2";
+const APP_VERSION="2026.12.22-3";
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -2482,20 +2482,47 @@ function visitSummaryText(v){
    "نقاط تحتاج تطويرًا:",...(weaknesses.slice(0,8).map(s=>"- "+s)),"",
    "خطة المتابعة والتوصيات:",...((d.recommendations||[]).map(r=>`- ${r.text} | المسؤول: ${r.owner||""} | الموعد: ${r.due||""} | الحالة: ${r.status}`)),"",
    `التوصية الختامية: ${d.final_recommendation||""}`,`تاريخ الزيارة القادمة المقترح: ${d.next_visit_date||""}`,"",
-   "ملاحظات المشرف:",d[notesFieldId(vsecs)]||"","",
-   "ملاحظة: لإرفاق نسخة PDF، اطبع الاستمارة من النظام (طباعة/PDF) وأرفق الملف يدويًا في هذا البريد."];
+   "ملاحظات المشرف:",d[notesFieldId(vsecs)]||""];
   return lines.join("\n");
 }
 function currentVisitObject(){ if(currentVisit) return {...currentVisit,form_data:collectForm()};
   const d=collectForm(),s=score(); return {school_name:d.f_1_0,specialist_name:d.f_2_0,visit_date:d.f_0_2,total_score:s.tot,percentage:s.cnt?s.pct:null,rating:s.rating,form_data:d}; }
-function emailVisit(v){ v=v||currentVisitObject();
-  let email=(v.form_data?.specialist_email||"").trim();
+async function emailVisit(v){ v=v||currentVisitObject();
+  if(!(APP_CONFIG.settings.features.specialistEmail&&hasPerm("specialistEmail"))){
+    toast("إرسال الزيارة بالإيميل غير مفعّل لحسابك.",true); return; }
+  let email=specialistEmailOf(v)||String(v.form_data?.specialist_email||v.form_data?.f_2_3||"").trim();
   if(!email){ email=(prompt("أدخل البريد الإلكتروني للأخصائي:")||"").trim(); if(!email) return; }
-  const subject="نتيجة "+visitTypeLabel(visitTypeOf(v))+" — "+(v.school_name||"")+" — "+(v.visit_date||"");
-  const href="mailto:"+encodeURIComponent(email)+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(visitSummaryText(v));
-  logActivity("email_visit",{visit_id:v.id||null,to:email});
-  toast("سيُفتح برنامج بريدك بنص جاهز. أرفق PDF يدويًا بعد طباعته من النظام إن رغبت.");
-  location.href=href;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("بريد الأخصائي غير صالح: "+email,true); return; }
+  const copyFallback=async(msg)=>{ if(confirm(msg+"\n\nهل تريد نسخ ملخص الزيارة بدلًا من ذلك؟")) await copySummary(v); };
+  if(!v.id){ await copyFallback("الإرسال الآلي يحتاج زيارة محفوظة أولًا حتى يُرفق تقريرها PDF."); return; }
+  if(currentVisit&&v.id===currentVisit.id&&formDirty){
+    await copyFallback("لديك تعديلات غير محفوظة في الاستمارة. احفظ الزيارة أولًا ثم أعد الإرسال حتى يصل التقرير المحدّث."); return; }
+  const priv=visitTypeOf(v)==="school";
+  const resend=(v.report_email_status||"pending")==="sent";
+  if(!confirm((resend?"إعادة إرسال":"إرسال")+" تقرير الزيارة PDF آليًا الآن إلى "+(priv?"مسؤول الأنظمة":"الأخصائي")+"؟\n\n"
+    +"البريد: "+email+"\nالمدرسة: "+(v.school_name||"")+"\nتاريخ الزيارة: "+(v.visit_date||"")
+    +"\n\nسيُرفق ملف PDF بالتقرير تلقائيًا، ولن تحتاج فتح برنامج بريدك.")) return;
+  const target={...v,form_data:{...(v.form_data||{}),specialist_email:email},report_email_to:email};
+  toast("⏳ جارٍ تجهيز PDF وإرساله آليًا إلى "+email+"...");
+  try{
+    const uploaded=await uploadVisitReportPdf(target,true);
+    if(!uploaded&&(!target.report_pdf_path||specialistEmailOf(v)!==email))
+      throw new Error("تعذّر تجهيز PDF المحفوظ للإرسال الآلي");
+    const r=await invokeAutoEmail({visit_id:v.id,force:true});
+    if(!(r?.sent>=1)) throw new Error(r?.error||r?.note||"لم تُرسل الزيارة (فشل "+(r?.failed||0)+"، غير مستحقة "+(r?.skipped||0)+")");
+    const sentAt=new Date().toISOString();
+    [target,currentVisit,...visits].forEach(x=>{ if(x&&x.id===v.id){
+      x.report_email_status="sent"; x.report_email_sent_at=sentAt; x.report_email_to=email;
+      if(target.report_pdf_path) x.report_pdf_path=target.report_pdf_path; } });
+    toast("أُرسل تقرير الزيارة PDF آليًا إلى "+email+" ✓");
+    await loadVisits();
+    if($("registryView")&&!$("registryView").classList.contains("hidden")) renderVisits();
+    updateFormButtons();
+  }catch(e){
+    await loadVisits().catch(()=>{});
+    if($("registryView")&&!$("registryView").classList.contains("hidden")) renderVisits();
+    await copyFallback("تعذّر الإرسال الآلي: "+e.message);
+  }
 }
 async function copySummary(v){ v=v||currentVisitObject();
   try{ await navigator.clipboard.writeText(visitSummaryText(v)); toast("نُسخ ملخص الزيارة ✓"); }
@@ -2585,8 +2612,8 @@ function reportEmailBadge(v){ if(!APP_CONFIG.settings.autoEmail?.enabled) return
   if(!v.report_pdf_path) return '<br><span class="muted">📧 بلا PDF محفوظ — افتح الزيارة وأعد حفظها أو ولّده جماعيًا من الإعدادات</span>';
   if(st==="failed") return '<br><span style="color:#b91c1c;font-weight:700">📧 فشل الإرسال الآلي — ستتم إعادة المحاولة</span>';
   return '<br><span class="muted">📧 سيُرسل PDF آليًا بعد '+fmtDateTime(new Date(autoEmailDueAt(v)).toISOString())+'</span>'; }
-async function uploadVisitReportPdf(v){
-  if(!v?.id||!APP_CONFIG.settings.autoEmail?.enabled) return false;
+async function uploadVisitReportPdf(v,force){
+  if(!v?.id||(!force&&!APP_CONFIG.settings.autoEmail?.enabled)) return false;
   const email=specialistEmailOf(v);
   try{
     const blob=await generateVisitPdf(v);
@@ -2707,19 +2734,13 @@ $("shareDownloadBtn").onclick=()=>{ if(!shareCtx) return; downloadBlob(shareCtx.
   logActivity("visit_share",{visit_id:shareCtx.v.id||null,method:"download",school:shareCtx.v.school_name||""});
   toast("نُزّل ملف PDF في جهازك ✓"); $("shareModal").classList.add("hidden"); };
 $("shareEmailBtn").onclick=()=>{ if(!shareCtx) return; const v=shareCtx.v;
-  downloadBlob(shareCtx.blob,shareCtx.name);
-  const email=(v.form_data?.specialist_email||"").trim();
-  logActivity("visit_share",{visit_id:v.id||null,method:"email",school:v.school_name||""});
-  toast("نُزّل PDF — أرفقه يدويًا في رسالة الإيميل التي ستُفتح.");
-  $("shareModal").classList.add("hidden");
-  location.href="mailto:"+encodeURIComponent(email)+"?subject="+encodeURIComponent("استمارة زيارة أخصائي الأنظمة المدرسية — "+(v.school_name||"")+" — "+(v.visit_date||""))
-    +"&body="+encodeURIComponent(visitSummaryText(v)+"\n\n(أرفق ملف PDF المنزّل: "+shareCtx.name+")"); };
+  $("shareModal").classList.add("hidden"); emailVisit(v); };
 $("shareWaBtn").onclick=()=>{ if(!shareCtx) return; const v=shareCtx.v;
   downloadBlob(shareCtx.blob,shareCtx.name);
   logActivity("visit_share",{visit_id:v.id||null,method:"whatsapp",school:v.school_name||""});
-  toast("نُزّل PDF — أرفقه يدويًا في محادثة واتساب.");
+  toast("نُزّل PDF وفُتح واتساب بنص الملخص.");
   $("shareModal").classList.add("hidden");
-  window.open("https://wa.me/?text="+encodeURIComponent(visitSummaryText(v)+"\n\n(سأرفق ملف PDF: "+shareCtx.name+")"),"_blank"); };
+  window.open("https://wa.me/?text="+encodeURIComponent(visitSummaryText(v)),"_blank"); };
 $("shareCopyBtn").onclick=async()=>{ if(!shareCtx) return; await copySummary(shareCtx.v);
   logActivity("visit_share",{visit_id:shareCtx.v.id||null,method:"copy",school:shareCtx.v.school_name||""}); };
 
@@ -2889,9 +2910,8 @@ function renderVisits(){
      <td class="no-print"><div style="display:flex;gap:5px;flex-wrap:wrap">
       <button type="button" class="secondary" data-open="${v.id}">${editable?"فتح/تعديل":"فتح"}</button>
       <button type="button" class="ghost" data-copy="${v.id}">نسخ كقالب</button>
-      <button type="button" class="ghost" data-email="${v.id}">📧 إيميل</button>
+      ${APP_CONFIG.settings.features.specialistEmail&&hasPerm("specialistEmail")?`<button type="button" class="ghost" data-email="${v.id}">📧 إرسال PDF بالإيميل</button>`:""}
       <button type="button" class="ghost" data-sharepdf="${v.id}">📤 مشاركة PDF</button>
-      ${isAdminUser()&&v.report_pdf_path&&specialistEmailOf(v)&&(v.report_email_status||"pending")!=="sent"?`<button type="button" class="ghost" data-sendnow="${v.id}">📧 إرسال الآن</button>`:""}
       ${hasPerm("approve")&&visitStatus(v)!=="approved"?`<button type="button" class="ghost" data-approve="${v.id}">اعتماد</button>`:""}
       ${hasPerm("unapprove")&&visitStatus(v)==="approved"?`<button type="button" class="ghost" data-unapprove="${v.id}">↩️ إلغاء الاعتماد</button>`:""}
       ${info.locked&&info.mine?`<button type="button" class="ghost" data-unlock="${v.id}">طلب فتح</button>`:""}
@@ -2900,7 +2920,6 @@ function renderVisits(){
   }).join("");
   const bind=(attr,fn)=>document.querySelectorAll("["+attr+"]").forEach(b=>b.onclick=()=>fn(visits.find(v=>v.id===b.getAttribute(attr))));
   bind("data-open",openVisit); bind("data-copy",copyAsTemplate); bind("data-email",emailVisit); bind("data-sharepdf",shareVisitPdf);
-  bind("data-sendnow",v=>sendAutoEmailNow(v.id));
   bind("data-approve",approveVisit); bind("data-unapprove",unapproveVisit); bind("data-unlock",requestUnlock);
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>deleteVisit(b.dataset.del));
 }
@@ -5107,21 +5126,21 @@ window.showPostSaveOptions=function(v,isNew){
      +'<button type="button" id="psTg" class="secondary" style="padding:13px">✈️ تيليجرام</button>'
      +'<button type="button" id="psSave" class="secondary" style="padding:13px">💾 حفظ في الجهاز</button>'
      +'<button type="button" id="psCopy" class="ghost" style="padding:13px">📋 نسخ ملخص الزيارة</button></div>':"")
-   +(canEmail?'<button type="button" id="psEmail" class="secondary" style="padding:13px">📧 إرسال بالإيميل إلى '+(priv?"مسؤول الأنظمة":"الأخصائي")+"</button>":"")
+   +(canEmail?'<button type="button" id="psEmail" class="secondary" style="padding:13px">📧 إرسال PDF بالإيميل آليًا إلى '+(priv?"مسؤول الأنظمة":"الأخصائي")+"</button>":"")
    +'<button type="button" id="psPrint" class="secondary" style="padding:13px">🖨️ طباعة</button>'
    +'<button type="button" id="psClose" class="ghost" style="padding:13px">إغلاق / العودة للسجل</button>'
    +"</div>"
-   +'<p class="muted">روابط واتساب وتيليجرام والإيميل ترسل نص الملخص فقط ولا ترفق ملفًا؛ لحفظ PDF وإرفاقه يدويًا استخدم «حفظ في الجهاز» أولًا، أو «مشاركة الزيارة PDF عبر أي تطبيق» لإرفاقه مباشرة إن دعم جهازك ذلك.</p>'
+   +'<p class="muted">زر الإيميل يرسل التقرير آليًا مع إرفاق PDF. روابط واتساب وتيليجرام ترسل نص الملخص فقط.</p>'
    +"</div>";
   document.body.appendChild(m);
   const close=()=>m.remove();
   const sh=$("psShare"); if(sh){ sh.onclick=()=>{ close(); shareVisitPdf(visit); }; sh.focus(); }
   const summary=()=>visitSummaryText(visit);
   const wa=$("psWa"); if(wa)wa.onclick=()=>{ window.open("https://wa.me/?text="+encodeURIComponent(summary()),"_blank");
-    toast("فُتح واتساب بنص الملخص — أرفق PDF يدويًا بعد حفظه في الجهاز إن رغبت.");
+    toast("فُتح واتساب بنص الملخص.");
     logActivity("visit_share",{visit_id:visit.id||null,method:"whatsapp_link",school:visit.school_name||""}); };
   const tg=$("psTg"); if(tg)tg.onclick=()=>{ window.open("https://t.me/share/url?url="+encodeURIComponent(location.href.split("#")[0])+"&text="+encodeURIComponent(summary()),"_blank");
-    toast("فُتح تيليجرام بنص الملخص — أرفق PDF يدويًا بعد حفظه في الجهاز إن رغبت.");
+    toast("فُتح تيليجرام بنص الملخص.");
     logActivity("visit_share",{visit_id:visit.id||null,method:"telegram_link",school:visit.school_name||""}); };
   const sv=$("psSave"); if(sv)sv.onclick=async()=>{ sv.disabled=true; toast("⏳ جارٍ توليد ملف PDF...");
     try{ const blob=await generateVisitPdf(visit); downloadBlob(blob,pdfFileName(visit));
@@ -5140,6 +5159,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-3":["زر إرسال الزيارة بالإيميل صار إرسالًا آليًا عبر النظام مع إرفاق PDF في الاستمارة والسجل وبعد الحفظ ونافذة المشاركة، مع تأكيد قبل الإرسال وعرض النتيجة، وحذف ملاحظة الإرفاق اليدوي."],
  "2026.12.22-2":["إصلاح اختبار الإرسال الآلي: التحقق من صلاحية الأدمن بعميل المستخدم نفسه واختيار مفتاح secret الصحيح من مفاتيح Supabase الجديدة."],
  "2026.12.22-1":["إصلاح اختبار الإرسال الآلي: دعم مفاتيح Supabase الجديدة في Edge Function ورسائل خطأ واضحة للجلسة والصلاحية."],
  "2026.12.21-32":["رابط مختصر للنظام: https://nho2966-dot.github.io/school-visit/ مع بقاء الرابط القديم يعمل، وتحديث روابط بيانات الدخول واستعادة كلمة المرور ورسائل المشاركة تلقائيًا حسب الرابط المستخدم."],
