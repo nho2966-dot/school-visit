@@ -937,7 +937,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-6";
+const APP_VERSION="2026.12.22-7";
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -2227,7 +2227,7 @@ $("refreshBtn").onclick=loadVisits;
 $("searchBox").addEventListener("input",renderVisits);
 $("exportCsvBtn").onclick=exportCsv;
 $("saveBtn").onclick=saveVisit;
-$("printBtn").onclick=()=>{ document.querySelectorAll("#formFields details").forEach(d=>d.open=true); window.print(); };
+$("printBtn").onclick=()=>printVisitPdf(currentVisitObject());
 $("importFile").addEventListener("change",onImportFile);
 $("importSaveBtn").onclick=saveImport;
 document.addEventListener("input",e=>{
@@ -2500,13 +2500,16 @@ async function emailVisit(v){ v=v||currentVisitObject();
     await copyFallback("لديك تعديلات غير محفوظة في الاستمارة. احفظ الزيارة أولًا ثم أعد الإرسال حتى يصل التقرير المحدّث."); return; }
   const priv=visitTypeOf(v)==="school";
   const resend=(v.report_email_status||"pending")==="sent";
-  if(!confirm((resend?"إعادة إرسال":"إرسال")+" تقرير الزيارة PDF آليًا الآن إلى "+(priv?"مسؤول الأنظمة":"الأخصائي")+"؟\n\n"
-    +"البريد: "+email+"\nالمدرسة: "+(v.school_name||"")+"\nتاريخ الزيارة: "+(v.visit_date||"")
-    +"\n\nسيُرفق ملف PDF بالتقرير تلقائيًا، ولن تحتاج فتح برنامج بريدك.")) return;
+  let previewed;
+  try{ previewed=await previewVisitPdf(v,null,
+      "📧 تأكيد "+(resend?"إعادة الإرسال":"الإرسال")+" إلى "+email,
+      "راجع صفحات التقرير كما ستصل "+(priv?"مسؤول الأنظمة":"الأخصائي")+" مرفقة بالبريد، ثم أكّد الإرسال أو عد للتعديل. المدرسة: "+(v.school_name||"")+" — تاريخ الزيارة: "+(v.visit_date||"")); }
+  catch(e){ await copyFallback("تعذّر توليد PDF للمعاينة: "+e.message); return; }
+  if(!previewed) return;
   const target={...v,form_data:{...(v.form_data||{}),specialist_email:email},report_email_to:email};
-  toast("⏳ جارٍ تجهيز PDF وإرساله آليًا إلى "+email+"...");
+  toast("⏳ جارٍ إرسال PDF آليًا إلى "+email+"...");
   try{
-    const uploaded=await uploadVisitReportPdf(target,true);
+    const uploaded=await uploadVisitReportPdf(target,true,previewed.blob);
     if(!uploaded&&(!target.report_pdf_path||specialistEmailOf(v)!==email))
       throw new Error("تعذّر تجهيز PDF المحفوظ للإرسال الآلي");
     const r=await invokeAutoEmail({visit_id:v.id,force:true});
@@ -2591,7 +2594,7 @@ function visitReportHtml(v,filter){
    لذلك يُرسم التقرير هنا مباشرة: شريط شعارات، عنوان، جداول، فواصل صفحات A4. */
 function pdfLoadImg(src){ return new Promise(res=>{ if(!src)return res(null);
   const img=new Image(); img.onload=()=>res(img); img.onerror=()=>res(null); img.src=src; }); }
-async function generateVisitPdfCanvas(v,filter){
+async function generateVisitPdfCanvas(v,filter,withPages){
   const JSPDF=window.jspdf?.jsPDF||window.jsPDF;
   if(!JSPDF) throw new Error("مكتبة PDF غير محملة (تحقق من الاتصال بالإنترنت)");
   const d=v.form_data||{},vsecs=visitSections(v),secs=sectionPcts(d,vsecs),priv=visitTypeOf(v)==="school";
@@ -2728,13 +2731,99 @@ async function generateVisitPdfCanvas(v,filter){
     c.direction="ltr"; c.textAlign="center"; c.textBaseline="top";
     c.fillText((i+1)+" / "+pages.length,W/2,H-62); });
   const pdf=new JSPDF({unit:"mm",format:"a4",orientation:"portrait"});
-  pages.forEach((p,i)=>{ if(i)pdf.addPage();
-    pdf.addImage(p.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297); });
-  return pdf.output("blob");
+  const imgs=pages.map(p=>p.toDataURL("image/jpeg",0.92));
+  imgs.forEach((im,i)=>{ if(i)pdf.addPage(); pdf.addImage(im,"JPEG",0,0,210,297); });
+  const blob=pdf.output("blob");
+  return withPages?{blob,pages:imgs}:blob;
 }
 async function generateVisitPdf(v,filter){
   try{ return await generateVisitPdfCanvas(v,filter); }
   catch(e){ console.error("canvas pdf",e); return generateVisitPdfHtml2canvas(v,filter); }
+}
+async function generateVisitPdfWithPages(v,filter){
+  try{ return await generateVisitPdfCanvas(v,filter,true); }
+  catch(e){ console.error("canvas pdf",e);
+    return {blob:await generateVisitPdfHtml2canvas(v,filter),pages:null}; }
+}
+
+/* ===== معاينة PDF قبل الطباعة أو الإرسال أو المشاركة =====
+   تعرض صفحات PDF الفعلية المولدة، ولا ينفَّذ الإجراء إلا بعد التأكيد منها. */
+function previewPdf(opts){
+  return new Promise(resolve=>{
+    const old=$("pdfPreviewModal"); if(old)old.remove();
+    const m=document.createElement("div"); m.id="pdfPreviewModal";
+    m.className="modalOverlay no-print"; m.setAttribute("role","dialog");
+    m.setAttribute("aria-modal","true"); m.setAttribute("aria-label","معاينة PDF");
+    m.style.cssText="padding:0;align-items:stretch;justify-content:stretch";
+    const blobUrl=URL.createObjectURL(opts.blob);
+    let zoom=100;
+    const pagesHtml=opts.pages&&opts.pages.length
+      ? opts.pages.map((src,i)=>'<figure style="margin:0 auto 14px;width:'+zoom+'%;max-width:820px">'
+          +'<img src="'+src+'" alt="صفحة '+(i+1)+' من '+opts.pages.length+'" '
+          +'style="width:100%;height:auto;display:block;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.35);border-radius:4px">'
+          +'<figcaption style="text-align:center;color:#fff;opacity:.85;padding:6px;font-size:.9rem">صفحة '+(i+1)+' / '+opts.pages.length+'</figcaption></figure>').join("")
+      : '<iframe title="معاينة PDF" src="'+blobUrl+'" style="width:100%;height:100%;border:0;background:#fff"></iframe>';
+    m.innerHTML='<div style="display:flex;flex-direction:column;width:100%;height:100dvh;background:#2b2f36;color:#fff">'
+      +'<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;flex-wrap:wrap">'
+      +'<b style="font-size:1.05rem">👁️ معاينة PDF</b>'
+      +'<span style="opacity:.85;overflow-wrap:anywhere">'+esc(opts.name||"")+'</span>'
+      +(opts.pages?'<span style="opacity:.85">('+opts.pages.length+' صفحة)</span>':"")
+      +'<span style="flex:1"></span>'
+      +(opts.pages?'<button type="button" class="ghost" id="pvZoomOut" aria-label="تصغير" style="min-width:44px;min-height:44px;color:#fff">−</button>'
+        +'<span id="pvZoomLbl" style="min-width:52px;text-align:center">100٪</span>'
+        +'<button type="button" class="ghost" id="pvZoomIn" aria-label="تكبير" style="min-width:44px;min-height:44px;color:#fff">+</button>'
+        +'<button type="button" class="ghost" id="pvFit" style="min-height:44px;color:#fff">ملاءمة العرض</button>':"")
+      +'</div>'
+      +(opts.note?'<div style="padding:0 12px 8px;opacity:.92">'+esc(opts.note)+'</div>':"")
+      +'<div id="pvScroll" style="flex:1;overflow:auto;padding:12px;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch">'+pagesHtml+'</div>'
+      +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:12px;background:#1f232a">'
+      +'<button type="button" id="pvConfirm" style="min-height:52px;font-size:1.05rem;font-weight:800">'+esc(opts.confirmLabel||"تأكيد")+'</button>'
+      +'<button type="button" class="secondary" id="pvDownload" style="min-height:52px">💾 حفظ / تنزيل</button>'
+      +'<button type="button" class="ghost" id="pvCancel" style="min-height:52px;color:#fff">إلغاء / عودة للتعديل</button>'
+      +'</div></div>';
+    document.body.appendChild(m);
+    const done=val=>{ m.remove(); setTimeout(()=>URL.revokeObjectURL(blobUrl),4000); resolve(val); };
+    const applyZoom=()=>{ m.querySelectorAll("#pvScroll figure").forEach(f=>f.style.width=zoom+"%");
+      const l=$("pvZoomLbl"); if(l)l.textContent=zoom+"٪"; };
+    const zi=$("pvZoomIn"),zo=$("pvZoomOut"),fit=$("pvFit");
+    if(zi)zi.onclick=()=>{ zoom=Math.min(300,zoom+25); applyZoom(); };
+    if(zo)zo.onclick=()=>{ zoom=Math.max(50,zoom-25); applyZoom(); };
+    if(fit)fit.onclick=()=>{ zoom=100; applyZoom(); $("pvScroll").scrollTop=0; };
+    $("pvDownload").onclick=()=>{ downloadBlob(opts.blob,opts.name);
+      toast("نُزّل ملف PDF في جهازك ✓"); };
+    $("pvCancel").onclick=()=>done(false);
+    $("pvConfirm").onclick=()=>done(true);
+    m.addEventListener("keydown",e=>{ if(e.key==="Escape")done(false); });
+    $("pvConfirm").focus();
+  });
+}
+async function previewVisitPdf(v,filter,confirmLabel,note){
+  toast("⏳ جارٍ توليد PDF للمعاينة...");
+  const {blob,pages}=await generateVisitPdfWithPages(v,filter);
+  const name=sectionReportName(v,filter);
+  const ok=await previewPdf({blob,pages,name,confirmLabel,note});
+  return ok?{blob,name}:null;
+}
+function printPdfBlob(blob){
+  const url=URL.createObjectURL(blob);
+  const w=window.open(url,"_blank");
+  if(!w){ toast("حظر المتصفح نافذة الطباعة — اسمح بالنوافذ المنبثقة أو احفظ PDF من المعاينة.",true);
+    setTimeout(()=>URL.revokeObjectURL(url),60000); return; }
+  const tryPrint=()=>{ try{ w.focus(); w.print(); }catch(_){} };
+  w.addEventListener&&w.addEventListener("load",()=>setTimeout(tryPrint,400));
+  setTimeout(tryPrint,1200);
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
+}
+async function printVisitPdf(v,filter){
+  v=v||currentVisitObject();
+  try{
+    const r=await previewVisitPdf(v,filter,"🖨️ تأكيد الطباعة",
+      "راجع صفحات التقرير كما ستُطبع، ثم أكّد الطباعة أو عد للتعديل.");
+    if(!r)return;
+    printPdfBlob(r.blob);
+    logActivity(filter?"section_report_print":"visit_print",
+      {visit_id:v.id||null,sections:filter?[...filter].join(","):"all"});
+  }catch(e){ toast("تعذّر توليد PDF للمعاينة: "+e.message,true); }
 }
 async function generateVisitPdfHtml2canvas(v,filter){
   if(typeof html2pdf==="undefined") throw new Error("مكتبة توليد PDF غير محملة (تحقق من الاتصال بالإنترنت)");
@@ -2786,11 +2875,11 @@ function reportEmailBadge(v){ if(!APP_CONFIG.settings.autoEmail?.enabled) return
   if(!v.report_pdf_path) return '<br><span class="muted">📧 بلا PDF محفوظ — افتح الزيارة وأعد حفظها أو ولّده جماعيًا من الإعدادات</span>';
   if(st==="failed") return '<br><span style="color:#b91c1c;font-weight:700">📧 فشل الإرسال الآلي — ستتم إعادة المحاولة</span>';
   return '<br><span class="muted">📧 سيُرسل PDF آليًا بعد '+fmtDateTime(new Date(autoEmailDueAt(v)).toISOString())+'</span>'; }
-async function uploadVisitReportPdf(v,force){
+async function uploadVisitReportPdf(v,force,preBlob){
   if(!v?.id||(!force&&!APP_CONFIG.settings.autoEmail?.enabled)) return false;
   const email=specialistEmailOf(v);
   try{
-    const blob=await generateVisitPdf(v);
+    const blob=preBlob||await generateVisitPdf(v);
     const path=v.supervisor_id+"/"+v.id+".pdf";
     const up=await sb.storage.from("visit-reports").upload(path,blob,{contentType:"application/pdf",upsert:true});
     if(up.error) throw up.error;
@@ -2834,19 +2923,7 @@ function downloadBlob(blob,name){ const a=document.createElement("a");
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000); }
 
 /* ---- تقارير الأقسام: طباعة/مشاركة قسم أو أقسام محددة أو الكل ---- */
-function printSectionReport(filter){
-  const v=currentVisitObject();
-  const w=window.open("","_blank");
-  if(!w){ toast("حظر المتصفح نافذة الطباعة — اسمح بالنوافذ المنبثقة أو استخدم مشاركة PDF.",true); return; }
-  w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>'
-    +esc(sectionReportName(v,filter).replace(/\.pdf$/,""))
-    +'</title><style>@page{size:A4;margin:12mm 10mm}body{margin:0;font-family:Tahoma,Arial,sans-serif}'
-    +'@media print{.no-print{display:none!important}}</style></head><body>'
-    +visitReportHtml(v,filter)
-    +'<script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>');
-  w.document.close();
-  logActivity("section_report_print",{visit_id:v.id||null,sections:filter?[...filter].join(","):"all"});
-}
+function printSectionReport(filter){ printVisitPdf(currentVisitObject(),filter); }
 function openSectionReports(preselect){
   const v=currentVisitObject(),secs=visitSections(v);
   const old=$("sectionReportsModal"); if(old) old.remove();
@@ -2887,11 +2964,12 @@ function openSectionReports(preselect){
 }
 
 async function shareVisitPdf(v,filter){ if(!v) return;
-  toast("⏳ جارٍ توليد ملف PDF...");
-  let blob;
-  try{ blob=await generateVisitPdf(v,filter); }
+  let previewed;
+  try{ previewed=await previewVisitPdf(v,filter,"📤 تأكيد المشاركة",
+      "راجع صفحات التقرير كما ستُشارك، ثم أكّد المشاركة أو عد للتعديل."); }
   catch(e){ toast("تعذّر توليد PDF: "+e.message+" — يمكنك استخدام زر «طباعة / PDF» بديلًا.",true); return; }
-  const name=sectionReportName(v,filter);
+  if(!previewed) return;
+  const blob=previewed.blob,name=previewed.name;
   const file=new File([blob],name,{type:"application/pdf"});
   shareCtx={v,blob,name};
   if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -5331,23 +5409,23 @@ window.showPostSaveOptions=function(v,isNew){
   const tg=$("psTg"); if(tg)tg.onclick=()=>{ window.open("https://t.me/share/url?url="+encodeURIComponent(location.href.split("#")[0])+"&text="+encodeURIComponent(summary()),"_blank");
     toast("فُتح تيليجرام بنص الملخص.");
     logActivity("visit_share",{visit_id:visit.id||null,method:"telegram_link",school:visit.school_name||""}); };
-  const sv=$("psSave"); if(sv)sv.onclick=async()=>{ sv.disabled=true; toast("⏳ جارٍ توليد ملف PDF...");
-    try{ const blob=await generateVisitPdf(visit); downloadBlob(blob,pdfFileName(visit));
-      toast("حُفظ ملف PDF في الجهاز ✓");
-      logActivity("visit_share",{visit_id:visit.id||null,method:"download",school:visit.school_name||""});
-    }catch(e){ toast("تعذّر توليد PDF: "+e.message,true); } sv.disabled=false; };
+  const sv=$("psSave"); if(sv)sv.onclick=async()=>{ close();
+    try{ const r=await previewVisitPdf(visit,null,"💾 تأكيد الحفظ في الجهاز",
+        "راجع صفحات التقرير، ثم أكّد الحفظ أو عد للتعديل.");
+      if(r){ downloadBlob(r.blob,r.name); toast("حُفظ ملف PDF في الجهاز ✓");
+        logActivity("visit_share",{visit_id:visit.id||null,method:"download",school:visit.school_name||""}); }
+    }catch(e){ toast("تعذّر توليد PDF: "+e.message,true); } };
   const cp=$("psCopy"); if(cp)cp.onclick=()=>copySummary(visit);
   const em=$("psEmail"); if(em)em.onclick=()=>{ close();
     emailVisit({...visit,form_data:{...visit.form_data,specialist_email:email}}); };
-  $("psPrint").onclick=()=>{ close();
-    document.querySelectorAll("#formFields details").forEach(d=>d.open=true);
-    setTimeout(()=>window.print(),80); };
+  $("psPrint").onclick=()=>{ close(); printVisitPdf(visit); };
   $("psClose").onclick=()=>{ close(); show("registryView"); renderVisits(); };
   m.addEventListener("click",e=>{ if(e.target===m)close(); });
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-7":["معاينة PDF قبل الطباعة أو الإرسال: تظهر صفحات التقرير الفعلية في نافذة معاينة مع التكبير وتمرير الصفحات وحفظ نسخة، ولا تُطبع الزيارة ولا تُرسل بالإيميل ولا تُشارك ولا تُطبع تقارير الأقسام إلا بعد تأكيدك من المعاينة."],
  "2026.12.22-6":["إصلاح انعكاس النص العربي في PDF على الجوال: يُرسم التقرير الآن مباشرة بتشكيل عربي أصلي من المتصفح بدل html2canvas، بعرض A4 كامل وشعار الوزارة يمينًا والشعار الثاني يسارًا وفواصل صفحات سليمة. والشعار الأيسر يُحفظ تلقائيًا فور إرفاقه مع التحقق من حفظه، فيظهر في الموقع والتقارير وPDF دون انتظار زر الحفظ."],
  "2026.12.22-5":["إصلاح PDF الزيارة المرسل آليًا والمشارك: يُولَّد الآن داخل إطار معزول بعرض A4 ثابت بصرف النظر عن شاشة الجوال، باتجاه RTL صحيح وشعار وزارة يمينًا في الشريط الأبيض ونص كامل غير مقطوع وفواصل صفحات سليمة."],
  "2026.12.22-4":["إصلاح permission denied for table visits عند الإرسال الآلي: الإرسال الفوري من الواجهة يعمل بعميل المستخدم الحالي أدمنًا أو صاحب زيارة، والجدولة بمفتاح الخدمة، مع ملف step19 لمنح service_role صلاحيات الجداول والتسلسلات وBucket التقارير."],
