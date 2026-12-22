@@ -10,19 +10,36 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 // المشاريع الجديدة تحقن المفاتيح قاموس JSON (SUPABASE_SECRET_KEYS / SUPABASE_PUBLISHABLE_KEYS)
 // أو مفردة (SUPABASE_SECRET_KEY / SUPABASE_PUBLISHABLE_KEY)، والقديمة SERVICE_ROLE/ANON.
-function envKey(plural: string, singular: string, legacy: string): string {
+// نوع المفتاح من بادئته الجديدة أو من حقل role داخل JWT القديم،
+// حتى لا يُختار publishable مكان secret إن احتوى القاموس أكثر من قيمة.
+function keyKind(k: string): string {
+  if (k.startsWith("sb_secret_")) return "secret";
+  if (k.startsWith("sb_publishable_")) return "publishable";
+  try {
+    const payload = JSON.parse(atob(k.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (payload?.role === "service_role") return "secret";
+    if (payload?.role === "anon") return "publishable";
+  } catch (_) { /* ليس JWT */ }
+  return "";
+}
+function envKey(plural: string, singular: string, legacy: string, want: string): string {
+  const candidates: string[] = [];
   const raw = Deno.env.get(plural) || "";
   if (raw) {
     try {
       const dict = JSON.parse(raw);
-      const v = dict?.default || Object.values(dict || {})[0];
-      if (typeof v === "string" && v) return v;
-    } catch (_) { if (!raw.trim().startsWith("{")) return raw; }
+      if (typeof dict?.default === "string") candidates.push(dict.default);
+      for (const v of Object.values(dict || {})) if (typeof v === "string") candidates.push(v);
+    } catch (_) { if (!raw.trim().startsWith("{")) candidates.push(raw); }
   }
-  return Deno.env.get(singular) || Deno.env.get(legacy) || "";
+  for (const name of [singular, legacy]) {
+    const v = Deno.env.get(name);
+    if (v) candidates.push(v);
+  }
+  return candidates.find((k) => keyKind(k) === want) || candidates[0] || "";
 }
-const SERVICE_KEY = envKey("SUPABASE_SECRET_KEYS", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY");
-const ANON_KEY = envKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY");
+const SERVICE_KEY = envKey("SUPABASE_SECRET_KEYS", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "secret");
+const ANON_KEY = envKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY", "publishable");
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY") || "";
 const FROM = Deno.env.get("REPORT_FROM_EMAIL") || "onboarding@resend.dev";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
@@ -155,8 +172,8 @@ async function sendOne(v: Visit, settings: any): Promise<"sent" | "failed"> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (!SUPABASE_URL || !SERVICE_KEY || !ANON_KEY) {
-    return json({ ok: false, error: "إعداد مفاتيح Supabase في الدالة ناقص (URL/secret/publishable) — أعد نشر الدالة" }, 500);
+  if (!SUPABASE_URL || !ANON_KEY) {
+    return json({ ok: false, error: "إعداد مفاتيح Supabase في الدالة ناقص (URL/publishable) — أعد نشر الدالة" }, 500);
   }
   if (!RESEND_KEY) return json({ ok: false, error: "RESEND_API_KEY غير مضبوط في أسرار Edge Functions" }, 500);
   const body = await req.json().catch(() => ({}));
@@ -173,7 +190,15 @@ Deno.serve(async (req) => {
     if (authErr || !user) {
       return json({ ok: false, error: "جلسة غير صالحة أو منتهية — سجّل الخروج ثم الدخول من جديد" + (authErr?.message ? " (" + authErr.message + ")" : "") }, 401);
     }
-    const { data: profile, error: profileErr } = await admin.from("profiles").select("role,is_active").eq("id", user.id).maybeSingle();
+    // ملف المستخدم الحالي بعميله نفسه: RLS يسمح بقراءة ملفه، فلا يعتمد التحقق
+    // على مفتاح خدمة قد يكون publishable في المشاريع الجديدة (permission denied).
+    let { data: profile, error: profileErr } = await userClient.from("profiles")
+      .select("role,is_active").eq("id", user.id).maybeSingle();
+    if (profileErr || !profile) {
+      const fallback = await admin.from("profiles").select("role,is_active").eq("id", user.id).maybeSingle();
+      if (!fallback.error && fallback.data) { profile = fallback.data; profileErr = null; }
+      else if (!profileErr) profileErr = fallback.error;
+    }
     if (profileErr) return json({ ok: false, error: "تعذّر التحقق من صلاحية الأدمن: " + profileErr.message }, 500);
     isAdminCall = profile?.role === "admin" && !!profile?.is_active;
     if (!isAdminCall) {
@@ -198,6 +223,11 @@ Deno.serve(async (req) => {
     }
   }
 
+  // بقية العمليات (قراءة الزيارات وتحديث حالتها وتنزيل PDF والإشعارات) تتجاوز RLS
+  // فعلًا، خصوصًا في استدعاء الجدولة، فتشترط مفتاح secret حقيقيًا لا publishable.
+  if (keyKind(SERVICE_KEY) !== "secret") {
+    return json({ ok: false, error: "مفتاح خدمة Supabase في الدالة ليس secret — تحقق من أسرار Edge Functions وأعد نشر الدالة" }, 500);
+  }
   const { data: cfg } = await admin.from("form_config").select("config").eq("id", 1).maybeSingle();
   const settings = cfg?.config?.settings || {};
   const graceDays = Number(settings.graceDays) || 5;
