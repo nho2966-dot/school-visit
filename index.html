@@ -936,7 +936,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-4";
+const APP_VERSION="2026.12.22-5";
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -2538,7 +2538,10 @@ function sectionReportName(v,filter){
 }
 function visitReportHtml(v,filter){
   const d=v.form_data||{},vsecs=visitSections(v),secs=sectionPcts(d,vsecs),priv=visitTypeOf(v)==="school";
-  let h='<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;color:#111;background:#fff;padding:18px 22px;width:720px;line-height:1.7;box-sizing:border-box">';
+  let h='<div dir="rtl" class="visitReport" style="direction:rtl;text-align:right;font-family:Tahoma,Arial,sans-serif;color:#111;background:#fff;padding:18px 22px;width:718px;max-width:718px;margin:0 auto;line-height:1.7;box-sizing:border-box;overflow-wrap:break-word">'
+   +'<style>.visitReport{direction:rtl;text-align:right}.visitReport table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}'
+   +'.visitReport td,.visitReport th{overflow-wrap:break-word;word-break:normal;vertical-align:top;text-align:right}'
+   +'.visitReport h2,.visitReport h3{overflow-wrap:break-word}.visitReport img{max-width:100%}</style>';
   if(window.logosReportHtml) h+=logosReportHtml();
   const secNames=filter?[...filter].map(k=>k==="recs"?"خطة المتابعة والتوصيات":(vsecs[k]?.[0]||"")):[];
   h+='<h2 style="text-align:center;margin:6px 0;color:#0b3d5c">'
@@ -2583,20 +2586,39 @@ function visitReportHtml(v,filter){
 }
 async function generateVisitPdf(v,filter){
   if(typeof html2pdf==="undefined") throw new Error("مكتبة توليد PDF غير محملة (تحقق من الاتصال بالإنترنت)");
-  const wrap=document.createElement("div");
-  wrap.style.cssText="position:fixed;top:0;inset-inline-start:-10000px;z-index:-1;background:#fff";
-  wrap.innerHTML=visitReportHtml(v,filter); document.body.appendChild(wrap);
+  /* إطار معزول بعرض A4 ثابت: لا تتأثر أبعاد التقرير بشاشة الجوال ولا بقواعد CSS الخاصة بها،
+     والإزاحة فيزيائية يسارًا حتى لا ينعكس الاتجاه في صفحة RTL. */
+  const frame=document.createElement("iframe");
+  frame.setAttribute("aria-hidden","true");
+  frame.style.cssText="position:fixed;left:-10000px;top:0;width:760px;height:1400px;border:0;background:#fff;visibility:hidden";
+  document.body.appendChild(frame);
   try{
+    const doc=frame.contentDocument;
+    doc.open();
+    doc.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+      +'<style>html,body{margin:0;padding:0;background:#fff;width:760px;direction:rtl}*{box-sizing:border-box}</style>'
+      +'</head><body>'+visitReportHtml(v,filter)+'</body></html>');
+    doc.close();
+    const el=doc.body.firstElementChild;
+    await Promise.all([...doc.images].map(img=>img.complete?Promise.resolve()
+      :new Promise(r=>{img.onload=img.onerror=r;})));
+    try{ await doc.fonts.ready; }catch(_){}
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const hgt=Math.ceil(el.getBoundingClientRect().height)||el.scrollHeight;
+    frame.style.height=(hgt+40)+"px";
+    await new Promise(r=>requestAnimationFrame(r));
     const worker=html2pdf().set({margin:[10,10,14,10],filename:sectionReportName(v,filter),
-      image:{type:"jpeg",quality:0.95},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:760,width:720},
+      image:{type:"jpeg",quality:0.95},
+      html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:760,windowHeight:hgt+40,
+        width:718,height:hgt,x:0,y:0,scrollX:0,scrollY:0},
       jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:["tr","h2","h3","p","img"]}})
-      .from(wrap.firstElementChild);
+      .from(el);
     const pdf=await worker.toPdf().get("pdf");
     const pages=pdf.getNumberOfPages();
     for(let i=1;i<=pages;i++){ pdf.setPage(i); pdf.setFontSize(9); pdf.setTextColor(110);
       pdf.text(i+" / "+pages,105,292,{align:"center"}); }
     return pdf.output("blob");
-  } finally { wrap.remove(); }
+  } finally { frame.remove(); }
 }
 
 /* ---- الإرسال الآلي PDF بالبريد بعد انتهاء السماحية ---- */
@@ -4755,8 +4777,8 @@ function logoRow(place,forPrint){
 function barLogoSrcs(){ const oh=officialHeader();
   return {oh,right:(oh.src||OFFICIAL_SRC),left:(oh.leftEnabled!==false?oh.leftSrc:"")}; }
 function barLogosHtml(forReport){ const {oh,right,left}=barLogoSrcs(); let h="";
-  const rImg=(oh.enabled!==false&&right)?'<div class="barLogoR" style="order:1;margin-left:auto;margin-right:0;--bw:'+(oh.width||420)+'px;--bh:'+(oh.height||72)+'px"><img src="'+right+'" alt="شعار سلطنة عُمان — وزارة التعليم"'+(forReport?' style="width:auto;height:auto;max-width:min('+(oh.width||420)+'px,46%);max-height:'+(oh.height||72)+'px;object-fit:contain;display:block"':"")+"></div>":"";
-  const lImg=left?'<div class="barLogoL" style="order:2;margin-right:auto;margin-left:0;--bw:'+(oh.leftWidth||220)+'px;--bh:'+(oh.leftHeight||72)+'px"><img src="'+left+'" alt="الشعار الأيسر"'+(forReport?' style="width:auto;height:auto;max-width:min('+(oh.leftWidth||220)+'px,46%);max-height:'+(oh.leftHeight||72)+'px;object-fit:contain;display:block"':"")+"></div>":"";
+  const rImg=(oh.enabled!==false&&right)?'<div class="barLogoR" style="order:1;margin-left:auto;margin-right:0;--bw:'+(oh.width||420)+'px;--bh:'+(oh.height||72)+'px"><img src="'+right+'" alt="شعار سلطنة عُمان — وزارة التعليم"'+(forReport?' style="width:auto;height:auto;max-width:'+Math.min(oh.width||420,340)+'px;max-height:'+(oh.height||72)+'px;object-fit:contain;display:block"':"")+"></div>":"";
+  const lImg=left?'<div class="barLogoL" style="order:2;margin-right:auto;margin-left:0;--bw:'+(oh.leftWidth||220)+'px;--bh:'+(oh.leftHeight||72)+'px"><img src="'+left+'" alt="الشعار الأيسر"'+(forReport?' style="width:auto;height:auto;max-width:'+Math.min(oh.leftWidth||220,300)+'px;max-height:'+(oh.leftHeight||72)+'px;object-fit:contain;display:block"':"")+"></div>":"";
   if(rImg||lImg)h='<div class="barLogos"'+(forReport?' style="direction:rtl;display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:16px;width:100%;box-sizing:border-box"':"")+">"+rImg+lImg+"</div>";
   return h; }
 window.logosReportHtml=function(){
@@ -5159,6 +5181,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-5":["إصلاح PDF الزيارة المرسل آليًا والمشارك: يُولَّد الآن داخل إطار معزول بعرض A4 ثابت بصرف النظر عن شاشة الجوال، باتجاه RTL صحيح وشعار وزارة يمينًا في الشريط الأبيض ونص كامل غير مقطوع وفواصل صفحات سليمة."],
  "2026.12.22-4":["إصلاح permission denied for table visits عند الإرسال الآلي: الإرسال الفوري من الواجهة يعمل بعميل المستخدم الحالي أدمنًا أو صاحب زيارة، والجدولة بمفتاح الخدمة، مع ملف step19 لمنح service_role صلاحيات الجداول والتسلسلات وBucket التقارير."],
  "2026.12.22-3":["زر إرسال الزيارة بالإيميل صار إرسالًا آليًا عبر النظام مع إرفاق PDF في الاستمارة والسجل وبعد الحفظ ونافذة المشاركة، مع تأكيد قبل الإرسال وعرض النتيجة، وحذف ملاحظة الإرفاق اليدوي."],
  "2026.12.22-2":["إصلاح اختبار الإرسال الآلي: التحقق من صلاحية الأدمن بعميل المستخدم نفسه واختيار مفتاح secret الصحيح من مفاتيح Supabase الجديدة."],
