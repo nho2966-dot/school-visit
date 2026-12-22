@@ -785,6 +785,8 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <label>بداية الفترة/التوزيع <input id="genPlanDate" type="date" onchange="previewGeneratedPlan()"></label>
 <label>زيارات باليوم (0=متوازن) <input id="genPlanPerDay" type="number" min="0" max="20" value="0" style="width:70px" onchange="previewGeneratedPlan()" oninput="previewGeneratedPlan()"></label>
 <label>الترتيب <select id="genPlanSort" onchange="previewGeneratedPlan()"><option value="wilayat">حسب الولاية</option><option value="alpha">أبجدي</option><option value="least">الأقل زيارة أولًا</option></select></label>
+<label>أيام التوزيع بالأسبوع <input id="genPlanDaysPerWeek" type="number" min="1" max="7" value="5" style="width:60px" onchange="previewGeneratedPlan()" oninput="previewGeneratedPlan()"></label>
+<label>حد المشرفين باليوم (0=بلا حد) <input id="genPlanMaxSupPerDay" type="number" min="0" max="50" value="1" style="width:60px" onchange="previewGeneratedPlan()" oninput="previewGeneratedPlan()"></label>
 <label>جولات لكل مدرسة <input id="genPlanRounds" type="number" min="1" max="12" value="1" style="width:60px" onchange="previewGeneratedPlan()" oninput="previewGeneratedPlan()"></label>
 <label>الهدف <input id="genPlanGoal" value="زيارة إشرافية عامة" onchange="previewGeneratedPlan()"></label>
 </div>
@@ -964,7 +966,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-18";
+const APP_VERSION="2026.12.22-19";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5136,7 +5138,44 @@ function genPlanOptions(){
   return {type:$("genPlanType").value,start:$("genPlanDate").value||planDateStr(new Date()),
     workDays:days.length?days:[0,1,2,3,4],
     perDay:Math.max(0,Number($("genPlanPerDay").value)||0),
+    daysPerWeek:Math.min(7,Math.max(1,Number($("genPlanDaysPerWeek")?.value)||5)),
+    maxSupPerDay:Math.max(0,Number($("genPlanMaxSupPerDay")?.value)||0),
     sort:$("genPlanSort").value||"wilayat",rounds:Math.min(12,Math.max(1,Number($("genPlanRounds")?.value)||1)),goal:($("genPlanGoal").value||"").trim()||"زيارة إشرافية عامة"};
+}
+
+function genPlanOtherSupervisors(supId){
+  const byDate={};
+  (planItems||[]).forEach(it=>{ if(it.supervisor_id!==supId&&["planned","postponed"].includes(it.status||"planned")){
+    (byDate[it.visit_date]=byDate[it.visit_date]||new Set()).add(it.supervisor_id); } });
+  return byDate;
+}
+function genPlanDistribute(total,o,per,otherByDate){
+  const distDays=o.workDays.slice(0,o.daysPerWeek);
+  const start=o.start>per.start?o.start:per.start;
+  const eligible=ds=>distDays.includes(planParseDate(ds).getDay())
+    &&(!o.maxSupPerDay||((otherByDate[ds]?.size||0)<o.maxSupPerDay));
+  const periodDays=[]; { const d=planParseDate(start); let guard=0;
+    while(planDateStr(d)<=per.end&&guard++<400){ const ds=planDateStr(d);
+      if(eligible(ds)) periodDays.push(ds); d.setDate(d.getDate()+1); } }
+  const cap=o.perDay||(periodDays.length?Math.ceil(total/periodDays.length):total)||1;
+  const dates=[]; { const d=planParseDate(start); let guard=0;
+    while(dates.length<total&&guard++<2200){ const ds=planDateStr(d);
+      if(eligible(ds)) for(let k=0;k<cap&&dates.length<total;k++) dates.push(ds);
+      d.setDate(d.getDate()+1); } }
+  const useDays=[...new Set(dates)];
+  return {dates,cap,useDays,periodDays,distDays,unplaced:total-dates.length,
+    overflow:useDays.filter(ds=>ds>per.end).length,
+    blockedInPeriod:(()=>{ let n=0; const d=planParseDate(start); let g=0;
+      while(planDateStr(d)<=per.end&&g++<400){ const ds=planDateStr(d);
+        if(distDays.includes(planParseDate(ds).getDay())&&o.maxSupPerDay&&(otherByDate[ds]?.size||0)>=o.maxSupPerDay)n++;
+        d.setDate(d.getDate()+1);} return n; })()};
+}
+function genPlanConflicts(){
+  const o=genPlanOptions(),other=genPlanOtherSupervisors(genPlanState.sup),distDays=o.workDays.slice(0,o.daysPerWeek);
+  return genPlanState.rows.map(r=>{ const others=other[r.visit_date]?.size||0;
+    if(!distDays.includes(planParseDate(r.visit_date).getDay())) return "خارج أيام التوزيع";
+    if(o.maxSupPerDay&&others>=o.maxSupPerDay) return "يتجاوز حد المشرفين باليوم ("+others+" آخرون)";
+    return ""; });
 }
 function previewGeneratedPlan(){
   const supId=genPlanState.sup,o=genPlanOptions();
@@ -5151,45 +5190,83 @@ function previewGeneratedPlan(){
         ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
     : String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
         ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar"));
-  // أيام التوزيع: من بداية الفترة/تاريخ البدء أيهما أحدث، وتمتد بعد الفترة إن لزم لاحترام حد اليوم
-  const days=[]; { const d=planParseDate(o.start>per.start?o.start:per.start);
-    let guard=0; while(days.length<Math.max(1,Math.ceil(schools.length*o.rounds/Math.max(1,o.perDay||1)))&&guard++<900){
-      if(o.workDays.includes(d.getDay())) days.push(planDateStr(d)); d.setDate(d.getDate()+1); } }
-  const periodDays=days.filter(ds=>ds<=per.end);
   const totalRows=schools.length*o.rounds;
-  const cap=o.perDay||(periodDays.length?Math.ceil(totalRows/periodDays.length):totalRows)||1;
-  const needDays=Math.ceil(totalRows/cap);
-  const useDays=days.slice(0,Math.max(needDays,1));
+  const otherByDate=genPlanOtherSupervisors(supId);
+  const dist=genPlanDistribute(totalRows,o,per,otherByDate);
+  const cap=dist.cap,useDays=dist.useDays;
+  genPlanState.distDays=dist.distDays; genPlanState.useDays=useDays;
   const expanded=[]; for(let rd=0;rd<o.rounds;rd++) schools.forEach(r=>expanded.push(r));
-  genPlanState.rows=expanded.map((r,i)=>{ const date=useDays[Math.min(useDays.length-1,Math.floor(i/cap))]||per.start;
+  genPlanState.rows=expanded.slice(0,dist.dates.length).map((r,i)=>{ const date=dist.dates[i]||per.start;
     const info=planSchoolInfo(r.data.school_name);
     return {supervisor_id:supId,school_key:r.external_key,school_name:r.data.school_name||r.external_key,
       wilayat:r.data.wilayat||info.wilayat||"",specialist_name:info.specialist||"",
       visit_date:date,visit_time:null,goal:o.goal,notes:"",status:"planned",
       visits_count:visitCount[r.data.school_name]||0}; });
-  const overflow=useDays.filter(ds=>ds>per.end).length;
+  const overflow=dist.overflow;
   $("genPlanInfo").textContent="المشرف: "+profileName(supId,"")+" — مدارسه المرتبطة: "+linkedSchoolRecords(supId).length
     +(genPlanState.excluded.size?" (مستثنى "+genPlanState.excluded.size+")":"")
     +" — الفترة: "+per.start+" إلى "+per.end+" — أيام التوزيع: "+useDays.length
-    +" — جولات لكل مدرسة: "+o.rounds+" — حتى "+cap+" زيارة في اليوم"+(overflow?" — ⚠️ يمتد التوزيع "+overflow+" يوم بعد نهاية الفترة لاحترام حد اليوم":"")+".";
+    +" — جولات لكل مدرسة: "+o.rounds+" — حتى "+cap+" زيارة في اليوم"+ " — "+o.daysPerWeek+" أيام بالأسبوع"
+    +(o.maxSupPerDay?" — حد المشرفين باليوم: "+o.maxSupPerDay:" — بلا حد للمشرفين باليوم")
+    +(dist.blockedInPeriod?" — أيام محجوبة بخطط مشرفين آخرين داخل الفترة: "+dist.blockedInPeriod:"")
+    +(overflow?" — ⚠️ يمتد التوزيع "+overflow+" يوم بعد نهاية الفترة لاحترام الحدود":"")
+    +(dist.unplaced?" — ⚠️ تعذّر توزيع "+dist.unplaced+" بندًا ضمن الحدود":"")
+    +(o.daysPerWeek>o.workDays.length?" — ⚠️ أيام التوزيع بالأسبوع أكثر من أيام العمل المختارة، فيُستخدم المختار فقط":"")+".";
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
   const excludedList=linkedSchoolRecords(supId).filter(r=>genPlanState.excluded.has(r.external_key));
   $("genPlanPreview").innerHTML=(excludedList.length
       ?'<p class="muted">مستثناة: '+excludedList.map(r=>esc(r.data.school_name)
         +' <button type="button" class="ghost" onclick="genPlanRestore(this.dataset.k)" data-k="'+esc(r.external_key)+'">إعادة</button>').join("، ")+"</p>":"")
     +(schools.length
-    ? '<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>زيارات سابقة</th><th>الهدف</th><th>إجراءات</th></tr></thead><tbody>'
-      +genPlanState.rows.map((r,i)=>"<tr><td>"+(i+1)+'</td><td><input type="date" value="'+r.visit_date+'" onchange="genPlanEdit('+i+',\'visit_date\',this.value)"></td>'
+    ? genPlanCalendarHtml(otherByDate,o)
+    + '<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>زيارات سابقة</th><th>الهدف</th><th>إجراءات</th></tr></thead><tbody>'
+      +genPlanState.rows.map((r,i)=>'<tr draggable="true" ondragstart="genPlanDragStart(event,'+i+')" ondragover="event.preventDefault()" ondrop="genPlanDropOnRow(event,'+i+')"><td>'+(i+1)+'</td><td><input type="date" value="'+r.visit_date+'" onchange="genPlanEdit('+i+',\'visit_date\',this.value)"></td>'
         +"<td>"+dayNames[planParseDate(r.visit_date).getDay()]+"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")
         +"</td><td>"+esc(r.specialist_name||"—")+"</td><td>"+r.visits_count+"</td>"
         +'<td><input value="'+esc(r.goal)+'" onchange="genPlanEdit('+i+',\'goal\',this.value)" style="min-width:130px"></td>'
-        +'<td style="white-space:nowrap"><button type="button" class="ghost" onclick="genPlanMove('+i+',-1)" title="تقديم">⬆️</button>'
+        +'<td style="white-space:nowrap"><button type="button" class="ghost" onclick="genPlanShiftDay('+i+',-1)" title="نقل لليوم السابق">◀️</button>'
+        +'<button type="button" class="ghost" onclick="genPlanShiftDay('+i+',1)" title="نقل لليوم التالي">▶️</button>'
+        +'<button type="button" class="ghost" onclick="genPlanMove('+i+',-1)" title="تقديم">⬆️</button>'
         +'<button type="button" class="ghost" onclick="genPlanMove('+i+',1)" title="تأخير">⬇️</button>'
         +'<button type="button" class="danger" onclick="genPlanExclude('+i+')" title="استثناء/حذف من المعاينة">🗑️</button></td></tr>').join("")
-      +"</tbody></table></div><p class='muted'>معاينة حية — أي تغيير في الخيارات يعيد التوليد فورًا، ويمكن تعديل تاريخ/هدف أي بند أو نقله أو حذفه قبل الحفظ. البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
+      +"</tbody></table></div><p class='muted'>معاينة التوزيع قبل الاعتماد — اسحب أي بند وأفلته على يوم في الملخص التقويمي أو على بند آخر، أو انقله بأزرار اليوم السابق/التالي، أو عدّل تاريخه. أي تغيير في الخيارات يعيد التوليد فورًا. البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
     : '<p class="error">لا مدارس مرتبطة متاحة لهذا المشرف (أو كلها مستثناة). اربطه بمدارسه أولًا أو أعد المستثناة.</p>');
-  $("genPlanSaveBtn").disabled=!schools.length;
+  const conflicts=genPlanConflicts();
+  if(conflicts.some(Boolean)) $("genPlanStatus").textContent="⚠️ توجد بنود تخالف أيام التوزيع أو حد المشرفين باليوم؛ حرّكها قبل الحفظ.";
+  else if(dist.unplaced) $("genPlanStatus").textContent="⚠️ تعذّر احترام الحدود لتوزيع كل البنود؛ زِد أيام التوزيع أو حد المشرفين باليوم.";
+  else if(!$("genPlanStatus").textContent.startsWith("جارٍ")) $("genPlanStatus").textContent="";
+  $("genPlanSaveBtn").disabled=!schools.length||conflicts.some(Boolean)||!!dist.unplaced;
 }
+
+function genPlanCalendarHtml(otherByDate,o){
+  const byDate={}; genPlanState.rows.forEach((r,i)=>{(byDate[r.visit_date]=byDate[r.visit_date]||[]).push(i);});
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const dates=Object.keys(byDate).sort();
+  if(!dates.length) return "";
+  return '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0" aria-label="معاينة تقويمية للتوزيع">'
+    +dates.map(ds=>{ const others=[...(otherByDate[ds]||[])];
+      const over=o.maxSupPerDay&&others.length>=o.maxSupPerDay;
+      return '<div ondragover="event.preventDefault()" ondrop="genPlanDropOnDate(event,\''+ds+'\')" '
+        +'style="border:1px solid '+(over?"#c0392b":"var(--border,#ccc)")+';border-radius:10px;padding:8px;min-width:150px">'
+        +'<b>'+dayNames[planParseDate(ds).getDay()]+' '+ds+'</b><br>'
+        +byDate[ds].length+' زيارة لهذا المشرف'
+        +(others.length?'<br><span class="muted">مشرفون آخرون: '+others.map(id=>esc(profileName(id,""))).join("، ")+'</span>':"")
+        +(over?'<br><span class="error">⚠️ يتجاوز حد المشرفين باليوم</span>':"")
+        +'<br><span class="muted">أفلت بندًا هنا لنقله لهذا اليوم</span></div>'; }).join("")+"</div>";
+}
+let genPlanDragIndex=null;
+function genPlanDragStart(ev,i){ genPlanDragIndex=i; try{ev.dataTransfer.setData("text/plain",String(i));}catch(_){} }
+function genPlanDraggedIndex(ev){ const v=Number(ev.dataTransfer?.getData("text/plain"));
+  return Number.isInteger(v)&&genPlanState.rows[v]?v:genPlanDragIndex; }
+function genPlanDropOnDate(ev,ds){ ev.preventDefault(); const i=genPlanDraggedIndex(ev);
+  if(i==null||!genPlanState.rows[i]) return; genPlanState.rows[i].visit_date=ds; previewGeneratedPlanKeepEdits(); }
+function genPlanDropOnRow(ev,j){ ev.preventDefault(); const i=genPlanDraggedIndex(ev);
+  if(i==null||!genPlanState.rows[i]||!genPlanState.rows[j]) return;
+  genPlanState.rows[i].visit_date=genPlanState.rows[j].visit_date; previewGeneratedPlanKeepEdits(); }
+function genPlanShiftDay(i,dir){ const r=genPlanState.rows[i]; if(!r) return;
+  const o=genPlanOptions(),distDays=o.workDays.slice(0,o.daysPerWeek),d=planParseDate(r.visit_date);
+  let guard=0; do{ d.setDate(d.getDate()+dir); }while(!distDays.includes(d.getDay())&&guard++<14);
+  r.visit_date=planDateStr(d); previewGeneratedPlanKeepEdits(); }
 function genPlanEdit(i,field,value){ if(genPlanState.rows[i]){ genPlanState.rows[i][field]=value;
   if(field==="visit_date") previewGeneratedPlanKeepEdits(); } }
 function previewGeneratedPlanKeepEdits(){ // تحديث اسم اليوم دون فقد التعديلات: إعادة رسم من الصفوف الحالية
@@ -5201,6 +5278,14 @@ function previewGeneratedPlanKeepEdits(){ // تحديث اسم اليوم دون
     if(old){ r.visit_date=old.visit_date; r.goal=old.goal; } });
   genPlanState.excluded=excluded;
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const cal=document.querySelector('#genPlanPreview [aria-label="معاينة تقويمية للتوزيع"]');
+  if(cal){ const tmp=document.createElement("div");
+    tmp.innerHTML=genPlanCalendarHtml(genPlanOtherSupervisors(genPlanState.sup),genPlanOptions());
+    if(tmp.firstElementChild) cal.replaceWith(tmp.firstElementChild); }
+  const conflicts=genPlanConflicts();
+  $("genPlanStatus").textContent=conflicts.some(Boolean)
+    ?"⚠️ توجد بنود تخالف أيام التوزيع أو حد المشرفين باليوم؛ حرّكها قبل الحفظ.":"";
+  $("genPlanSaveBtn").disabled=!genPlanState.rows.length||conflicts.some(Boolean);
   document.querySelectorAll("#genPlanPreview tbody tr").forEach((tr,i)=>{
     const r=genPlanState.rows[i]; if(!r) return;
     tr.children[1].querySelector("input").value=r.visit_date;
@@ -5218,6 +5303,7 @@ async function saveGeneratedPlan(){
   const supId=genPlanState.sup,o=genPlanOptions();
   if(supId!==currentUser.id&&!planManager()){ toast("لا يمكنك توليد خطة لمشرف آخر.",true); return; }
   if(!genPlanState.rows.length) return;
+  if(genPlanConflicts().some(Boolean)){ toast("توجد بنود تخالف أيام التوزيع أو حد المشرفين باليوم؛ حرّكها في المعاينة قبل الحفظ.",true); return; }
   $("genPlanSaveBtn").disabled=true; $("genPlanStatus").textContent="جارٍ حفظ بنود الخطة...";
   try{
     const plan=await ensurePlan(supId,o.type,o.start);
@@ -5233,7 +5319,7 @@ async function saveGeneratedPlan(){
     }
     logActivity("plan_generate_linked",{supervisor_id:supId,period_type:o.type,
       period_start:plan.period_start,count:fresh.length,skipped:clean.length-fresh.length,
-      excluded:genPlanState.excluded.size,per_day:o.perDay,sort:o.sort});
+      excluded:genPlanState.excluded.size,per_day:o.perDay,sort:o.sort,days_per_week:o.daysPerWeek,max_supervisors_per_day:o.maxSupPerDay});
     toast("وُلّدت خطة "+profileName(supId,"")+" من مدارسه المرتبطة: "+fresh.length+" بندًا جديدًا"
       +(clean.length-fresh.length?" (تخطّي "+(clean.length-fresh.length)+" موجودًا)":"")+" ✓");
     $("genPlanModal").classList.add("hidden");
@@ -6070,6 +6156,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-19":["خيارات توزيع الخطة صارت أدق: حقل أيام التوزيع بالأسبوع يحدد كم يومًا من أيام العمل المختارة تُوزع عليه الزيارات، وحقل مرن لحد المشرفين المسموح خروجهم في اليوم الواحد يراعي خطط المشرفين الآخرين الموجودة في نفس التواريخ فلا يتجاوز الحد ويمتد التوزيع عند الحاجة مع تنبيه. معاينة التوزيع قبل الاعتماد صارت بملخص تقويمي مجمع بالأيام مع أسماء المشرفين الآخرين، ويمكن تحريك أي بند بالسحب والإفلات على يوم أو بند آخر أو بأزرار اليوم السابق/التالي أو تعديل تاريخه، ويُمنع الحفظ عند مخالفة الحدود."],
  "2026.12.22-18":["صلاحية مستقلة جديدة «استيراد ملف ربط مشرف بمدرسة» للأدمن أو من يُمنحها فقط، منفصلة عن صلاحية ربط المشرفين بالمدارس: زر استيراد الربط وقالب Excel محجوبان عمن لا يملكها، وحفظ الربط المستورد مرفوض في الواجهة وقاعدة البيانات، وصاحب صلاحية الاستيراد وحده يرى شاشة الاستيراد دون الربط اليدوي."],
  "2026.12.22-17":["تعطيل أدوات المطور لجميع المستخدمين: F12 واختصارات الفحص وعرض المصدر وقائمة السياق اليمنى معطّلة مع تنبيه عربي. الحماية الفعلية للبيانات تبقى بصلاحيات قاعدة البيانات."],
  "2026.12.22-16":["إصلاح حذف المشرف زيارته داخل السماحية ورسائل خطأ عربية واضحة عند تعذّر الحذف أو إرسال التقرير بالإيميل، دون رسائل تقنية إنجليزية."],
