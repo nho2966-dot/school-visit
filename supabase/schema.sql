@@ -1747,3 +1747,166 @@ order by proname;
 select tgname from pg_trigger
 where tgrelid = 'public.notifications'::regclass
   and tgname = 'notifications_plan_reminder_guard';
+
+-- step27: تعديل الخطة بعد الاعتماد للأدمن أو من اعتمدها فقط + نسخ احتياطي أسبوعي
+-- آمن لإعادة التشغيل. يعتمد على دوال is_admin/has_perm/is_plan_manager/can_edit_plan.
+
+-- 1) من يحق له تعديل خطة معتمدة؟ الأدمن أو من اعتمدها (approved_by) فقط
+create or replace function public.can_edit_approved_plan(p_plan_id uuid)
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and exists (
+    select 1 from public.visit_plans p
+    where p.id = p_plan_id and p.status = 'approved'
+      and (public.is_admin() or p.approved_by = auth.uid()));
+$$;
+grant execute on function public.can_edit_approved_plan(uuid) to authenticated;
+
+-- 2) حارس بنود الخطة محدّث: المعتمدة لا يعدّلها إلا الأدمن أو من اعتمدها،
+--    عدا تحديث حالة التنفيذ والربط بالزيارة المنفذة لصاحبها.
+create or replace function public.guard_visit_plan_item() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_status text;
+  v_approved_by uuid;
+  v_can_approved boolean;
+begin
+  if tg_op = 'DELETE' then
+    select status, approved_by into v_status, v_approved_by
+      from public.visit_plans where id = old.plan_id;
+    if v_status = 'approved'
+       and not (public.is_admin() or v_approved_by = auth.uid()) then
+      raise exception 'الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط';
+    end if;
+    if v_status = 'pending' and not public.is_plan_manager() then
+      raise exception 'الخطة قيد الاعتماد ومقفلة على المشرف';
+    end if;
+    return old;
+  end if;
+  select status, approved_by into v_status, v_approved_by
+    from public.visit_plans where id = new.plan_id;
+  v_can_approved := public.is_admin() or v_approved_by = auth.uid();
+  if tg_op = 'INSERT' then
+    if v_status = 'approved' and not v_can_approved then
+      raise exception 'الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط';
+    end if;
+    if v_status = 'pending' and not public.is_plan_manager() then
+      raise exception 'الخطة قيد الاعتماد ومقفلة على المشرف';
+    end if;
+    new.created_by := coalesce(new.created_by, auth.uid());
+    return new;
+  end if;
+  new.plan_id := old.plan_id;
+  new.supervisor_id := old.supervisor_id;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if v_status = 'approved' and not v_can_approved then
+    -- للمشرف يُسمح فقط بتحديث حالة التنفيذ والربط بالزيارة المنفذة
+    new.school_name := old.school_name;
+    new.wilayat := old.wilayat;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.visit_time := old.visit_time;
+    new.goal := old.goal;
+    new.notes := old.notes;
+    new.visit_time := old.visit_time;
+  end if;
+  if v_status = 'pending' and not public.is_plan_manager() then
+    new.school_name := old.school_name;
+    new.wilayat := old.wilayat;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.visit_time := old.visit_time;
+    new.goal := old.goal;
+    new.notes := old.notes;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visit_plan_items_guard on public.visit_plan_items;
+create trigger visit_plan_items_guard before insert or update or delete on public.visit_plan_items
+  for each row execute function public.guard_visit_plan_item();
+
+-- سياسات البنود: الإضافة/الحذف في المعتمدة للأدمن أو من اعتمدها
+drop policy if exists visit_plan_items_insert on public.visit_plan_items;
+create policy visit_plan_items_insert on public.visit_plan_items for insert
+  with check (public.can_edit_plan(supervisor_id) and exists (
+    select 1 from public.visit_plans p
+    where p.id = plan_id and p.supervisor_id = supervisor_id
+      and (p.status = 'draft'
+           or (p.status = 'approved' and public.can_edit_approved_plan(p.id)))));
+drop policy if exists visit_plan_items_delete on public.visit_plan_items;
+create policy visit_plan_items_delete on public.visit_plan_items for delete
+  using (public.can_edit_plan(supervisor_id) and exists (
+    select 1 from public.visit_plans p where p.id = plan_id
+      and (p.status = 'draft'
+           or (p.status = 'approved' and public.can_edit_approved_plan(p.id)))));
+
+-- 3) نسخ احتياطي مجدول أسبوعي: لقطات داخل قاعدة البيانات
+create extension if not exists pg_cron;
+
+create table if not exists public.backup_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  created_by uuid,
+  visits jsonb not null default '[]'::jsonb,
+  visit_plans jsonb not null default '[]'::jsonb,
+  visit_plan_items jsonb not null default '[]'::jsonb,
+  reference_records jsonb not null default '[]'::jsonb,
+  supervisor_schools jsonb not null default '[]'::jsonb,
+  profiles jsonb not null default '[]'::jsonb,
+  form_config jsonb
+);
+alter table public.backup_snapshots enable row level security;
+drop policy if exists backup_snapshots_admin on public.backup_snapshots;
+create policy backup_snapshots_admin on public.backup_snapshots for select
+  using (public.is_admin() or public.has_perm('backup'));
+grant select on public.backup_snapshots to authenticated;
+grant select, insert, update, delete on public.backup_snapshots to service_role;
+
+create or replace function public.create_backup_snapshot()
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if auth.uid() is not null
+     and not (public.is_admin() or public.has_perm('backup')) then
+    raise exception 'ليست لديك صلاحية النسخ الاحتياطي';
+  end if;
+  insert into public.backup_snapshots
+    (created_by, visits, visit_plans, visit_plan_items,
+     reference_records, supervisor_schools, profiles, form_config)
+  select auth.uid(),
+    coalesce((select jsonb_agg(to_jsonb(v)) from public.visits v), '[]'::jsonb),
+    coalesce((select jsonb_agg(to_jsonb(p)) from public.visit_plans p), '[]'::jsonb),
+    coalesce((select jsonb_agg(to_jsonb(i)) from public.visit_plan_items i), '[]'::jsonb),
+    coalesce((select jsonb_agg(to_jsonb(r)) from public.reference_records r), '[]'::jsonb),
+    coalesce((select jsonb_agg(to_jsonb(s)) from public.supervisor_schools s), '[]'::jsonb),
+    coalesce((select jsonb_agg(jsonb_build_object(
+        'id', pr.id, 'email', pr.email, 'full_name', pr.full_name,
+        'role', pr.role, 'is_active', pr.is_active,
+        'permissions', pr.permissions, 'monthly_target', pr.monthly_target))
+      from public.profiles pr), '[]'::jsonb),
+    (select config from public.form_config where id = 1)
+  returning id into v_id;
+  -- الاحتفاظ بآخر 12 لقطة أسبوعية
+  delete from public.backup_snapshots
+  where id not in (select id from public.backup_snapshots
+                   order by created_at desc limit 12);
+  return v_id;
+end; $$;
+grant execute on function public.create_backup_snapshot() to authenticated;
+
+-- جدولة أسبوعية: كل أحد 02:00
+select cron.unschedule('weekly-backup-snapshot')
+where exists (select 1 from cron.job where jobname = 'weekly-backup-snapshot');
+select cron.schedule('weekly-backup-snapshot', '0 2 * * 0',
+  $$select public.create_backup_snapshot()$$);
+
+-- تحقق: الدوال والجدولة
+select proname from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('can_edit_approved_plan', 'create_backup_snapshot')
+order by proname;
+select jobname, schedule, active from cron.job
+where jobname = 'weekly-backup-snapshot';

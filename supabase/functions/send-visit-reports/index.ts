@@ -150,7 +150,7 @@ async function sendOne(v: Visit, settings: any, allowResend = false, db: any = a
     const subject = fill(ae.subject || "استمارة زيارة أخصائي الأنظمة المدرسية — {school}", v);
     const text = fill(ae.body || "مرفق تقرير الزيارة لمدرسة {school} بتاريخ {date}.", v);
     const sent = await resendSend({
-      from: FROM,
+      from: String(ae.fromEmail || "").trim() || FROM,
       to: [specialistEmail(v)],
       subject,
       text,
@@ -224,16 +224,19 @@ Deno.serve(async (req) => {
     }
   }
 
+  const settingsDb = isCron ? admin : userClient;
+  const { data: cfgEarly } = await settingsDb.from("form_config").select("config").eq("id", 1).maybeSingle();
+  const settings = cfgEarly?.config?.settings || {};
   if (body?.test) {
     const to = String(body.to || "").trim();
     if (!to.includes("@")) return json({ ok: false, error: "بريد اختبار غير صالح" }, 400);
     try {
       const r = await resendSend({
-        from: FROM, to: [to],
+        from: String(settings?.autoEmail?.fromEmail || "").trim() || FROM, to: [to],
         subject: "اختبار الإرسال الآلي — استمارة زيارة أخصائي الأنظمة المدرسية",
         text: "هذا بريد اختبار من نظام استمارة المشرفين. إن وصلك، فإعداد Resend يعمل، وسيُرسل تقرير الزيارة PDF للأخصائي آليًا بعد انتهاء فترة السماحية.",
       });
-      return json({ ok: true, id: r?.id || null, from: FROM });
+      return json({ ok: true, id: r?.id || null, from: String(settings?.autoEmail?.fromEmail || "").trim() || FROM });
     } catch (e) {
       return json({ ok: false, error: String((e as Error)?.message || e) }, 502);
     }
@@ -245,9 +248,7 @@ Deno.serve(async (req) => {
   if (isCron && keyKind(SERVICE_KEY) !== "secret") {
     return json({ ok: false, error: "مفتاح خدمة Supabase في الدالة ليس secret — تحقق من أسرار Edge Functions وأعد نشر الدالة" }, 500);
   }
-  const { data: cfg, error: cfgErr } = await db.from("form_config").select("config").eq("id", 1).maybeSingle();
-  if (cfgErr) return json({ ok: false, error: "تعذّر قراءة إعدادات الإرسال: " + cfgErr.message }, 500);
-  const settings = cfg?.config?.settings || {};
+  // الإعدادات قُرئت أعلاه قبل بريد الاختبار
   const graceDays = Number(settings.graceDays) || 5;
   if (settings.autoEmail?.enabled === false && !body?.force) {
     return json({ ok: true, sent: 0, failed: 0, skipped: 0, note: "الإرسال الآلي موقوف من إعدادات الأدمن" });

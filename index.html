@@ -890,6 +890,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 "use strict";
 const SUPABASE_URL = "https://krfpzytyjxwyaulplrrx.supabase.co";
@@ -974,7 +975,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-21";
+const APP_VERSION="2026.12.22-22";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2626,6 +2627,10 @@ function sectionReportName(v,filter){
   const names=[...filter].map(k=>k==="recs"?"خطة المتابعة والتوصيات":(secs[k]?.[0]||"قسم"));
   return (names.length===1?"تقرير قسم "+names[0]:"تقرير أقسام مختارة")+".pdf";
 }
+function visitQrUrl(v){ return location.origin+location.pathname+"?visit="+encodeURIComponent(v?.id||""); }
+function visitQrDataUrl(v){ try{ if(!v?.id||typeof qrcode==="undefined") return "";
+  const qr=qrcode(0,"M"); qr.addData(visitQrUrl(v)); qr.make();
+  return qr.createDataURL(6,8); }catch(_){ return ""; } }
 function visitReportHtml(v,filter){
   const d=v.form_data||{},vsecs=visitSections(v),secs=sectionPcts(d,vsecs),priv=visitTypeOf(v)==="school";
   let h='<div dir="rtl" class="visitReport" style="direction:rtl;text-align:right;font-family:Tahoma,Arial,sans-serif;color:#111;background:#fff;padding:18px 22px;width:718px;max-width:718px;margin:0 auto;line-height:1.7;box-sizing:border-box;overflow-wrap:break-word">'
@@ -2645,6 +2650,8 @@ function visitReportHtml(v,filter){
     h+='<table style="width:100%;border-collapse:collapse;font-size:13px;margin:10px 0">'
       +meta.map(([k,x])=>'<tr style="page-break-inside:avoid;break-inside:avoid"><td style="border:1px solid #ccc;padding:5px 8px;background:#eef4f8;font-weight:700;width:32%">'+esc(k)+'</td><td style="border:1px solid #ccc;padding:5px 8px">'+esc(x)+'</td></tr>').join("")+'</table>';
   }
+  const qrImg=visitQrDataUrl(v);
+  if(qrImg) h+='<div style="text-align:left;margin:4px 0"><img src="'+qrImg+'" alt="QR" style="width:92px;height:92px"><div style="font-size:11px;color:#444">امسح الرمز لفتح الزيارة في النظام</div></div>';
   h+='<div style="text-align:center;background:#eef4f8;border:1px solid #c9d8e2;border-radius:8px;padding:8px;margin:10px 0;font-weight:700">النقاط: '+esc(v.total_score??"")+' — النسبة: '+esc(v.percentage??"")+'% — التقييم: '+esc(v.rating||"")+'</div>';
   vsecs.forEach((sec,si)=>{
     if(filter&&!filter.has(si)) return;
@@ -2790,6 +2797,9 @@ async function generateVisitPdfCanvas(v,filter,withPages){
   ctx.beginPath(); ctx.roundRect(M,y,CW,64,12); ctx.fill(); ctx.stroke();
   drawLine("النقاط: "+(v.total_score??"")+" — النسبة: \u2066"+(v.percentage??"")+"%\u2069 — التقييم: "+(v.rating||""),
     W/2,y+15,"700 29px "+FONT,"#111","center"); y+=84;
+  { const qrImg=await pdfLoadImg(visitQrDataUrl(v));
+    if(qrImg){ ensure(190); ctx.drawImage(qrImg,M,y,150,150);
+      drawLine("امسح الرمز لفتح الزيارة",M+75,y+156,"23px "+FONT,"#444","center"); y+=196; } }
   vsecs.forEach((sec,si)=>{ if(filter&&!filter.has(si))return;
     if(si===3&&Array.isArray(d.secondments)&&d.secondments.length){
       sectionHead(sec[0]);
@@ -3367,7 +3377,12 @@ async function saveVisit(){
   const isNew=!currentVisit;
   let res=isNew?await sb.from("visits").insert({...row,supervisor_id:currentUser.id}).select().single()
                :await sb.from("visits").update(row).eq("id",currentVisit.id).select().single();
-  if(res.error){ $("saveBtn").disabled=false; toast("تعذّر الحفظ: "+res.error.message,true); $("saveStatus").textContent=""; return; }
+  if(res.error){ $("saveBtn").disabled=false;
+    if(!navigator.onLine||/fetch|network|Failed/i.test(res.error.message||"")){
+      queueOfflineVisit(row,isNew,currentVisit?.id||null);
+      $("saveStatus").textContent="📴 حُفظت الزيارة دون اتصال وستُزامَن تلقائيًا عند عودة الاتصال.";
+      toast("حُفظت الزيارة دون اتصال؛ ستُزامَن تلقائيًا عند عودة الاتصال ✓"); return; }
+    toast("تعذّر الحفظ: "+res.error.message,true); $("saveStatus").textContent=""; return; }
   currentVisit=res.data;
   if(pendingFiles.length){ await uploadPending(currentVisit.id);
     const d2=collectForm(); d2._sections=data._sections; const r2=await sb.from("visits").update({form_data:d2}).eq("id",currentVisit.id).select().single();
@@ -3434,6 +3449,70 @@ function notifications(){
   }
   return [...new Set(out)].slice(0,12);
 }
+/* وضع عدم الاتصال: حفظ الزيارة محليًا ومزامنتها عند عودة الاتصال */
+function offlineQueue(){ try{ return JSON.parse(localStorage.getItem("offlineVisitQueue")||"[]"); }catch(_){ return []; } }
+function queueOfflineVisit(row,isNew,visitId){
+  const q=offlineQueue(); q.push({row,isNew,visitId,queued_at:new Date().toISOString(),
+    supervisor_id:currentUser.id});
+  try{ localStorage.setItem("offlineVisitQueue",JSON.stringify(q)); }catch(_){}
+  renderOfflineBanner(); }
+function renderOfflineBanner(){
+  let el=document.getElementById("offlineBanner");
+  const n=offlineQueue().length;
+  if(!el){ el=document.createElement("div"); el.id="offlineBanner";
+    el.style.cssText="position:fixed;bottom:14px;inset-inline-start:14px;z-index:9999;background:#7c2d12;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3)";
+    document.body.appendChild(el); }
+  el.innerHTML=n?("📴 زيارات محفوظة دون اتصال بانتظار المزامنة: "+n
+    +' <button type="button" onclick="syncOfflineQueue()" style="margin-inline-start:8px">مزامنة الآن</button>'):"";
+  el.style.display=n?"block":"none"; }
+let offlineSyncing=false;
+async function syncOfflineQueue(){
+  if(offlineSyncing||!currentUser||!navigator.onLine) { renderOfflineBanner(); return; }
+  const q=offlineQueue(); if(!q.length){ renderOfflineBanner(); return; }
+  offlineSyncing=true; const remain=[];
+  for(const item of q){
+    try{ const res=item.isNew
+        ?await sb.from("visits").insert({...item.row,supervisor_id:item.supervisor_id}).select().single()
+        :await sb.from("visits").update(item.row).eq("id",item.visitId).select().single();
+      if(res.error) throw res.error;
+      logActivity(item.isNew?"visit_create":"visit_update",
+        {visit_id:res.data.id,school:res.data.school_name,offline_sync:true});
+    }catch(_){ remain.push(item); } }
+  try{ localStorage.setItem("offlineVisitQueue",JSON.stringify(remain)); }catch(_){}
+  offlineSyncing=false; renderOfflineBanner();
+  if(q.length&&!remain.length){ toast("زُومنت الزيارات المحفوظة دون اتصال ✓"); loadVisits(); }
+  else if(remain.length) toast("تعذّرت مزامنة "+remain.length+" زيارة؛ ستبقى محفوظة محليًا.",true); }
+window.addEventListener("online",()=>syncOfflineQueue());
+/* تقرير مقارنة بين المشرفين والولايات والحكومية/الخاصة */
+function comparisonHtml(list){
+  const agg=(keyFn)=>{ const m={};
+    list.forEach(v=>{ const k=keyFn(v)||"—"; (m[k]=m[k]||{n:0,sum:0,c:0});
+      m[k].n++; if(v.percentage!=null){ m[k].sum+=v.percentage; m[k].c++; } });
+    return Object.entries(m).map(([k,x])=>({k,n:x.n,avg:x.c?Math.round(x.sum/x.c):null}))
+      .sort((a,b)=>b.n-a.n); };
+  const tbl=(title,rows)=>'<div class="card"><h3>'+title+'</h3>'
+    +(rows.length?'<div style="overflow-x:auto"><table><thead><tr><th>الفئة</th><th>عدد الزيارات</th><th>متوسط النسبة</th></tr></thead><tbody>'
+      +rows.map(r=>"<tr><td>"+esc(r.k)+"</td><td>"+r.n+"</td><td>"+(r.avg==null?"—":r.avg+"%")+"</td></tr>").join("")
+      +"</tbody></table></div>":'<p class="muted">لا بيانات.</p>')+"</div>";
+  return '<h3 style="margin-top:14px">📊 تقرير مقارنة</h3><div class="twoCol">'
+    +tbl("بين المشرفين",agg(v=>visitSupervisorName(v)))
+    +tbl("بين الولايات",agg(v=>visitWilayat(v)))
+    +tbl("حكومية / خاصة",agg(v=>schoolTypeOfVisit(v)))
+    +"</div>"; }
+/* نسخ احتياطي مجدول أسبوعي (لقطات قاعدة البيانات) */
+async function createBackupSnapshot(){
+  const {data,error}=await sb.rpc("create_backup_snapshot");
+  if(error){ toast("تعذّر إنشاء لقطة النسخ الاحتياطي: "+error.message+" — تأكد من تشغيل step27 في SQL Editor.",true); return; }
+  toast("أُنشئت لقطة نسخة احتياطية ✓"); logActivity("backup_snapshot",{}); }
+async function downloadLatestBackup(){
+  const {data,error}=await sb.from("backup_snapshots").select("*")
+    .order("created_at",{ascending:false}).limit(1).maybeSingle();
+  if(error||!data){ toast("لا لقطة نسخة احتياطية متاحة بعد — تأكد من تشغيل step27.",true); return; }
+  const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="نسخة-احتياطية-أسبوعية-"+String(data.created_at).slice(0,10)+".json";
+  a.click(); URL.revokeObjectURL(a.href);
+  toast("نُزّلت أحدث لقطة نسخة احتياطية ("+fmtDateTime(data.created_at)+") ✓"); }
 function renderDashboard(forReport){
   const box=$(forReport?"reportContent":"dashboardContent"); if(!box) return;
   const list=visibleVisits(),pcts=list.map(v=>v.percentage).filter(x=>x!=null);
@@ -3468,6 +3547,8 @@ function renderDashboard(forReport){
     <div class="card"><h3>توزيع التقييمات</h3>${ratings.map(r=>bar(r,list.filter(v=>v.rating===r).length,Math.max(1,list.length))).join("")}</div>
     <div class="card"><h3>أضعف المحاور (متوسط %)</h3>${weakest.length?weakest.map(s=>bar(s.name,s.avg,100,"%")).join(""):'<p class="muted">لا توجد بيانات كافية بعد.</p>'}</div>
    </div>
+   ${typeof planAchievementHtml==="function"?planAchievementHtml():""}
+   ${comparisonHtml(list)}
    <div class="card"><h3>آخر الزيارات</h3>${list.slice(0,6).map(v=>`<div class="row"><span style="flex:1">${esc(v.school_name||"—")} (${esc(schoolTypeOfVisit(v))} — ${esc(visitTypeLabel(visitTypeOf(v)))}) — ${esc(v.specialist_name||"")} — المشرف: ${esc(visitSupervisorName(v)||"—")}</span><span>${esc(v.visit_date||"")}</span><b>${v.percentage??"—"}% ${esc(v.rating||"")}</b></div>`).join("")||'<p class="muted">لا توجد زيارات بعد.</p>'}</div>`;
 }
 /* ---- إدارة المشرفين الموسعة ---- */
@@ -3583,6 +3664,10 @@ async function afterLogin(user){
   show("dashboardView");
   if(profile?.must_change_password) showPasswordModal(false);
   await Promise.all([loadVisits(),loadReference(),loadPlanData()]);
+  syncOfflineQueue();
+  { const vid=new URLSearchParams(location.search).get("visit");
+    if(vid){ const v=visits.find(x=>x.id===vid);
+      if(v) openVisit(v); else toast("الزيارة المطلوبة غير ظاهرة لحسابك أو غير موجودة.",true); } }
   if(isAdmin){ try{ const {data}=await sb.from("unlock_requests").select("*").eq("status","pending"); unlockRequests=data||[]; }catch(_){} renderDashboard(); }
   if(!profile?.must_change_password) maybeShowNameModal();
 }
@@ -4109,10 +4194,15 @@ function renderSettings(){ if(!hasPerm("editConfig")){ $("adminContent").innerHT
   +'<p class="muted">يُحفظ PDF عند كل حفظ/تعديل داخل السماحية، ويرسله الخادم المجدول بعد القفل (انتهاء السماحية أو الاعتماد، وبعد أي فتح استثنائي). يحتاج إعداد Resend وEdge Function وملف step18 مرة واحدة — انظر دليل الإعداد في المستودع supabase/AUTO_EMAIL_SETUP.md. المتغيرات في النص: {specialist} {school} {date} {supervisor} {rating} {percentage}</p>'
   +'<label><input type="checkbox" id="aeEnabled" '+(st.autoEmail?.enabled?"checked":"")+'> تفعيل الإرسال الآلي</label>'
   +'<label style="display:block;margin-top:8px">عنوان الرسالة <input id="aeSubject" value="'+esc(st.autoEmail?.subject||"")+'" style="width:100%;padding:8px"></label>'
+  +'<label style="display:block;margin-top:8px">بريد المرسل بعد توثيق نطاق Resend (اختياري؛ مثال: reports@your-domain.om — اتركه فارغًا للمرسل التجريبي) <input id="aeFrom" dir="ltr" value="'+esc(st.autoEmail?.fromEmail||"")+'" style="width:100%;padding:8px"></label>'
+  +'<p class="muted">توثيق النطاق يحتاج نطاقك الخاص: أضفه في Resend ← Domains، وأنشئ سجلات DNS التي يعرضها، ثم اكتب بريد المرسل هنا واحفظ. الدليل الكامل في ملف resend-domain-guide.md بالمستودع.</p>'
   +'<label style="display:block;margin-top:8px">نص الرسالة <textarea id="aeBody" rows="6" style="width:100%;padding:8px">'+esc(st.autoEmail?.body||"")+'</textarea></label>'
   +'<div class="actions" style="justify-content:flex-start"><button type="button" class="secondary" onclick="testAutoEmail()">📧 إرسال بريد اختبار</button>'
   +'<button type="button" class="secondary" onclick="sendAutoEmailNow()">⏰ فحص وإرسال المستحق الآن</button>'
   +'<button type="button" class="secondary" onclick="generateMissingReportPdfs()">🗂️ توليد PDF للزيارات القديمة</button></div>'
+  +'<h4>💾 نسخ احتياطي مجدول أسبوعي</h4><p class="muted">تُنشأ لقطة أسبوعية تلقائيًا داخل قاعدة البيانات بعد تشغيل step27 (كل أحد 02:00)، ويمكن إنشاء لقطة الآن أو تنزيل أحدث لقطة.</p>'
+  +'<div class="actions" style="justify-content:flex-start"><button type="button" class="secondary" onclick="createBackupSnapshot()">إنشاء لقطة الآن</button>'
+  +'<button type="button" class="secondary" onclick="downloadLatestBackup()">تنزيل أحدث لقطة أسبوعية</button></div>'
   +'<div class="actions"><button type="button" onclick="saveSettings()">💾 حفظ الإعدادات</button></div></div>';
 }
 async function saveSettings(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
@@ -4123,7 +4213,7 @@ async function saveSettings(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
   APP_CONFIG.settings.announcement=$("stAnn").value.trim();
   APP_CONFIG.settings.maintenance=$("stMaint").checked;
   APP_CONFIG.settings.maintenanceMsg=$("stMaintMsg").value.trim();
-  APP_CONFIG.settings.autoEmail={enabled:$("aeEnabled").checked,subject:$("aeSubject").value.trim(),body:$("aeBody").value};
+  APP_CONFIG.settings.autoEmail={enabled:$("aeEnabled").checked,subject:$("aeSubject").value.trim(),body:$("aeBody").value,fromEmail:($("aeFrom")?.value||"").trim()};
   document.querySelectorAll("[id^=rq_]").forEach(el=>APP_CONFIG.required[el.id.slice(3)]=el.checked);
   await saveAppConfig("تحديث إعدادات النظام");
 }
@@ -4335,8 +4425,12 @@ function planVisibleItems(){
     &&(!planSchoolTypeFilter||schoolTypeByName(it.school_name)===planSchoolTypeFilter))
     .sort((a,b)=>(a.visit_date+(a.visit_time||"")).localeCompare(b.visit_date+(b.visit_time||"")));
 }
+function planCanEditApproved(plan){ return !!plan&&plan.status==="approved"
+  &&(isAdminUser()||plan.approved_by===currentUser?.id); }
 function planEditableItem(it){ const p=visitPlans.find(x=>x.id===it.plan_id);
-  return planManager()||(it.supervisor_id===currentUser.id&&(!p||p.status==="draft")); }
+  if(p&&p.status==="approved") return planCanEditApproved(p);
+  if(p&&p.status==="pending") return planManager();
+  return planManager()||it.supervisor_id===currentUser.id; }
 async function loadPlanData(){
   try{ const {data,error}=await sb.from("visit_plans").select("*").order("period_start",{ascending:false}).limit(500);
     visitPlans=error?[]:(data||[]); if(error) console.warn("visit_plans:",error.message); }catch(_){ visitPlans=[]; }
@@ -4426,6 +4520,49 @@ async function renderPlanReminders(){
         specialist_name:it.specialist_name||"",details:{plan_item_id:it.id,visit_date:it.visit_date,goal:it.goal||""}}); }catch(_){}
     } }
 }
+const SUP_COLORS=["#0b3d5c","#1a7f64","#b45309","#7c3aed","#be123c","#0369a1","#4d7c0f","#a21caf","#0f766e","#9a3412"];
+function supervisorColor(id){ let h=0; for(const c of String(id||"")) h=(h*31+c.charCodeAt(0))>>>0;
+  return SUP_COLORS[h%SUP_COLORS.length]; }
+let planDragItemId=null;
+function planCalDragStart(ev,id){ planDragItemId=id; try{ev.dataTransfer.setData("text/plain",id);}catch(_){} }
+async function planCalDrop(ev,ds){ ev.preventDefault();
+  const id=ev.dataTransfer?.getData("text/plain")||planDragItemId;
+  const it=planItems.find(x=>x.id===id); if(!it||it.visit_date===ds) return;
+  if(!planEditableItem(it)){ toast("لا يمكنك تعديل هذا البند؛ الخطة المعتمدة يعدّلها الأدمن أو من اعتمدها فقط.",true); return; }
+  const conflict=recentSchoolConflict(it.school_name,it.supervisor_id,ds,it.id);
+  if(conflict&&!confirm(conflict+"\n\nنقل البند رغم التعارض؟")) return;
+  const {data,error}=await sb.from("visit_plan_items").update({visit_date:ds}).eq("id",id).select().single();
+  if(error){ toast("تعذّر النقل: "+error.message,true); return; }
+  planItems=planItems.map(x=>x.id===id?data:x);
+  logActivity("plan_item_move",{plan_item_id:id,school:it.school_name,visit_date:ds});
+  toast("نُقل بند "+it.school_name+" إلى "+ds+" ✓"); renderPlan(); renderPlanReminders(); renderRegistryPlan(); }
+function recentSchoolConflict(school,supId,dateStr,excludeItemId){
+  const target=planParseDate(dateStr); if(!target||!school) return "";
+  const near=(ds,days)=>{ const d=planParseDate(ds); return d&&Math.abs(d-target)<=days*86400000; };
+  const v=(visits||[]).find(x=>x.school_name===school&&x.supervisor_id!==supId&&near(x.visit_date,30));
+  if(v) return "⚠️ تنبيه تعارض: مدرسة «"+school+"» زارها مشرف آخر ("+visitSupervisorName(v)+") بتاريخ "+v.visit_date+" (خلال 30 يومًا).";
+  const it=(planItems||[]).find(x=>x.id!==excludeItemId&&x.school_name===school
+    &&x.supervisor_id!==supId&&["planned","postponed"].includes(x.status||"planned")&&near(x.visit_date,14));
+  if(it) return "⚠️ تنبيه تعارض: مدرسة «"+school+"» في خطة مشرف آخر ("+profileName(it.supervisor_id,"")+") بتاريخ "+it.visit_date+" (خلال 14 يومًا).";
+  return ""; }
+function planAchievement(supId){
+  const today=planDateStr(new Date());
+  const items=planItems.filter(it=>it.supervisor_id===supId&&it.status!=="cancelled");
+  const done=items.filter(it=>it.status==="done").length;
+  const late=items.filter(it=>it.status!=="done"&&it.visit_date<today).length;
+  const upcoming=items.filter(it=>it.status!=="done"&&it.visit_date>=today).length;
+  return {total:items.length,done,late,upcoming,
+    pct:items.length?Math.round(done/items.length*100):0}; }
+function planAchievementHtml(){
+  const sups=planPrivileged()?profilesAll.filter(p=>p.is_active):profilesAll.filter(p=>p.id===currentUser.id);
+  const rows=sups.map(p=>({p,a:planAchievement(p.id)})).filter(x=>x.a.total);
+  if(!rows.length) return "";
+  return '<div class="card"><h3>📊 مؤشر إنجاز الخطة لكل مشرف</h3>'
+    +'<div style="overflow-x:auto"><table><thead><tr><th>المشرف</th><th>إجمالي البنود</th><th>منفذ</th><th>متأخر</th><th>قادم</th><th>نسبة الإنجاز</th></tr></thead><tbody>'
+    +rows.map(({p,a})=>"<tr><td><span style='display:inline-block;width:12px;height:12px;border-radius:3px;background:"+supervisorColor(p.id)+"'></span> "
+      +esc(displayName(p))+"</td><td>"+a.total+"</td><td>"+a.done+"</td><td>"+(a.late?"<b style='color:#b45309'>"+a.late+"</b>":0)
+      +"</td><td>"+a.upcoming+"</td><td><b>"+a.pct+"%</b></td></tr>").join("")
+    +"</tbody></table></div></div>"; }
 function planPeriodLabel(per){ const f=s=>planParseDate(s)?.toLocaleDateString("ar-OM",{day:"numeric",month:"long",year:"numeric"})||s;
   if(planType==="monthly") return planParseDate(per.start).toLocaleDateString("ar-OM",{month:"long",year:"numeric"});
   if(planType==="semester") return "الفصل من "+f(per.start)+" إلى "+f(per.end);
@@ -4470,7 +4607,8 @@ function renderPlan(){
     +(plan&&plan.status==="pending"&&canApprove?'<button type="button" class="ghost" onclick="withdrawPlan()">↩️ إرجاع لمسودة</button>':"")
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft"||planManager())?'<button type="button" class="secondary" onclick="copyPrevPlan()">📋 نسخ خطة الفترة السابقة</button>':"")
     +((sup&&(isOwner||planManager()))?'<button type="button" onclick="openGeneratePlan(\''+sup+'\')">🗓️ توليد من المدارس المرتبطة</button>':"")
-    +((sup&&(isOwner||planManager()))?'<button type="button" class="secondary" onclick="openAdhocPlanItem()">⚡ إضافة زيارة مستحدثة</button>':"")
+    +((sup&&(isOwner||planManager())&&(!plan||plan.status!=="approved"||planCanEditApproved(plan)))?'<button type="button" class="secondary" onclick="openAdhocPlanItem()">⚡ إضافة زيارة مستحدثة</button>':"")
+    +(plan&&plan.status==="approved"&&!planCanEditApproved(plan)?'<span class="muted">🔒 الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها ('+esc(profileName(plan.approved_by,""))+') فقط.</span>':"")
     +'</div></div>';
   // تقويم الفترة
   const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
@@ -4479,11 +4617,12 @@ function renderPlan(){
   h+='<div class="card"><h3>🗓️ تقويم الفترة</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
     +days.map(ds=>{ const d=planParseDate(ds),di=items.filter(it=>it.visit_date===ds);
       const isToday=ds===planDateStr(new Date());
-      return '<div style="border:1px solid var(--border);border-radius:10px;padding:8px;'+(isToday?"outline:2px solid var(--accent);":"")+(d.getDay()>4?"opacity:.65;":"")+'">'
+      return '<div ondragover="event.preventDefault()" ondrop="planCalDrop(event,\''+ds+'\')" style="border:1px solid var(--border);border-radius:10px;padding:8px;'+(isToday?"outline:2px solid var(--accent);":"")+(d.getDay()>4?"opacity:.65;":"")+'">'
         +"<b>"+dayNames[d.getDay()]+" "+d.getDate()+"/"+(d.getMonth()+1)+"</b>"
-        +(di.length?di.map(it=>'<div style="margin-top:5px"><span class="badge">'+esc(PLAN_STATUS[it.status]||it.status)+"</span> "+esc(it.school_name)
+        +(di.length?di.map(it=>'<div draggable="'+(planEditableItem(it)?"true":"false")+'" ondragstart="planCalDragStart(event,\''+it.id+'\')" title="اسحب لنقل البند ليوم آخر" style="margin-top:5px;border-inline-start:5px solid '+supervisorColor(it.supervisor_id)+';padding-inline-start:6px;cursor:grab"><span class="badge">'+esc(PLAN_STATUS[it.status]||it.status)+"</span> "+esc(it.school_name)
           +(planPrivileged()&&!sup?"<br><span class='muted'>"+esc(profileName(it.supervisor_id,""))+"</span>":"")+"</div>").join("")
           :'<div class="muted" style="margin-top:5px">—</div>')+"</div>"; }).join("")+"</div></div>";
+  h+=planAchievementHtml();
   // قائمة البنود
   h+='<div class="card"><h3>بنود الخطة ('+items.length+')</h3>';
   if(!items.length) h+='<p class="muted">لا توجد بنود في هذه الفترة. أضف بندًا أو استورد الخطة من Excel.</p>';
@@ -4597,6 +4736,10 @@ async function savePlanItem(){
     const sch=referenceRecords.find(r=>r.kind==="school"&&(r.data.school_name===school||String(r.data.school_code||"")===school));
     if(!(sch&&linkedKeys(linked).has(sch.external_key))){
       $("planItemStatus").textContent="هذه المدرسة غير مرتبطة بهذا المشرف؛ اختر من مدارسه المرتبطة."; return; } }
+  const conflict=recentSchoolConflict(school,supId,date,planEditingId);
+  if(conflict&&!confirm(conflict+"\n\nحفظ البند رغم التعارض؟")) return;
+  if(planEditingId){ const it0=planItems.find(x=>x.id===planEditingId);
+    if(it0&&!planEditableItem(it0)){ $("planItemStatus").textContent="الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط."; return; } }
   const row={supervisor_id:supId,school_name:school,wilayat:$("piWilayat").value.trim(),
     specialist_name:$("piSpecialist").value.trim(),visit_date:date,
     visit_time:$("piTime").value||null,goal:$("piGoal").value.trim(),notes:$("piNotes").value.trim(),
@@ -4615,7 +4758,8 @@ async function savePlanItem(){
       toast("حُدّث بند الخطة ✓");
     }else{
       const plan=await ensurePlan(supId,planType,date);
-      if(plan.status!=="draft"&&!planManager()&&!planAdhoc){ toast("هذه الخطة ليست مسودة ومقفلة على المشرف — استخدم «زيارة مستحدثة».",true); return; }
+      if(plan.status==="approved"&&!planCanEditApproved(plan)){ toast("الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها ("+profileName(plan.approved_by,"")+") فقط.",true); return; }
+      if(plan.status!=="draft"&&plan.status!=="approved"&&!planManager()&&!planAdhoc){ toast("هذه الخطة ليست مسودة ومقفلة على المشرف — استخدم «زيارة مستحدثة».",true); return; }
       let ins=await sb.from("visit_plan_items").insert({...row,plan_id:plan.id,created_by:currentUser.id,is_adhoc:planAdhoc}).select().single();
       if(ins.error&&/is_adhoc/.test(ins.error.message||"")&&plan.status==="draft")
         ins=await sb.from("visit_plan_items").insert({...row,plan_id:plan.id,created_by:currentUser.id}).select().single();
@@ -4630,6 +4774,7 @@ async function savePlanItem(){
   finally{ $("planItemSaveBtn").disabled=false; }
 }
 async function deletePlanItem(id){ const it=planItems.find(x=>x.id===id); if(!it) return;
+  if(!planEditableItem(it)){ toast("الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط.",true); return; }
   if(!confirm("حذف بند الخطة: "+it.school_name+" بتاريخ "+it.visit_date+"؟")) return;
   const {error}=await sb.from("visit_plan_items").delete().eq("id",id);
   if(error){ toast("تعذّر الحذف: "+error.message,true); return; }
@@ -4710,7 +4855,10 @@ async function changePlanStatus(newStatus){
   if(!sup){ toast("اختر مشرفًا أولًا.",true); return; }
   let plan=planOf(sup,planType,per.start);
   try{ if(!plan) plan=await ensurePlan(sup,planType,per.start);
-    const {data,error}=await sb.from("visit_plans").update({status:newStatus}).eq("id",plan.id).select().single();
+    const patch={status:newStatus};
+    if(newStatus==="approved"){ patch.approved_by=currentUser.id; patch.approved_at=new Date().toISOString(); }
+    if(newStatus==="draft"){ patch.approved_by=null; patch.approved_at=null; }
+    const {data,error}=await sb.from("visit_plans").update(patch).eq("id",plan.id).select().single();
     if(error) throw error;
     visitPlans=visitPlans.map(p=>p.id===data.id?data:p);
     const action={pending:"plan_submit",approved:"plan_approve",draft:"plan_unapprove"}[newStatus];
@@ -5473,7 +5621,9 @@ async function saveGeneratedPlan(){
   $("genPlanSaveBtn").disabled=true; $("genPlanStatus").textContent="جارٍ حفظ بنود الخطة...";
   try{
     const plan=await ensurePlan(supId,o.type,o.start);
-    if(plan.status!=="draft"&&!planManager()){
+    if(plan.status==="approved"&&!planCanEditApproved(plan)){
+      $("genPlanStatus").textContent="الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها ("+profileName(plan.approved_by,"")+") فقط."; return; }
+    if(plan.status!=="draft"&&plan.status!=="approved"&&!planManager()){
       $("genPlanStatus").textContent="خطة هذه الفترة ليست مسودة ومقفلة على المشرف."; return; }
     const clean=genPlanState.rows.map(({school_key,visits_count,...r})=>r);
     const fresh=clean.filter(r=>!planItems.some(it=>it.supervisor_id===supId
@@ -6322,6 +6472,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-22":["حزمة مقترحات احترافية: تقويم خطة ملوّن لكل مشرف مع سحب البنود وإفلاتها بين الأيام، تنبيه تعارض عند زيارة مدرسة زارها مشرف آخر قريبًا أو في خطته، مؤشر إنجاز الخطة لكل مشرف (منفذ/متأخر/قادم/نسبة) في الخطة ولوحة المؤشرات، تقرير مقارنة بين المشرفين والولايات والحكومية/الخاصة، رمز QR في تقرير الزيارة يفتح الزيارة في النظام، وضع عدم الاتصال لحفظ الزيارة محليًا ومزامنتها تلقائيًا عند عودة الاتصال، ونسخ احتياطي مجدول أسبوعيًا داخل قاعدة البيانات مع إنشاء لقطة وتنزيل أحدثها من الإعدادات. تعديل الخطة بعد الاعتماد صار للأدمن أو من اعتمدها فقط، والمشرف لا يعدّلها بعد الاعتماد. إعداد بريد مرسل Resend بعد توثيق نطاقك صار من إعدادات النظام مع دليل خطوات، دون افتراض نطاق."],
  "2026.12.22-21":["الخطة لا تظهر للمشرف في سجل الزيارات إلا بعد اعتمادها من الأدمن أو صاحب صلاحية اعتماد الخطة: بنود الخطة غير المعتمدة محجوبة عن المشرف صاحبها في قسم الزيارات المخططة بالسجل وفي التنبيهات والشارة ولوحة المؤشرات، وتظهر فور الاعتماد. الأدمن وصاحب صلاحية الاعتماد يريانها قبل الاعتماد بحالة «غير معتمدة بعد». يبقى المشرف قادرًا على تحرير مسودة خطته وإرسالها للاعتماد من شاشة خطة الزيارات. رسالة حالة الخطة صارت واضحة في شاشة الخطة وسجل الزيارات للمشرف والأدمن: معتمدة مع تاريخ الاعتماد ومن اعتمدها إن توفر، أو ما زالت قيد الاعتماد مع من أرسلها وتاريخ الإرسال، أو مسودة لم تُعتمد بعد."],
  "2026.12.22-20":["استهداف المدارس في توليد الخطة صار لكل مشرف على حدة: تحديد نوع المدارس (حكومي، خاصة، حكومي وخاصة) وإجمالي المدارس المستهدفة وعدد الحكومي وعدد الخاصة بتزامن تلقائي بين الإجمالي والعددين، والاختيار من مدارس المشرف المرتبطة حسب الترتيب الحالي مع تنبيه إن تجاوز المطلوب المتاح ومعاينة فورية. تُحفظ إعدادات الاستهداف لكل مشرف وتُستدعى تلقائيًا عند توليد خطته."],
  "2026.12.22-19":["خيارات توزيع الخطة صارت أدق: حقل أيام التوزيع بالأسبوع يحدد كم يومًا من أيام العمل المختارة تُوزع عليه الزيارات، وحقل مرن لحد المشرفين المسموح خروجهم في اليوم الواحد يراعي خطط المشرفين الآخرين الموجودة في نفس التواريخ فلا يتجاوز الحد ويمتد التوزيع عند الحاجة مع تنبيه. معاينة التوزيع قبل الاعتماد صارت بملخص تقويمي مجمع بالأيام مع أسماء المشرفين الآخرين، ويمكن تحريك أي بند بالسحب والإفلات على يوم أو بند آخر أو بأزرار اليوم السابق/التالي أو تعديل تاريخه، ويُمنع الحفظ عند مخالفة الحدود."],
