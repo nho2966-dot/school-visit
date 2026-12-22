@@ -805,7 +805,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <button type="button" id="shareCopyBtn" class="ghost">📋 نسخ ملخص الزيارة</button>
 <button type="button" id="shareCloseBtn" class="ghost">إغلاق</button>
 </div>
-<p class="muted">الإيميل يُرسل آليًا عبر النظام مع إرفاق تقرير الزيارة الكامل PDF. واتساب عبر المتصفح يرسل نص الملخص فقط.</p>
+<p class="muted">الإيميل يُرسل آليًا عبر النظام مع إرفاق تقرير الزيارة الكامل PDF. واتساب عبر المتصفح يرسل نص الملخص فقط. إن تعذر فتح واتساب استخدم زر «نسخ ملخص الزيارة» والصقه يدويًا.</p>
 </div></div>
 <!-- نافذة بيانات دخول المشرف -->
 <div id="credModal" class="modalOverlay hidden"><div class="modalBox">
@@ -819,6 +819,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <button type="button" id="credResetBtn" class="ghost hidden">🔑 إرسال رابط استعادة كلمة المرور</button>
 <button type="button" id="credCloseBtn" class="ghost">إغلاق</button>
 </div>
+<p class="muted" style="text-align:center">إن تعذر فتح واتساب استخدم زر «نسخ الرسالة» والصقها يدويًا في واتساب.</p>
 <p id="credStatus" class="muted" style="text-align:center"></p>
 </div></div>
 <!-- إدخال الاسم الكامل -->
@@ -937,7 +938,12 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-8";
+const APP_VERSION="2026.12.22-9";
+/* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
+window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
+  return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
+window.openWhatsApp=function(phone,text){ const w=window.open(window.whatsappUrl(phone,text),"_blank");
+  return !!w; };
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -2990,9 +2996,9 @@ $("shareEmailBtn").onclick=()=>{ if(!shareCtx) return; const v=shareCtx.v;
 $("shareWaBtn").onclick=()=>{ if(!shareCtx) return; const v=shareCtx.v;
   downloadBlob(shareCtx.blob,shareCtx.name);
   logActivity("visit_share",{visit_id:v.id||null,method:"whatsapp",school:v.school_name||""});
-  toast("نُزّل PDF وفُتح واتساب بنص الملخص.");
-  $("shareModal").classList.add("hidden");
-  window.open("https://wa.me/?text="+encodeURIComponent(visitSummaryText(v)),"_blank"); };
+  if(openWhatsApp("",visitSummaryText(v))){ toast("نُزّل PDF وفُتح واتساب بنص الملخص.");
+    $("shareModal").classList.add("hidden"); }
+  else toast("تعذر فتح واتساب؛ استخدم زر «نسخ ملخص الزيارة» والصقه يدويًا.",true); };
 $("shareCopyBtn").onclick=async()=>{ if(!shareCtx) return; await copySummary(shareCtx.v);
   logActivity("visit_share",{visit_id:shareCtx.v.id||null,method:"copy",school:shareCtx.v.school_name||""}); };
 
@@ -3724,9 +3730,8 @@ $("credMailBtn").onclick=()=>{ if(!credCtx) return;
   logActivity("credentials_sent",{email:credCtx.email,channel:"email"}); };
 $("credWaBtn").onclick=()=>{ if(!credCtx) return;
   const d=normalizePhone(credCtx.phone||$("phone_"+(credCtx.id||""))?.value);
-  const url=d?("https://wa.me/"+d+"?text="+encodeURIComponent($("credText").value))
-             :("https://api.whatsapp.com/send?text="+encodeURIComponent($("credText").value));
-  window.open(url,"_blank");
+  if(!openWhatsApp(d,$("credText").value))
+    $("credStatus").textContent="تعذر فتح واتساب؛ اضغط «نسخ الرسالة» والصقها يدويًا في واتساب.";
   logActivity("credentials_sent",{email:credCtx.email,channel:"whatsapp"}); };
 async function sendResetLink(email){
   const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL});
@@ -5397,14 +5402,15 @@ window.showPostSaveOptions=function(v,isNew){
    +'<button type="button" id="psPrint" class="secondary" style="padding:13px">🖨️ طباعة</button>'
    +'<button type="button" id="psClose" class="ghost" style="padding:13px">إغلاق / العودة للسجل</button>'
    +"</div>"
-   +'<p class="muted">زر الإيميل يرسل التقرير آليًا مع إرفاق PDF. روابط واتساب وتيليجرام ترسل نص الملخص فقط.</p>'
+   +'<p class="muted">زر الإيميل يرسل التقرير آليًا مع إرفاق PDF. روابط واتساب وتيليجرام ترسل نص الملخص فقط. إن تعذر فتح واتساب استخدم زر «نسخ ملخص الزيارة».</p>'
    +"</div>";
   document.body.appendChild(m);
   const close=()=>m.remove();
   const sh=$("psShare"); if(sh){ sh.onclick=()=>{ close(); shareVisitPdf(visit); }; sh.focus(); }
   const summary=()=>visitSummaryText(visit);
-  const wa=$("psWa"); if(wa)wa.onclick=()=>{ window.open("https://wa.me/?text="+encodeURIComponent(summary()),"_blank");
-    toast("فُتح واتساب بنص الملخص.");
+  const wa=$("psWa"); if(wa)wa.onclick=()=>{
+    const ok=openWhatsApp("",summary());
+    toast(ok?"فُتح واتساب بنص الملخص.":"تعذر فتح واتساب؛ استخدم زر «نسخ ملخص الزيارة» والصقه يدويًا.",!ok);
     logActivity("visit_share",{visit_id:visit.id||null,method:"whatsapp_link",school:visit.school_name||""}); };
   const tg=$("psTg"); if(tg)tg.onclick=()=>{ window.open("https://t.me/share/url?url="+encodeURIComponent(location.href.split("#")[0])+"&text="+encodeURIComponent(summary()),"_blank");
     toast("فُتح تيليجرام بنص الملخص.");
@@ -5425,6 +5431,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-9":["إصلاح روابط واتساب: صارت عبر api.whatsapp.com بدل wa.me الذي يتعذر فتحه على بعض الشبكات، في بيانات دخول المشرف واستعادة كلمة المرور ومشاركة الزيارة وبعد الحفظ، مع زر نسخ الرسالة بديلًا ظاهرًا إن تعذر فتح واتساب."],
  "2026.12.22-8":["تحديث النظام صار إلزاميًا: عند توفر إصدار جديد يُطبق تلقائيًا مرة واحدة، أو تُحجب الواجهة بنافذة لا تُغلق إلا بزر «تحديث الآن» دون زر تجاوز، مع إعادة محاولة عند تعذر التحديث وحماية من حلقة إعادة التحميل."],
  "2026.12.22-7":["معاينة PDF قبل الطباعة أو الإرسال: تظهر صفحات التقرير الفعلية في نافذة معاينة مع التكبير وتمرير الصفحات وحفظ نسخة، ولا تُطبع الزيارة ولا تُرسل بالإيميل ولا تُشارك ولا تُطبع تقارير الأقسام إلا بعد تأكيدك من المعاينة."],
  "2026.12.22-6":["إصلاح انعكاس النص العربي في PDF على الجوال: يُرسم التقرير الآن مباشرة بتشكيل عربي أصلي من المتصفح بدل html2canvas، بعرض A4 كامل وشعار الوزارة يمينًا والشعار الثاني يسارًا وفواصل صفحات سليمة. والشعار الأيسر يُحفظ تلقائيًا فور إرفاقه مع التحقق من حفظه، فيظهر في الموقع والتقارير وPDF دون انتظار زر الحفظ."],
