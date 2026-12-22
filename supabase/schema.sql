@@ -1233,3 +1233,118 @@ select column_name from information_schema.columns
    and column_name like 'report_%' order by column_name;
 select id, public from storage.buckets where id = 'visit-reports';
 select jobname, schedule, active from cron.job where jobname = 'send-visit-reports';
+
+-- ===== منح خدمة الإرسال الآلي (step19) =====
+-- الخطوة 19: منح service_role صلاحيات الإرسال الآلي + تحديث حالة الإرسال لصاحب الزيارة
+-- آمن لإعادة التشغيل. يُشغَّل مرة واحدة في Supabase ← SQL Editor ← New query ← Run
+-- (بعد step18). لا أسرار في هذا الملف.
+-- سبب الخطوة: permission denied for table visits عند الإرسال الآلي، لأن دور
+-- service_role لم يكن يملك منح Data API على جداول النظام رغم تجاوزه RLS عادةً.
+
+-- 1) منح دور الخدمة ما تحتاجه Edge Function المجدولة فقط
+grant usage on schema public to service_role;
+grant usage on schema storage to service_role;
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['visits','profiles','form_config','notifications','activity_log'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('grant select, insert, update, delete on table public.%I to service_role', t);
+      execute format('alter table public.%I enable row level security', t);
+      execute format('drop policy if exists %I on public.%I', t || '_service_role_all', t);
+      execute format(
+        'create policy %I on public.%I for all to service_role using (true) with check (true)',
+        t || '_service_role_all', t);
+    end if;
+  end loop;
+end $$;
+
+-- التسلسلات الحالية والمستقبلية (الهويات/العدادات إن وجدت)
+grant usage, select, update on all sequences in schema public to service_role;
+grant usage, select, update on all sequences in schema storage to service_role;
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public
+  grant usage, select, update on sequences to service_role;
+
+-- 2) Bucket تقارير PDF: منح الجداول وسياسة خاصة بالدور على هذا الـBucket فقط
+grant select, insert, update, delete on table storage.objects to service_role;
+grant select, insert, update, delete on table storage.buckets to service_role;
+drop policy if exists visit_reports_service_role_all on storage.objects;
+create policy visit_reports_service_role_all on storage.objects
+  for all to service_role
+  using (bucket_id = 'visit-reports')
+  with check (bucket_id = 'visit-reports');
+
+-- 3) الإرسال الفوري بعميل المستخدم: صاحب الزيارة صاحب صلاحية إيميل الأخصائي
+-- يستطيع تحديث حالة الإرسال حتى بعد انتهاء السماحية/الاعتماد، والحارس التالي
+-- يمنعه عندها من تغيير أي محتوى آخر في الزيارة.
+drop policy if exists visits_report_email_update on public.visits;
+create policy visits_report_email_update on public.visits for update
+  using (
+    supervisor_id = auth.uid()
+    and deleted_at is null
+    and public.is_active_user()
+    and public.has_perm('specialistEmail'))
+  with check (
+    supervisor_id = auth.uid()
+    and deleted_at is null
+    and public.is_active_user()
+    and public.has_perm('specialistEmail'));
+
+create or replace function public.guard_report_email_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null
+     and auth.uid() = old.supervisor_id
+     and not public.is_admin()
+     and not (
+       (old.status <> 'approved' and old.created_at > now() - public.grace_interval())
+       or (old.unlock_until is not null and old.unlock_until > now())
+     ) then
+    -- خارج فترة التعديل: تُحفظ كل الأعمدة كما هي إلا أعمدة تقرير الإيميل
+    new.id := old.id;
+    new.supervisor_id := old.supervisor_id;
+    new.school_name := old.school_name;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.form_data := old.form_data;
+    new.total_score := old.total_score;
+    new.percentage := old.percentage;
+    new.rating := old.rating;
+    new.status := old.status;
+    new.approved_by := old.approved_by;
+    new.approved_at := old.approved_at;
+    new.admin_comment := old.admin_comment;
+    new.unlock_until := old.unlock_until;
+    new.deleted_at := old.deleted_at;
+    new.deleted_by := old.deleted_by;
+    new.created_at := old.created_at;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visits_guard_report_email_update on public.visits;
+create trigger visits_guard_report_email_update
+  before update on public.visits
+  for each row execute function public.guard_report_email_update();
+
+-- 4) تحقق: يجب أن تكون كل القيم true، والـBucket غير عام، والسياسات موجودة
+select t.table_name, p.privilege,
+       has_table_privilege('service_role', 'public.' || t.table_name, p.privilege) as granted
+from (values ('visits'),('profiles'),('form_config'),('notifications'),('activity_log')) as t(table_name)
+cross join (values ('select'),('insert'),('update'),('delete')) as p(privilege)
+order by t.table_name, p.privilege;
+select 'storage.objects' as object_name,
+       has_table_privilege('service_role', 'storage.objects', 'select') as can_select,
+       has_table_privilege('service_role', 'storage.objects', 'insert') as can_insert,
+       has_table_privilege('service_role', 'storage.objects', 'update') as can_update,
+       has_table_privilege('service_role', 'storage.objects', 'delete') as can_delete;
+select id, public from storage.buckets where id = 'visit-reports';
+select schemaname, tablename, policyname, roles
+from pg_policies
+where policyname like '%service_role_all'
+   or policyname = 'visits_report_email_update'
+order by schemaname, tablename, policyname;
+select jobname, schedule, active from cron.job where jobname = 'send-visit-reports';

@@ -936,7 +936,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-3";
+const APP_VERSION="2026.12.22-4";
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -5159,6 +5159,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-4":["إصلاح permission denied for table visits عند الإرسال الآلي: الإرسال الفوري من الواجهة يعمل بعميل المستخدم الحالي أدمنًا أو صاحب زيارة، والجدولة بمفتاح الخدمة، مع ملف step19 لمنح service_role صلاحيات الجداول والتسلسلات وBucket التقارير."],
  "2026.12.22-3":["زر إرسال الزيارة بالإيميل صار إرسالًا آليًا عبر النظام مع إرفاق PDF في الاستمارة والسجل وبعد الحفظ ونافذة المشاركة، مع تأكيد قبل الإرسال وعرض النتيجة، وحذف ملاحظة الإرفاق اليدوي."],
  "2026.12.22-2":["إصلاح اختبار الإرسال الآلي: التحقق من صلاحية الأدمن بعميل المستخدم نفسه واختيار مفتاح secret الصحيح من مفاتيح Supabase الجديدة."],
  "2026.12.22-1":["إصلاح اختبار الإرسال الآلي: دعم مفاتيح Supabase الجديدة في Edge Function ورسائل خطأ واضحة للجلسة والصلاحية."],

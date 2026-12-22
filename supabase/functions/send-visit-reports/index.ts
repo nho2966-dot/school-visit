@@ -106,37 +106,39 @@ async function resendSend(payload: Record<string, unknown>) {
   if (!r.ok) throw new Error(data?.message || data?.name || `Resend HTTP ${r.status}`);
   return data;
 }
-async function notify(v: Visit, ok: boolean, error = "") {
+async function notify(v: Visit, ok: boolean, error = "", db: any = admin, actorId: string | null = null) {
   try {
-    const { data: admins } = await admin.from("profiles").select("id").eq("role", "admin").eq("is_active", true);
-    const ids = [...new Set([v.supervisor_id, ...(admins || []).map((a: any) => a.id)].filter(Boolean))];
-    await admin.from("notifications").insert(ids.map((id) => ({
+    const { data: admins } = await db.from("profiles").select("id").eq("role", "admin").eq("is_active", true);
+    const ids = [...new Set([v.supervisor_id, actorId, ...(admins || []).map((a: any) => a.id)].filter(Boolean))];
+    await db.from("notifications").insert(ids.map((id) => ({
       user_id: id,
-      actor_name: "النظام",
+      actor_id: actorId,
+      actor_name: actorId ? "إرسال فوري من النظام" : "النظام",
       event_type: ok ? "report_email_sent" : "report_email_failed",
       visit_id: v.id,
       school_name: v.school_name || "",
       specialist_name: v.specialist_name || "",
       details: { to: specialistEmail(v), error },
     })));
-    await admin.from("activity_log").insert({
-      user_id: v.supervisor_id,
+    await db.from("activity_log").insert({
+      user_id: actorId || v.supervisor_id,
       action: ok ? "report_email_sent" : "report_email_failed",
-      details: { visit_id: v.id, school: v.school_name || "", specialist: v.specialist_name || "", to: specialistEmail(v), error, actor_name: "النظام (إرسال آلي)" },
+      details: { visit_id: v.id, school: v.school_name || "", specialist: v.specialist_name || "", to: specialistEmail(v), error, actor_name: actorId ? "إرسال فوري من النظام" : "النظام (إرسال آلي)" },
     });
   } catch (_) { /* الإشعار لا يعطّل الإرسال */ }
 }
-async function sendOne(v: Visit, settings: any, allowResend = false): Promise<{ status: "sent" | "failed"; error?: string }> {
+async function sendOne(v: Visit, settings: any, allowResend = false, db: any = admin, actorId: string | null = null): Promise<{ status: "sent" | "failed"; error?: string }> {
   const attempts = (v.report_email_attempts || 0) + 1;
   // مطالبة ذرية حتى لا يُرسل مرتين من تشغيلين متزامنين
-  const { data: claimed } = await admin.from("visits")
+  const { data: claimed, error: claimErr } = await db.from("visits")
     .update({ report_email_status: "sending", report_email_attempts: attempts })
     .eq("id", v.id)
     .in("report_email_status", allowResend ? ["pending", "failed", "sent"] : ["pending", "failed"])
     .select("id");
-  if (!claimed?.length) return { status: "failed", error: "الزيارة قيد الإرسال أو أُرسلت من تشغيل آخر" };
+  if (claimErr) return { status: "failed", error: "تعذّر تحديث حالة إرسال الزيارة: " + claimErr.message };
+  if (!claimed?.length) return { status: "failed", error: "الزيارة قيد الإرسال أو أُرسلت من تشغيل آخر، أو لا تملك صلاحية تحديثها" };
   try {
-    const { data: file, error: dlErr } = await admin.storage.from("visit-reports").download(v.report_pdf_path);
+    const { data: file, error: dlErr } = await db.storage.from("visit-reports").download(v.report_pdf_path);
     if (dlErr || !file) throw new Error("تعذّر تنزيل PDF المحفوظ: " + (dlErr?.message || ""));
     const ae = settings.autoEmail || {};
     const subject = fill(ae.subject || "استمارة زيارة أخصائي الأنظمة المدرسية — {school}", v);
@@ -148,26 +150,27 @@ async function sendOne(v: Visit, settings: any, allowResend = false): Promise<{ 
       text,
       attachments: [{ filename: pdfName(v), content: await toBase64(file) }],
     });
-    await admin.from("visits").update({
+    const { error: sentErr } = await db.from("visits").update({
       report_email_status: "sent",
       report_email_sent_at: new Date().toISOString(),
       report_email_error: null,
       report_email_next_retry_at: null,
       report_email_resend_id: sent?.id || null,
     }).eq("id", v.id);
-    await notify(v, true);
+    if (sentErr) console.error("report_email sent update failed", sentErr.message);
+    await notify(v, true, "", db, actorId);
     return { status: "sent" };
   } catch (e) {
     const msg = String((e as Error)?.message || e);
     const backoffMin = Math.min(24 * 60, 15 * 2 ** (attempts - 1));
-    await admin.from("visits").update({
+    await db.from("visits").update({
       report_email_status: "failed",
       report_email_error: msg,
       report_email_next_retry_at: attempts >= MAX_ATTEMPTS
         ? null
         : new Date(Date.now() + backoffMin * 60000).toISOString(),
     }).eq("id", v.id);
-    await notify(v, false, msg);
+    await notify(v, false, msg, db, actorId);
     return { status: "failed", error: msg };
   }
 }
@@ -185,11 +188,12 @@ Deno.serve(async (req) => {
   let isAdminCall = false;
   let callerId = "";
   let canManualSend = false;
+  let userClient: any = null;
   if (!isCron) {
     // استدعاء من الواجهة: أدمن فقط (اختبار / إرسال الآن)
     const token = auth.replace(/^Bearer\s+/i, "").trim();
     if (!token) return json({ ok: false, error: "جلسة غير صالحة: لا يوجد رمز دخول — سجّل الدخول من جديد" }, 401);
-    const userClient = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: auth } } });
+    userClient = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: auth } } });
     const { data: { user }, error: authErr } = await userClient.auth.getUser(token);
     if (authErr || !user) {
       return json({ ok: false, error: "جلسة غير صالحة أو منتهية — سجّل الخروج ثم الدخول من جديد" + (authErr?.message ? " (" + authErr.message + ")" : "") }, 401);
@@ -197,13 +201,8 @@ Deno.serve(async (req) => {
     // ملف المستخدم الحالي بعميله نفسه: RLS يسمح بقراءة ملفه، فلا يعتمد التحقق
     // على مفتاح خدمة قد يكون publishable في المشاريع الجديدة (permission denied).
     callerId = user.id;
-    let { data: profile, error: profileErr } = await userClient.from("profiles")
+    const { data: profile, error: profileErr } = await userClient.from("profiles")
       .select("role,is_active,permissions").eq("id", user.id).maybeSingle();
-    if (profileErr || !profile) {
-      const fallback = await admin.from("profiles").select("role,is_active,permissions").eq("id", user.id).maybeSingle();
-      if (!fallback.error && fallback.data) { profile = fallback.data; profileErr = null; }
-      else if (!profileErr) profileErr = fallback.error;
-    }
     if (profileErr) return json({ ok: false, error: "تعذّر التحقق من صلاحية الأدمن: " + profileErr.message }, 500);
     isAdminCall = profile?.role === "admin" && !!profile?.is_active;
     const emailPerm = (profile?.permissions || {}).specialistEmail;
@@ -234,12 +233,14 @@ Deno.serve(async (req) => {
     }
   }
 
-  // بقية العمليات (قراءة الزيارات وتحديث حالتها وتنزيل PDF والإشعارات) تتجاوز RLS
-  // فعلًا، خصوصًا في استدعاء الجدولة، فتشترط مفتاح secret حقيقيًا لا publishable.
-  if (keyKind(SERVICE_KEY) !== "secret") {
+  // الإرسال الفوري من الواجهة يعمل بعميل المستخدم الحالي نفسه (أدمن/صاحب الزيارة)
+  // فتطبق RLS ولا يعتمد على منح service_role. الجدولة وحدها بمفتاح الخدمة.
+  const db = isCron ? admin : userClient;
+  if (isCron && keyKind(SERVICE_KEY) !== "secret") {
     return json({ ok: false, error: "مفتاح خدمة Supabase في الدالة ليس secret — تحقق من أسرار Edge Functions وأعد نشر الدالة" }, 500);
   }
-  const { data: cfg } = await admin.from("form_config").select("config").eq("id", 1).maybeSingle();
+  const { data: cfg, error: cfgErr } = await db.from("form_config").select("config").eq("id", 1).maybeSingle();
+  if (cfgErr) return json({ ok: false, error: "تعذّر قراءة إعدادات الإرسال: " + cfgErr.message }, 500);
   const settings = cfg?.config?.settings || {};
   const graceDays = Number(settings.graceDays) || 5;
   if (settings.autoEmail?.enabled === false && !body?.force) {
@@ -247,7 +248,7 @@ Deno.serve(async (req) => {
   }
 
   const manualVisit = !!(body?.visit_id && body?.force && !isCron);
-  let q = admin.from("visits").select("*").is("deleted_at", null).limit(50);
+  let q = db.from("visits").select("*").is("deleted_at", null).limit(50);
   if (body?.visit_id) q = q.eq("id", body.visit_id);
   else q = q.in("report_email_status", ["pending", "failed"]).not("report_pdf_path", "is", null);
   const { data: visits, error } = await q;
@@ -265,7 +266,7 @@ Deno.serve(async (req) => {
       }
       if (!specialistEmail(v)) return json({ ok: false, error: "لا يوجد بريد للأخصائي في هذه الزيارة" }, 400);
       if (!v.report_pdf_path) return json({ ok: false, error: "لا يوجد PDF محفوظ لهذه الزيارة — احفظها من جديد ثم أعد الإرسال" }, 400);
-      const r = await sendOne(v, settings, true);
+      const r = await sendOne(v, settings, true, db, callerId);
       if (r.status === "sent") sent++; else { failed++; lastError = r.error || ""; }
       continue;
     }
@@ -273,7 +274,7 @@ Deno.serve(async (req) => {
       ? !!specialistEmail(v) && !!v.report_pdf_path && (v.report_email_status !== "sent")
       : isDue(v, graceDays);
     if (!due) { skipped++; continue; }
-    const r = await sendOne(v, settings);
+    const r = await sendOne(v, settings, false, db, isCron ? null : callerId);
     if (r.status === "sent") sent++; else { failed++; lastError = r.error || ""; }
   }
   return json({ ok: failed === 0, sent, failed, skipped, ...(lastError ? { error: lastError } : {}) });
