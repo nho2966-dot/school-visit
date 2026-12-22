@@ -934,7 +934,7 @@ from public.profiles order by created_at;
 create table if not exists public.visit_plans (
   id uuid primary key default gen_random_uuid(),
   supervisor_id uuid not null references public.profiles (id) on delete cascade,
-  period_type text not null check (period_type in ('weekly','monthly')),
+  period_type text not null check (period_type in ('weekly','monthly','semester','yearly')),
   period_start date not null,
   period_end date not null,
   status text not null default 'draft' check (status in ('draft','pending','approved')),
@@ -960,6 +960,7 @@ create table if not exists public.visit_plan_items (
   notes text not null default '',
   status text not null default 'planned' check (status in ('planned','done','postponed','cancelled')),
   linked_visit_id uuid references public.visits (id) on delete set null,
+  is_adhoc boolean not null default false,
   created_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -1353,3 +1354,72 @@ where policyname like '%service_role_all'
    or policyname = 'visits_report_email_update'
 order by schemaname, tablename, policyname;
 select jobname, schedule, active from cron.job where jobname = 'send-visit-reports';
+
+-- step21: مجموعات مدارس مسماة لربط المشرفين (إصدار 2026.12.22-12)
+-- آمن لإعادة التشغيل. شغّله مرة واحدة في Supabase SQL Editor.
+-- يعتمد على دالة can_link_supervisor_schools() من step20 (يُنشئها هنا أيضًا إن غابت).
+
+create or replace function public.can_link_supervisor_schools()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and is_active
+      and (role = 'admin'
+           or coalesce((permissions ->> 'linkSupervisorSchools')::boolean, false))
+  );
+$$;
+
+create table if not exists public.school_groups (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  school_keys jsonb not null default '[]'::jsonb,
+  updated_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.school_groups enable row level security;
+
+drop policy if exists school_groups_select on public.school_groups;
+create policy school_groups_select on public.school_groups for select
+  using (public.can_link_supervisor_schools());
+
+drop policy if exists school_groups_write on public.school_groups;
+create policy school_groups_write on public.school_groups for all
+  using (public.can_link_supervisor_schools())
+  with check (public.can_link_supervisor_schools());
+
+grant select, insert, update, delete on public.school_groups to authenticated;
+grant select, insert, update, delete on public.school_groups to service_role;
+
+-- تحقق: يجب أن يظهر الجدول وسياستاه
+select policyname, cmd from pg_policies
+where schemaname = 'public' and tablename = 'school_groups'
+order by policyname;
+select count(*) as school_groups_count from public.school_groups;
+
+-- أنواع خطة فصلية وسنوية + زيارة مستحدثة خارج الخطة في أي وقت
+do $$ begin
+  alter table public.visit_plans drop constraint if exists visit_plans_period_type_check;
+  alter table public.visit_plans add constraint visit_plans_period_type_check
+    check (period_type in ('weekly','monthly','semester','yearly'));
+exception when others then null; end $$;
+
+alter table public.visit_plan_items
+  add column if not exists is_adhoc boolean not null default false;
+
+-- الإضافة: في مسودة كالمعتاد، أو زيارة مستحدثة لصاحب الخطة حتى لو معتمدة
+drop policy if exists visit_plan_items_insert on public.visit_plan_items;
+create policy visit_plan_items_insert on public.visit_plan_items for insert
+  with check (public.can_edit_plan(supervisor_id) and exists (
+    select 1 from public.visit_plans p
+    where p.id = plan_id and p.supervisor_id = supervisor_id
+      and (p.status = 'draft' or public.is_plan_manager() or is_adhoc)));
+
+select column_name from information_schema.columns
+where table_schema='public' and table_name='visit_plan_items' and column_name='is_adhoc';

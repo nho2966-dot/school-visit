@@ -685,7 +685,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <div id="planView" class="hidden">
 <div class="card no-print">
 <div class="toolbar"><b>📅 خطة الزيارات</b><span style="flex:1"></span>
-<select id="planTypeSel" aria-label="تصنيف الخطة"><option value="weekly">أسبوعية</option><option value="monthly">شهرية</option></select>
+<select id="planTypeSel" aria-label="تصنيف الخطة"><option value="weekly">أسبوعية</option><option value="monthly">شهرية</option><option value="semester">فصلية</option><option value="yearly">سنوية</option></select>
 <button type="button" class="ghost" onclick="planShift(-1)">‹ الفترة السابقة</button>
 <button type="button" class="ghost" onclick="planAnchor=planDateStr(new Date());renderPlan()">اليوم</button>
 <button type="button" class="ghost" onclick="planShift(1)">الفترة التالية ›</button></div>
@@ -777,12 +777,27 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 </div>
 </section>
 <!-- نافذة توليد خطة من المدارس المرتبطة -->
-<div id="genPlanModal" class="modalOverlay hidden"><div class="modalBox" style="max-width:760px">
+<div id="genPlanModal" class="modalOverlay hidden"><div class="modalBox" style="max-width:900px">
 <h3>🗓️ توليد خطة من المدارس المرتبطة</h3>
 <p class="muted" id="genPlanInfo"></p>
-<div class="row" style="border-top:none;padding-inline:0"><label for="genPlanType">نوع الخطة</label><select id="genPlanType" onchange="previewGeneratedPlan()"><option value="weekly">أسبوعية</option><option value="monthly">شهرية</option></select></div>
-<div class="row" style="padding-inline:0"><label for="genPlanDate">تاريخ داخل الفترة</label><input id="genPlanDate" type="date" onchange="previewGeneratedPlan()"></div>
-<div id="genPlanPreview" style="max-height:45vh;overflow:auto"></div>
+<div class="toolbar">
+<label>نوع الخطة <select id="genPlanType" onchange="previewGeneratedPlan()"><option value="weekly">أسبوعية</option><option value="monthly">شهرية</option><option value="semester">فصلية</option><option value="yearly">سنوية</option></select></label>
+<label>بداية الفترة/التوزيع <input id="genPlanDate" type="date" onchange="previewGeneratedPlan()"></label>
+<label>زيارات باليوم (0=متوازن) <input id="genPlanPerDay" type="number" min="0" max="20" value="0" style="width:70px" onchange="previewGeneratedPlan()" oninput="previewGeneratedPlan()"></label>
+<label>الترتيب <select id="genPlanSort" onchange="previewGeneratedPlan()"><option value="wilayat">حسب الولاية</option><option value="alpha">أبجدي</option><option value="least">الأقل زيارة أولًا</option></select></label>
+<label>جولات لكل مدرسة <input id="genPlanRounds" type="number" min="1" max="12" value="1" style="width:60px" onchange="previewGeneratedPlan()" oninput="previewGeneratedPlan()"></label>
+<label>الهدف <input id="genPlanGoal" value="زيارة إشرافية عامة" onchange="previewGeneratedPlan()"></label>
+</div>
+<div class="toolbar"><b>أيام العمل:</b>
+<label><input type="checkbox" class="genWorkDay" value="0" checked onchange="previewGeneratedPlan()"> الأحد</label>
+<label><input type="checkbox" class="genWorkDay" value="1" checked onchange="previewGeneratedPlan()"> الاثنين</label>
+<label><input type="checkbox" class="genWorkDay" value="2" checked onchange="previewGeneratedPlan()"> الثلاثاء</label>
+<label><input type="checkbox" class="genWorkDay" value="3" checked onchange="previewGeneratedPlan()"> الأربعاء</label>
+<label><input type="checkbox" class="genWorkDay" value="4" checked onchange="previewGeneratedPlan()"> الخميس</label>
+<label><input type="checkbox" class="genWorkDay" value="5" onchange="previewGeneratedPlan()"> الجمعة</label>
+<label><input type="checkbox" class="genWorkDay" value="6" onchange="previewGeneratedPlan()"> السبت</label>
+</div>
+<div id="genPlanPreview" style="max-height:50vh;overflow:auto"></div>
 <p id="genPlanStatus" class="muted"></p>
 <div class="actions"><button type="button" id="genPlanSaveBtn" onclick="saveGeneratedPlan()">💾 حفظ بنود الخطة</button>
 <button type="button" class="ghost" onclick="document.getElementById('genPlanModal').classList.add('hidden')">إلغاء</button></div>
@@ -949,7 +964,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-11";
+const APP_VERSION="2026.12.22-12";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4210,16 +4225,24 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
 
 
 /* ================= خطة الزيارات ================= */
-let visitPlans=[], planItems=[], planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
+let visitPlans=[], planItems=[], planAdhoc=false, planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
 const PLAN_STATUS={planned:"مخططة",done:"منفذة",postponed:"مؤجلة",cancelled:"ملغاة"};
 const PLAN_GOALS=["زيارة إشرافية عامة","متابعة أنظمة محوسبة","دعم فني","تدريب الأخصائي","متابعة توصيات سابقة","زيارة تقييمية","اجتماع تنسيقي"];
 function planPrivileged(){ return isAdminUser()||hasPerm("manage_visit_plan")||hasPerm("approve_visit_plan")||(currentProfile?.role==="senior"&&hasPerm("viewTeam")); }
 function planManager(){ return isAdminUser()||hasPerm("manage_visit_plan"); }
 function planDateStr(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function planParseDate(s){ const d=new Date(String(s)+"T00:00:00"); return isNaN(d)?null:d; }
+const PLAN_TYPE_LABEL={weekly:"أسبوعية",monthly:"شهرية",semester:"فصلية",yearly:"سنوية"};
 function planPeriod(dateStr,type){ const d=planParseDate(dateStr)||new Date();
   if(type==="monthly"){ const s=new Date(d.getFullYear(),d.getMonth(),1),e=new Date(d.getFullYear(),d.getMonth()+1,0);
     return {start:planDateStr(s),end:planDateStr(e)}; }
+  if(type==="semester"){ const m=d.getMonth(),y=d.getFullYear();
+    // فصل دراسي: الأول سبتمبر–يناير، الثاني فبراير–يونيو، الصيفي يوليو–أغسطس
+    const r=m>=8?[new Date(y,8,1),new Date(y+1,0,31)]:m===0?[new Date(y-1,8,1),new Date(y,0,31)]
+      :m<=5?[new Date(y,1,1),new Date(y,5,30)]:[new Date(y,6,1),new Date(y,7,31)];
+    return {start:planDateStr(r[0]),end:planDateStr(r[1])}; }
+  if(type==="yearly"){ const y=d.getMonth()>=8?d.getFullYear():d.getFullYear()-1;
+    return {start:planDateStr(new Date(y,8,1)),end:planDateStr(new Date(y+1,7,31))}; }
   const s=new Date(d); s.setDate(d.getDate()-d.getDay()); const e=new Date(s); e.setDate(s.getDate()+6);
   return {start:planDateStr(s),end:planDateStr(e)}; }
 function planCurrentPeriod(){ if(!planAnchor) planAnchor=planDateStr(new Date()); return planPeriod(planAnchor,planType); }
@@ -4271,11 +4294,16 @@ async function renderPlanReminders(){
     } }
 }
 function planPeriodLabel(per){ const f=s=>planParseDate(s)?.toLocaleDateString("ar-OM",{day:"numeric",month:"long",year:"numeric"})||s;
-  return planType==="monthly"
-    ? planParseDate(per.start).toLocaleDateString("ar-OM",{month:"long",year:"numeric"})
-    : "الأسبوع من "+f(per.start)+" إلى "+f(per.end); }
+  if(planType==="monthly") return planParseDate(per.start).toLocaleDateString("ar-OM",{month:"long",year:"numeric"});
+  if(planType==="semester") return "الفصل من "+f(per.start)+" إلى "+f(per.end);
+  if(planType==="yearly") return "العام الدراسي "+per.start.slice(0,4)+"/"+per.end.slice(0,4)+" ("+f(per.start)+" إلى "+f(per.end)+")";
+  return "الأسبوع من "+f(per.start)+" إلى "+f(per.end); }
 function planShift(dir){ const per=planCurrentPeriod(),d=planParseDate(per.start);
-  if(planType==="monthly") d.setMonth(d.getMonth()+dir); else d.setDate(d.getDate()+7*dir);
+  if(planType==="monthly") d.setMonth(d.getMonth()+dir);
+  else if(planType==="yearly") d.setFullYear(d.getFullYear()+dir);
+  else if(planType==="semester"){ const e=planParseDate(dir>0?per.end:per.start); e.setDate(e.getDate()+dir);
+    planAnchor=planDateStr(e); renderPlan(); return; }
+  else d.setDate(d.getDate()+7*dir);
   planAnchor=planDateStr(d); renderPlan(); }
 function renderPlan(){
   const box=$("planContent"); if(!box) return;
@@ -4296,7 +4324,7 @@ function renderPlan(){
   const canApprove=hasPerm("approve_visit_plan")||isAdminUser();
   const isOwner=sup&&sup===currentUser.id;
   let h='<div class="card"><div class="toolbar"><b>📅 خطة الزيارات — '+esc(planPeriodLabel(per))+'</b><span style="flex:1"></span>'
-    +'<span class="badge">'+esc(planType==="weekly"?"أسبوعية":"شهرية")+"</span></div>"
+    +'<span class="badge">'+esc(PLAN_TYPE_LABEL[planType]||planType)+"</span></div>"
     +'<p class="muted">'+esc(statusTxt)+"</p>"
     +'<div class="toolbar no-print">'
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft")?'<button type="button" onclick="openPlanItem()">➕ إضافة بند</button>':"")
@@ -4308,6 +4336,7 @@ function renderPlan(){
     +(plan&&plan.status==="pending"&&canApprove?'<button type="button" class="ghost" onclick="withdrawPlan()">↩️ إرجاع لمسودة</button>':"")
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft"||planManager())?'<button type="button" class="secondary" onclick="copyPrevPlan()">📋 نسخ خطة الفترة السابقة</button>':"")
     +((sup&&(isOwner||planManager()))?'<button type="button" onclick="openGeneratePlan(\''+sup+'\')">🗓️ توليد من المدارس المرتبطة</button>':"")
+    +((sup&&(isOwner||planManager()))?'<button type="button" class="secondary" onclick="openAdhocPlanItem()">⚡ إضافة زيارة مستحدثة</button>':"")
     +'</div></div>';
   // تقويم الفترة
   const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
@@ -4329,7 +4358,7 @@ function renderPlan(){
       const linked=it.linked_visit_id?visits.find(v=>v.id===it.linked_visit_id):null;
       return "<tr><td>"+esc(it.visit_date)+(it.visit_time?"<br>"+esc(String(it.visit_time).slice(0,5)):"")+"</td>"
       +"<td>"+esc(profileName(it.supervisor_id,""))+"</td><td>"+esc(it.school_name)+"</td><td>"+esc(schoolTypeByName(it.school_name))+"<br><span class=muted>"+esc(visitTypeLabel(typeOfSchoolType(schoolTypeByName(it.school_name))))+"</span></td><td>"+esc(it.wilayat||"—")+"</td>"
-      +"<td>"+esc(it.specialist_name||"—")+"</td><td>"+esc(it.goal||"—")+(it.notes?"<br><span class='muted'>"+esc(it.notes)+"</span>":"")+"</td>"
+      +"<td>"+esc(it.specialist_name||"—")+"</td><td>"+(it.is_adhoc?"<span class='badge'>⚡ مستحدثة</span> ":"")+esc(it.goal||"—")+(it.notes?"<br><span class='muted'>"+esc(it.notes)+"</span>":"")+"</td>"
       +"<td>"+esc(PLAN_STATUS[it.status]||it.status)+(linked?"<br><span class='muted'>مرتبطة بزيارة "+esc(linked.visit_date||"")+"</span>":"")+"</td>"
       +'<td class="no-print" style="white-space:nowrap">'
       +(mine&&it.status!=="done"&&it.status!=="cancelled"?'<button type="button" onclick="startPlanVisit(\''+it.id+'\')">▶️ بدء الزيارة</button> ':"")
@@ -4378,7 +4407,12 @@ function refreshPlanSchoolLists(){
     .map(r=>'<option value="'+esc(r.data.specialist_name||r.data.coordinator_name||"")+'" label="'+esc([r.data.school_name,r.data.employee_number?"رقم وظيفي "+r.data.employee_number:"",phoneOf(r.data)?"هاتف "+phoneOf(r.data):""].filter(Boolean).join(" — "))+'">').join("");
   if($("piVisitTypeHint")) $("piVisitTypeHint").textContent=t==="خاصة"?"زيارة مدرسية":t==="حكومية"?"زيارة أخصائي أنظمة مدرسية":"يُحدد نوع الزيارة باختيار المدرسة";
 }
+function openAdhocPlanItem(){ planAdhoc=true; openPlanItem();
+  $("planItemTitle").textContent="⚡ إضافة زيارة مستحدثة خارج الخطة";
+  $("piGoal").value="زيارة مستحدثة"; $("piDate").value=planDateStr(new Date());
+  $("planItemStatus").textContent="زيارة مستحدثة: يمكن إضافتها في أي وقت حتى لو الخطة معتمدة، وتظهر مميزة في الخطة."; }
 function openPlanItem(id){
+  if(id) planAdhoc=false;
   planEditingId=id||null;
   const it=id?planItems.find(x=>x.id===id):null;
   const supSel=$("piSupervisor");
@@ -4447,12 +4481,15 @@ async function savePlanItem(){
       toast("حُدّث بند الخطة ✓");
     }else{
       const plan=await ensurePlan(supId,planType,date);
-      if(plan.status!=="draft"&&!planManager()){ toast("هذه الخطة ليست مسودة ومقفلة على المشرف.",true); return; }
-      const {data,error}=await sb.from("visit_plan_items").insert({...row,plan_id:plan.id,created_by:currentUser.id}).select().single();
+      if(plan.status!=="draft"&&!planManager()&&!planAdhoc){ toast("هذه الخطة ليست مسودة ومقفلة على المشرف — استخدم «زيارة مستحدثة».",true); return; }
+      let ins=await sb.from("visit_plan_items").insert({...row,plan_id:plan.id,created_by:currentUser.id,is_adhoc:planAdhoc}).select().single();
+      if(ins.error&&/is_adhoc/.test(ins.error.message||"")&&plan.status==="draft")
+        ins=await sb.from("visit_plan_items").insert({...row,plan_id:plan.id,created_by:currentUser.id}).select().single();
+      const {data,error}=ins;
       if(error) throw error;
       planItems.push(data);
       logActivity("plan_item_create",{plan_item_id:data.id,school,visit_date:date,supervisor_id:supId});
-      toast("أُضيف بند الخطة ✓");
+      toast(planAdhoc?"أُضيفت الزيارة المستحدثة ⚡ ✓":"أُضيف بند الخطة ✓"); planAdhoc=false;
     }
     $("planItemModal").classList.add("hidden"); renderPlan(); renderPlanReminders();
   }catch(e){ $("planItemStatus").textContent="تعذّر الحفظ: "+e.message+" (تأكد من تشغيل step16)"; }
@@ -4500,8 +4537,7 @@ async function linkPlanItemAfterSave(visit){
 }
 async function copyPrevPlan(){
   const sup=planTargetSup()||currentUser.id,per=planCurrentPeriod();
-  const prevAnchor=planParseDate(per.start);
-  if(planType==="monthly") prevAnchor.setMonth(prevAnchor.getMonth()-1); else prevAnchor.setDate(prevAnchor.getDate()-7);
+  const prevAnchor=planParseDate(per.start); prevAnchor.setDate(prevAnchor.getDate()-1);
   const prev=planPeriod(planDateStr(prevAnchor),planType);
   const src=planItems.filter(it=>it.supervisor_id===sup&&it.visit_date>=prev.start&&it.visit_date<=prev.end
     &&it.status!=="cancelled");
@@ -4510,7 +4546,9 @@ async function copyPrevPlan(){
   try{ const plan=await ensurePlan(sup,planType,per.start);
     if(plan.status!=="draft"&&!planManager()){ toast("خطة هذه الفترة ليست مسودة ومقفلة.",true); return; }
     const rows=src.map(it=>{ const d=planParseDate(it.visit_date);
-      if(planType==="monthly") d.setMonth(d.getMonth()+1); else d.setDate(d.getDate()+7);
+      const span=Math.round((planParseDate(per.end)-planParseDate(per.start))/86400000);
+      const prevSpan=Math.round((planParseDate(prev.end)-planParseDate(prev.start))/86400000);
+      d.setDate(d.getDate()+prevSpan+1); if(planDateStr(d)>per.end) d.setTime(planParseDate(per.end).getTime());
       return {plan_id:plan.id,supervisor_id:sup,school_name:it.school_name,wilayat:it.wilayat,
         specialist_name:it.specialist_name,visit_date:planDateStr(d),visit_time:it.visit_time,
         goal:it.goal,notes:it.notes,status:"planned",created_by:currentUser.id}; });
@@ -4566,7 +4604,7 @@ function planExportRows(){ return planVisibleItems().map(it=>({
   "الأخصائي":it.specialist_name||"","تاريخ الزيارة":it.visit_date,
   "الوقت":it.visit_time?String(it.visit_time).slice(0,5):"","الهدف":it.goal||"",
   "ملاحظات":it.notes||"","الحالة":PLAN_STATUS[it.status]||it.status,
-  "تصنيف الخطة":planType==="weekly"?"أسبوعية":"شهرية"})); }
+  "تصنيف الخطة":PLAN_TYPE_LABEL[planType]||planType})); }
 function exportPlanExcel(){ const rows=planExportRows();
   if(!rows.length){ toast("لا توجد بنود لتصديرها.",true); return; }
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
@@ -4625,7 +4663,7 @@ async function handlePlanImport(file){
     const planInfo=dedupeByKey(planImportRows,r=>[r.supervisor_id,String(r.school_name).trim().toLowerCase(),r.visit_date,r.visit_time||""].join("\u0000"));
     planImportRows=planInfo.rows;
     box.innerHTML="<p>بنود صالحة: <b>"+planImportRows.length+"</b>"+(planInfo.merged?" بعد دمج <b>"+planInfo.merged+"</b> بندًا مكررًا داخل الملف":"")+" — ستُصنَّف خططها كـ"
-      +(planType==="weekly"?"أسبوعية":"شهرية")+" بحسب تاريخ كل بند.</p>"
+      +(PLAN_TYPE_LABEL[planType]||planType)+" بحسب تاريخ كل بند.</p>"
       +(errors.length?"<div class='alerts'><b>أخطاء:</b><ul style='margin:6px 0;padding-inline-start:18px'>"
         +errors.map(e=>"<li>"+esc(e)+"</li>").join("")+"</ul></div>":"")
       +(planImportRows.length?'<div style="overflow-x:auto"><table><thead><tr><th>المشرف</th><th>المدرسة</th><th>التاريخ</th><th>الهدف</th></tr></thead><tbody>'
@@ -4667,8 +4705,8 @@ $("piSchoolType")?.addEventListener("change",planFilterChanged);
 
 
 /* ================= ربط المشرف بالمدارس ================= */
-let linkState={sup:"",q:"",w:"",t:"",selected:new Set(),loadedSup:""};
-let genPlanState={sup:"",rows:[]};
+let linkState={sup:"",q:"",w:"",t:"",g:"",status:"",sort:"wilayat",selected:new Set(),loadedSup:"",lastIdx:-1,dragOn:null,groups:[],groupsLoaded:false};
+let genPlanState={sup:"",rows:[],excluded:new Set()};
 function allSchoolRecords(){ return referenceRecords.filter(r=>r.kind==="school"&&r.data.active!==false)
   .sort((a,b)=>String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
     ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")); }
@@ -4681,10 +4719,37 @@ async function loadAllAssignedSchools(){
     assignedSchools=allAssignedSchools.filter(a=>a.supervisor_id===currentUser.id);
   }catch(e){ console.warn("supervisor_schools:",e.message); }
 }
+async function loadSchoolGroups(){
+  try{ const {data,error}=await sb.from("school_groups").select("*").order("name");
+    if(error) throw error; linkState.groups=data||[]; linkState.groupsLoaded=true;
+  }catch(e){ linkState.groups=[]; linkState.groupsLoaded=false; }
+}
+function schoolGender(r){ return String(r.data.student_gender||"").trim(); }
 function linkFilteredSchools(){
-  return allSchoolRecords().filter(r=>(!linkState.w||String(r.data.wilayat||"").trim()===linkState.w)
+  const bySchool={}; (allAssignedSchools||[]).forEach(a=>{ const k=a.school_name||a.school_key;
+    (bySchool[k]=bySchool[k]||new Set()).add(a.supervisor_id); });
+  let list=allSchoolRecords().filter(r=>(!linkState.w||String(r.data.wilayat||"").trim()===linkState.w)
     &&(!linkState.t||normSchoolType(r.data.school_type)===linkState.t)
-    &&(!linkState.q||matchesQuery(linkState.q,[r.data.school_name,r.data.school_code,r.data.wilayat].join(" "))));
+    &&(!linkState.g||schoolGender(r)===linkState.g)
+    &&(!linkState.q||matchesQuery(linkState.q,[r.data.school_name,r.data.school_code,r.data.wilayat,schoolGender(r)].join(" "))));
+  if(linkState.status==="selected") list=list.filter(r=>linkState.selected.has(r.external_key));
+  if(linkState.status==="unselected") list=list.filter(r=>!linkState.selected.has(r.external_key));
+  if(linkState.status==="unlinked") list=list.filter(r=>!bySchool[r.data.school_name]&&!(allAssignedSchools||[]).some(a=>a.school_key===r.external_key));
+  if(linkState.status==="multi") list=list.filter(r=>(bySchool[r.data.school_name]?.size||0)>1);
+  const s=linkState.sort;
+  list.sort((a,b)=> s==="name"?String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
+    : s==="code"?String(a.data.school_code||"").localeCompare(String(b.data.school_code||""),"ar",{numeric:true})
+    : s==="gender"?schoolGender(a).localeCompare(schoolGender(b),"ar")||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
+    : s==="type"?normSchoolType(a.data.school_type).localeCompare(normSchoolType(b.data.school_type),"ar")||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
+    : String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar"));
+  return list;
+}
+function linkQuickAdd(kind,value){
+  const match=allSchoolRecords().filter(r=> kind==="w"?String(r.data.wilayat||"").trim()===value
+    : kind==="t"?normSchoolType(r.data.school_type)===value : schoolGender(r)===value);
+  match.forEach(r=>linkState.selected.add(r.external_key));
+  renderSchoolLinksList();
+  const st=$("linkStatus"); if(st) st.textContent="أُضيفت "+match.length+" مدرسة ("+value+") للتحديد — المحدد الآن "+linkState.selected.size+"، اضغط «حفظ الربط».";
 }
 async function renderSchoolLinks(){
   const box=$("adminContent"); if(!box) return;
@@ -4693,25 +4758,27 @@ async function renderSchoolLinks(){
   if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
     supervisors=data||[]; profilesAll=supervisors; }
   if(!referenceRecords.length) await loadReference();
-  await loadAllAssignedSchools();
+  await loadAllAssignedSchools(); await loadSchoolGroups();
   const people=supervisors.filter(p=>p.is_active);
   if(!linkState.sup||!people.some(p=>p.id===linkState.sup)) linkState.sup=people[0]?.id||"";
   if(linkState.loadedSup!==linkState.sup){
     linkState.selected=new Set(assignedForSupervisor(linkState.sup).map(a=>a.school_key));
-    // روابط قديمة بمفتاح اسم المدرسة: طابِقها بسجلات المدارس
     const names=new Set(assignedForSupervisor(linkState.sup).map(a=>a.school_name));
     allSchoolRecords().forEach(r=>{ if(names.has(r.data.school_name)) linkState.selected.add(r.external_key); });
-    linkState.loadedSup=linkState.sup;
+    linkState.loadedSup=linkState.sup; linkState.lastIdx=-1;
   }
-  const schools=allSchoolRecords(), filtered=linkFilteredSchools();
+  const schools=allSchoolRecords();
   const bySchool={}; allAssignedSchools.forEach(a=>{ const k=a.school_name||a.school_key;
     (bySchool[k]=bySchool[k]||new Set()).add(a.supervisor_id); });
   const unlinked=schools.filter(r=>!bySchool[r.data.school_name]&&!allAssignedSchools.some(a=>a.school_key===r.external_key));
   const multi=schools.filter(r=>(bySchool[r.data.school_name]?.size||0)>1);
   const wilayats=[...new Set(schools.map(r=>String(r.data.wilayat||"").trim()).filter(Boolean))];
+  const genders=[...new Set(schools.map(schoolGender).filter(Boolean))];
+  const others=people.filter(p=>p.id!==linkState.sup);
+  const supOptions=sel=>people.map(p=>'<option value="'+p.id+'"'+(p.id===sel?" selected":"")+'>'+esc(displayName(p))+" ("+assignedForSupervisor(p.id).length+")</option>").join("");
   box.innerHTML=
    '<h3>🏫 ربط المشرف بالمدارس</h3>'
-  +'<p class="muted">اختر مشرفًا وحدّد مدارسه ثم احفظ. بناءً على الربط تُقصر قوائم مدارس الزيارة الجديدة وخطة الزيارات على مدارسه، ويمكن توليد خطته منها. من لا ربط له تظهر له كل المدارس مع تنبيه حتى لا يتعطل.</p>'
+  +'<p class="muted">اختر مشرفًا وحدّد مدارسه ثم احفظ. تحديد سريع: نقرة على ولاية/تصنيف/جنس، Shift+نقر لتحديد مدى، أو اسحب فوق المدارس. بناءً على الربط تُقصر قوائم الزيارة والخطة على مدارسه.</p>'
   +'<div class="toolbar"><label>المشرف <select id="linkSupSel" onchange="linkState.sup=this.value;linkState.loadedSup=\'\';renderSchoolLinks()">'
   +people.map(p=>'<option value="'+p.id+'"'+(p.id===linkState.sup?" selected":"")+'>'+esc(displayName(p))+" — "+esc(roleLabel(p))+" ("+assignedForSupervisor(p.id).length+" مدرسة)</option>").join("")
   +'</select></label>'
@@ -4719,12 +4786,42 @@ async function renderSchoolLinks(){
   +'<select onchange="linkState.w=this.value;renderSchoolLinksList()"><option value="">كل الولايات</option>'
   +wilayats.map(w=>'<option'+(w===linkState.w?" selected":"")+'>'+esc(w)+"</option>").join("")+"</select>"
   +'<select onchange="linkState.t=this.value;renderSchoolLinksList()"><option value="">كل التصنيفات</option>'
-  +["حكومية","خاصة"].map(t=>'<option'+(t===linkState.t?" selected":"")+'>'+t+"</option>").join("")+"</select></div>"
+  +["حكومية","خاصة"].map(t=>'<option'+(t===linkState.t?" selected":"")+'>'+t+"</option>").join("")+"</select>"
+  +'<select onchange="linkState.g=this.value;renderSchoolLinksList()"><option value="">كل جنس الطلبة</option>'
+  +genders.map(g=>'<option'+(g===linkState.g?" selected":"")+'>'+esc(g)+"</option>").join("")+"</select>"
+  +'<select onchange="linkState.status=this.value;renderSchoolLinksList()"><option value="">كل الحالات</option>'
+  +[["selected","المحددة"],["unselected","غير المحددة"],["unlinked","غير المرتبطة بأحد"],["multi","مرتبطة بأكثر من مشرف"]]
+    .map(([v,l])=>'<option value="'+v+'"'+(linkState.status===v?" selected":"")+">"+l+"</option>").join("")+"</select>"
+  +'<select onchange="linkState.sort=this.value;renderSchoolLinksList()">'
+  +[["wilayat","فرز: الولاية"],["name","فرز: اسم المدرسة"],["code","فرز: الرمز"],["type","فرز: التصنيف"],["gender","فرز: جنس الطلبة"]]
+    .map(([v,l])=>'<option value="'+v+'"'+(linkState.sort===v?" selected":"")+">"+l+"</option>").join("")+"</select></div>"
+  +'<div class="toolbar"><b>ربط سريع بنقرة:</b>'
+  +wilayats.map(w=>'<button type="button" class="ghost" onclick="linkQuickAdd(\'w\',this.dataset.v)" data-v="'+esc(w)+'">📍 '+esc(w)+"</button>").join("")
+  +["حكومية","خاصة"].map(t=>'<button type="button" class="ghost" onclick="linkQuickAdd(\'t\',this.dataset.v)" data-v="'+t+'">'+t+"</button>").join("")
+  +genders.map(g=>'<button type="button" class="ghost" onclick="linkQuickAdd(\'g\',this.dataset.v)" data-v="'+esc(g)+'">'+esc(g)+"</button>").join("")+"</div>"
   +'<div class="toolbar"><button type="button" class="secondary" onclick="linkSelectFiltered(true)">☑️ تحديد الكل (المفلتر)</button>'
   +'<button type="button" class="ghost" onclick="linkSelectFiltered(false)">إلغاء تحديد المفلتر</button>'
+  +'<button type="button" class="ghost" onclick="linkInvertFiltered()">🔀 عكس تحديد المفلتر</button>'
   +'<button type="button" class="ghost" onclick="linkState.selected.clear();renderSchoolLinksList()">إلغاء الكل</button>'
   +'<button type="button" onclick="saveSchoolLinks()">💾 حفظ الربط</button>'
+  +'<button type="button" class="danger" onclick="bulkUnlink()">🗑️ إلغاء ربط المحدد</button>'
   +'<button type="button" class="secondary" onclick="openGeneratePlan(linkState.sup)">🗓️ توليد خطة من مدارسه المرتبطة</button></div>'
+  +'<div class="toolbar"><label>مشرف آخر <select id="linkOtherSel">'+supOptions(others[0]?.id||"")+"</select></label>"
+  +'<button type="button" class="secondary" onclick="copyLinksFrom()">📋 نسخ ربطه إلى الحالي</button>'
+  +'<button type="button" class="secondary" onclick="copyLinksTo()">📋 نسخ المحدد إليه</button>'
+  +'<button type="button" class="ghost" onclick="transferLinks()">↔️ نقل المحدد إليه</button></div>'
+  +'<div class="toolbar"><input id="linkGroupName" placeholder="اسم مجموعة مدارس..." style="flex:1">'
+  +'<button type="button" class="secondary" onclick="saveSchoolGroup()">💾 حفظ المحدد كمجموعة</button>'
+  +'<select id="linkGroupSel"><option value="">— مجموعات محفوظة —</option>'
+  +linkState.groups.map(gr=>'<option value="'+gr.id+'">'+esc(gr.name)+" ("+((gr.school_keys||[]).length)+")</option>").join("")+"</select>"
+  +'<button type="button" class="ghost" onclick="applySchoolGroup(false)">تطبيق (إضافة)</button>'
+  +'<button type="button" class="ghost" onclick="applySchoolGroup(true)">تطبيق (استبدال)</button>'
+  +'<button type="button" class="danger" onclick="deleteSchoolGroup()">حذف المجموعة</button></div>'
+  +(linkState.groupsLoaded?"":'<p class="muted">⚠️ المجموعات المسماة تحتاج تشغيل step21-school-groups.sql مرة واحدة في SQL Editor.</p>')
+  +'<div class="toolbar"><button type="button" class="secondary" onclick="exportLinksExcel()">📗 تصدير الربط Excel</button>'
+  +'<button type="button" class="ghost" onclick="downloadLinksTemplate()">📄 قالب الاستيراد</button>'
+  +'<label class="muted">استيراد الربط <input type="file" id="linkImportFile" accept=".xlsx,.xls,.csv"></label>'
+  +'<select id="linkImportMode"><option value="merge">دمج مع الحالي</option><option value="replace">استبدال ربط المشرفين الواردين</option></select></div>'
   +'<p id="linkStatus" class="muted"></p><div id="linkList"></div>'
   +'<div class="card"><h3>📊 ملخص الربط</h3>'
   +'<p>'+people.map(p=>esc(displayName(p))+": <b>"+assignedForSupervisor(p.id).length+"</b>").join("، ")+"</p>"
@@ -4732,105 +4829,287 @@ async function renderSchoolLinks(){
   +'<p><b>مدارس مرتبطة بأكثر من مشرف ('+multi.length+"):</b> "
   +(multi.map(r=>esc(r.data.school_name)+" ("+[...bySchool[r.data.school_name]].map(id=>esc(profileName(id,""))).join("، ")+")").join("؛ ")||"لا يوجد")+"</p></div>";
   renderSchoolLinksList();
+  const imp=$("linkImportFile"); if(imp) imp.addEventListener("change",e=>{ if(e.target.files[0]) importLinksExcel(e.target.files[0]); e.target.value=""; });
 }
 function renderSchoolLinksList(){
   const el=$("linkList"); if(!el) return;
   const filtered=linkFilteredSchools();
-  el.innerHTML='<p class="muted">المحدد: <b>'+linkState.selected.size+'</b> — المعروض بعد الفرز: <b>'+filtered.length+'</b> من '+allSchoolRecords().length+'</p>'
-   +'<div style="max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px">'
-   +(filtered.map(r=>'<label style="display:flex;gap:8px;align-items:center;padding:7px;border-bottom:1px solid var(--border)">'
-     +'<input type="checkbox" '+(linkState.selected.has(r.external_key)?"checked":"")
-     +' onchange="toggleLinkSchool(this.dataset.k,this.checked)" data-k="'+esc(r.external_key)+'">'
+  el.innerHTML='<p class="muted">المحدد: <b>'+linkState.selected.size+'</b> — المعروض بعد الفرز: <b>'+filtered.length+'</b> من '+allSchoolRecords().length+' — Shift+نقر للمدى، والسحب فوق الصفوف للتحديد المتعدد</p>'
+   +'<div id="linkRows" style="max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px;user-select:none">'
+   +(filtered.map((r,i)=>'<label data-idx="'+i+'" data-k="'+esc(r.external_key)+'" style="display:flex;gap:8px;align-items:center;padding:7px;border-bottom:1px solid var(--border);cursor:pointer">'
+     +'<input type="checkbox" '+(linkState.selected.has(r.external_key)?"checked":"")+' tabindex="-1">'
      +'<span style="flex:1"><b>'+esc(r.data.school_name||r.external_key)+'</b><br><span class="muted">'
-     +esc([r.data.wilayat,r.data.school_code?"رمز "+r.data.school_code:"",normSchoolType(r.data.school_type)].filter(Boolean).join(" — "))
+     +esc([r.data.wilayat,r.data.school_code?"رمز "+r.data.school_code:"",normSchoolType(r.data.school_type),schoolGender(r)].filter(Boolean).join(" — "))
      +"</span></span></label>").join("")||'<p class="muted">لا مدارس مطابقة للفرز.</p>')+"</div>";
+  const rows=el.querySelectorAll("#linkRows label");
+  const apply=(idx,on)=>{ const r=filtered[idx]; if(!r) return;
+    on?linkState.selected.add(r.external_key):linkState.selected.delete(r.external_key);
+    const cb=rows[idx]?.querySelector("input"); if(cb) cb.checked=on; linkStatusCount(); };
+  rows.forEach((row,i)=>{
+    row.addEventListener("pointerdown",e=>{ e.preventDefault();
+      const on=!linkState.selected.has(filtered[i].external_key);
+      if(e.shiftKey&&linkState.lastIdx>=0){ const [a,b]=[Math.min(linkState.lastIdx,i),Math.max(linkState.lastIdx,i)];
+        for(let j=a;j<=b;j++) apply(j,on); }
+      else apply(i,on);
+      linkState.lastIdx=i; linkState.dragOn=on; });
+    row.addEventListener("pointerenter",e=>{ if(linkState.dragOn!==null&&e.buttons) apply(i,linkState.dragOn); });
+  });
+  document.onpointerup=()=>{ linkState.dragOn=null; };
 }
-function toggleLinkSchool(key,on){ on?linkState.selected.add(key):linkState.selected.delete(key);
-  const st=$("linkStatus"); if(st) st.textContent="المحدد الآن: "+linkState.selected.size+" مدرسة — اضغط «حفظ الربط» لتثبيته."; }
+function linkStatusCount(){ const st=$("linkStatus");
+  if(st) st.textContent="المحدد الآن: "+linkState.selected.size+" مدرسة — اضغط «حفظ الربط» لتثبيته."; }
 function linkSelectFiltered(on){ linkFilteredSchools().forEach(r=>on?linkState.selected.add(r.external_key):linkState.selected.delete(r.external_key));
   renderSchoolLinksList(); }
+function linkInvertFiltered(){ linkFilteredSchools().forEach(r=>linkState.selected.has(r.external_key)
+  ?linkState.selected.delete(r.external_key):linkState.selected.add(r.external_key)); renderSchoolLinksList(); }
+function linkRowsFor(supId,keys){ return allSchoolRecords().filter(r=>keys.has(r.external_key))
+  .map(r=>({supervisor_id:supId,school_key:r.external_key,school_name:r.data.school_name||r.external_key})); }
+async function writeLinks(supId,keys,mode){ // mode: replace | add | remove
+  if(mode==="replace"){ const {error}=await sb.from("supervisor_schools").delete().eq("supervisor_id",supId);
+    if(error) throw error; }
+  if(mode==="remove"){ const arr=[...keys];
+    for(let i=0;i<arr.length;i+=100){ const {error}=await sb.from("supervisor_schools").delete()
+      .eq("supervisor_id",supId).in("school_key",arr.slice(i,i+100)); if(error) throw error; } return; }
+  const existing=new Set(assignedForSupervisor(supId).map(a=>a.school_key));
+  const rows=linkRowsFor(supId,keys).filter(r=>mode==="replace"||!existing.has(r.school_key));
+  for(let i=0;i<rows.length;i+=200){ const {error}=await sb.from("supervisor_schools").insert(rows.slice(i,i+200));
+    if(error) throw error; }
+}
 async function saveSchoolLinks(){
   if(!canLinkSchools()){ toast("ليست لديك صلاحية ربط المشرفين بالمدارس.",true); return; }
   const supId=linkState.sup; if(!supId) return;
-  const rows=allSchoolRecords().filter(r=>linkState.selected.has(r.external_key))
-    .map(r=>({supervisor_id:supId,school_key:r.external_key,school_name:r.data.school_name||r.external_key}));
   const st=$("linkStatus"); if(st) st.textContent="جارٍ حفظ الربط...";
-  try{
-    const {error:delErr}=await sb.from("supervisor_schools").delete().eq("supervisor_id",supId);
-    if(delErr) throw delErr;
-    for(let i=0;i<rows.length;i+=200){
-      const {error}=await sb.from("supervisor_schools").insert(rows.slice(i,i+200));
-      if(error) throw error;
-    }
-    logActivity("supervisor_schools_link",{supervisor_id:supId,count:rows.length});
-    toast("حُفظ ربط "+profileName(supId,"المشرف")+" بـ"+rows.length+" مدرسة ✓");
+  try{ await writeLinks(supId,linkState.selected,"replace");
+    logActivity("supervisor_schools_link",{supervisor_id:supId,count:linkState.selected.size});
+    toast("حُفظ ربط "+profileName(supId,"المشرف")+" بـ"+linkState.selected.size+" مدرسة ✓");
     linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
   }catch(e){ if(st) st.textContent="تعذّر حفظ الربط: "+e.message+" (إن ظهرت رسالة صلاحية، شغّل step20-link-schools-perm.sql)"; }
 }
-/* توليد خطة متوازنة من المدارس المرتبطة */
+async function bulkUnlink(){
+  if(!canLinkSchools()||!linkState.selected.size){ toast("حدّد مدارس أولًا.",true); return; }
+  if(!confirm("إلغاء ربط "+linkState.selected.size+" مدرسة من "+profileName(linkState.sup,"المشرف")+" نهائيًا؟")) return;
+  try{ await writeLinks(linkState.sup,linkState.selected,"remove");
+    logActivity("supervisor_schools_unlink",{supervisor_id:linkState.sup,count:linkState.selected.size});
+    toast("أُلغي ربط المدارس المحددة ✓"); linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
+  }catch(e){ toast("تعذّر إلغاء الربط: "+e.message,true); }
+}
+function otherSupId(){ const v=$("linkOtherSel")?.value;
+  if(!v||v===linkState.sup){ toast("اختر مشرفًا آخر مختلفًا.",true); return ""; } return v; }
+function copyLinksFrom(){ const other=otherSupId(); if(!other) return;
+  const names=new Set(assignedForSupervisor(other).map(a=>a.school_name));
+  linkState.selected=new Set(assignedForSupervisor(other).map(a=>a.school_key));
+  allSchoolRecords().forEach(r=>{ if(names.has(r.data.school_name)) linkState.selected.add(r.external_key); });
+  renderSchoolLinksList();
+  const st=$("linkStatus"); if(st) st.textContent="نُسخ ربط "+profileName(other,"")+" ("+linkState.selected.size+" مدرسة) إلى التحديد — اضغط «حفظ الربط» لتثبيته على "+profileName(linkState.sup,"")+"."; }
+async function copyLinksTo(){ const other=otherSupId(); if(!other||!linkState.selected.size){ if(other) toast("حدّد مدارس أولًا.",true); return; }
+  try{ await writeLinks(other,linkState.selected,"add");
+    logActivity("supervisor_schools_copy",{from:linkState.sup,to:other,count:linkState.selected.size});
+    toast("نُسخت "+linkState.selected.size+" مدرسة إلى "+profileName(other,"")+" ✓");
+    await renderSchoolLinks(); refreshReferenceCombos();
+  }catch(e){ toast("تعذّر النسخ: "+e.message,true); } }
+async function transferLinks(){ const other=otherSupId(); if(!other||!linkState.selected.size){ if(other) toast("حدّد مدارس أولًا.",true); return; }
+  if(!confirm("نقل "+linkState.selected.size+" مدرسة من "+profileName(linkState.sup,"")+" إلى "+profileName(other,"")+"؟ ستُحذف من الأول.")) return;
+  try{ await writeLinks(other,linkState.selected,"add");
+    await writeLinks(linkState.sup,linkState.selected,"remove");
+    logActivity("supervisor_schools_transfer",{from:linkState.sup,to:other,count:linkState.selected.size});
+    toast("نُقلت المدارس إلى "+profileName(other,"")+" ✓");
+    linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
+  }catch(e){ toast("تعذّر النقل: "+e.message,true); } }
+async function saveSchoolGroup(){
+  const name=($("linkGroupName")?.value||"").trim();
+  if(!name){ toast("اكتب اسم المجموعة.",true); return; }
+  if(!linkState.selected.size){ toast("حدّد مدارس المجموعة أولًا.",true); return; }
+  try{ const {error}=await sb.from("school_groups").upsert(
+      {name,school_keys:[...linkState.selected],updated_by:currentUser.id,updated_at:new Date().toISOString()},{onConflict:"name"});
+    if(error) throw error;
+    logActivity("school_group_save",{name,count:linkState.selected.size});
+    toast("حُفظت مجموعة «"+name+"» بـ"+linkState.selected.size+" مدرسة ✓"); await renderSchoolLinks();
+  }catch(e){ toast("تعذّر حفظ المجموعة: "+e.message+" — شغّل step21-school-groups.sql مرة واحدة.",true); } }
+function applySchoolGroup(replace){
+  const gr=linkState.groups.find(g=>g.id===$("linkGroupSel")?.value);
+  if(!gr){ toast("اختر مجموعة محفوظة.",true); return; }
+  if(replace) linkState.selected=new Set(gr.school_keys||[]);
+  else (gr.school_keys||[]).forEach(k=>linkState.selected.add(k));
+  renderSchoolLinksList();
+  const st=$("linkStatus"); if(st) st.textContent="طُبقت مجموعة «"+gr.name+"» — المحدد الآن "+linkState.selected.size+"، اضغط «حفظ الربط»."; }
+async function deleteSchoolGroup(){
+  const gr=linkState.groups.find(g=>g.id===$("linkGroupSel")?.value);
+  if(!gr||!confirm("حذف مجموعة «"+gr.name+"»؟ لا يتأثر الربط الحالي.")) return;
+  try{ const {error}=await sb.from("school_groups").delete().eq("id",gr.id); if(error) throw error;
+    toast("حُذفت المجموعة ✓"); await renderSchoolLinks();
+  }catch(e){ toast("تعذّر حذف المجموعة: "+e.message,true); } }
+function exportLinksExcel(){
+  const rows=(allAssignedSchools||[]).map(a=>{ const p=supervisors.find(x=>x.id===a.supervisor_id);
+    const r=allSchoolRecords().find(x=>x.external_key===a.school_key||x.data.school_name===a.school_name);
+    return {"اسم المشرف":p?displayName(p):"","بريد المشرف":p?.email||"","اسم المدرسة":a.school_name||"",
+      "رمز المدرسة":r?.data.school_code||"","الولاية":r?.data.wilayat||"",
+      "تصنيف المدرسة":r?normSchoolType(r.data.school_type):"","جنس الطلبة":r?schoolGender(r):""}; });
+  if(!rows.length){ toast("لا روابط للتصدير.",true); return; }
+  const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"ربط المشرفين بالمدارس");
+  XLSX.writeFile(wb,"ربط-المشرفين-بالمدارس.xlsx"); }
+function downloadLinksTemplate(){
+  const rows=[{"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال","رمز المدرسة":"1234"}];
+  const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"ربط المشرفين بالمدارس");
+  XLSX.writeFile(wb,"قالب-ربط-المشرفين-بالمدارس.xlsx"); }
+async function importLinksExcel(file){
+  if(!canLinkSchools()){ toast("ليست لديك صلاحية ربط المشرفين بالمدارس.",true); return; }
+  const st=$("linkStatus"); if(st) st.textContent="جارٍ قراءة ملف الربط...";
+  try{
+    const buf=await file.arrayBuffer();
+    const wb=XLSX.read(buf,{type:"array"});
+    const raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
+    const pick=(row,keys)=>{ for(const k of keys){ const v=String(row[k]??"").trim(); if(v) return v; } return ""; };
+    const bySup=new Map(); let skipped=0;
+    raw.forEach(row=>{
+      const email=pick(row,["بريد المشرف","البريد الإلكتروني","email","supervisor_email"]).toLowerCase();
+      const supName=pick(row,["اسم المشرف","المشرف","supervisor","supervisor_name"]);
+      const p=supervisors.find(x=>email&&String(x.email||"").toLowerCase()===email)
+        ||supervisors.find(x=>supName&&displayName(x)===supName);
+      const code=pick(row,["رمز المدرسة","school_code","code"]);
+      const sname=pick(row,["اسم المدرسة","المدرسة","school_name","school"]);
+      const r=allSchoolRecords().find(x=>code&&String(x.data.school_code||"")===code)
+        ||allSchoolRecords().find(x=>sname&&x.data.school_name===sname);
+      if(!p||!r){ skipped++; return; }
+      if(!bySup.has(p.id)) bySup.set(p.id,new Set());
+      bySup.get(p.id).add(r.external_key);
+    });
+    if(!bySup.size) throw new Error("لم يُطابَق أي صف بمشرف ومدرسة معروفين. تحقق من البريد ورمز/اسم المدرسة.");
+    const mode=$("linkImportMode")?.value||"merge";
+    let total=0;
+    for(const [supId,keys] of bySup){ await writeLinks(supId,keys,mode==="replace"?"replace":"add"); total+=keys.size; }
+    logActivity("supervisor_schools_import",{supervisors:bySup.size,count:total,mode,skipped});
+    toast("استُورد الربط: "+total+" مدرسة لـ"+bySup.size+" مشرفًا"+(skipped?" (تخطّي "+skipped+" صفًا غير مطابق)":"")+" ✓");
+    linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
+  }catch(e){ if(st) st.textContent="تعذّر استيراد الربط: "+e.message; }
+}
+/* توليد خطة مرنة من المدارس المرتبطة */
 function linkedSchoolRecords(supId){
   const linked=assignedForSupervisor(supId),keys=linkedKeys(linked);
   return allSchoolRecords().filter(r=>keys.has(r.external_key)||keys.has(r.data.school_name));
 }
 function openGeneratePlan(supId){
   genPlanState.sup=supId||planTargetSup()||currentUser.id;
+  genPlanState.excluded=new Set();
   $("genPlanType").value=planType||"weekly";
   $("genPlanDate").value=planAnchor||planDateStr(new Date());
   $("genPlanStatus").textContent="";
   $("genPlanModal").classList.remove("hidden");
   previewGeneratedPlan();
 }
+function genPlanOptions(){
+  const days=[...document.querySelectorAll(".genWorkDay:checked")].map(c=>Number(c.value));
+  return {type:$("genPlanType").value,start:$("genPlanDate").value||planDateStr(new Date()),
+    workDays:days.length?days:[0,1,2,3,4],
+    perDay:Math.max(0,Number($("genPlanPerDay").value)||0),
+    sort:$("genPlanSort").value||"wilayat",rounds:Math.min(12,Math.max(1,Number($("genPlanRounds")?.value)||1)),goal:($("genPlanGoal").value||"").trim()||"زيارة إشرافية عامة"};
+}
 function previewGeneratedPlan(){
-  const supId=genPlanState.sup,type=$("genPlanType").value,anchor=$("genPlanDate").value||planDateStr(new Date());
-  const per=planPeriod(anchor,type);
-  const schools=linkedSchoolRecords(supId);
-  const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
-    while(d<=end){ if(d.getDay()<=4) days.push(planDateStr(d)); d.setDate(d.getDate()+1); } }
-  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  genPlanState.rows=schools.map((r,i)=>{ const date=days.length?days[i%days.length]:per.start;
+  const supId=genPlanState.sup,o=genPlanOptions();
+  const per=planPeriod(o.start,o.type);
+  let schools=linkedSchoolRecords(supId).filter(r=>!genPlanState.excluded.has(r.external_key));
+  const visitCount={},lastVisit={};
+  (visits||[]).forEach(v=>{ if(v.school_name){ visitCount[v.school_name]=(visitCount[v.school_name]||0)+1;
+    if(!lastVisit[v.school_name]||v.visit_date>lastVisit[v.school_name]) lastVisit[v.school_name]=v.visit_date; } });
+  schools.sort((a,b)=> o.sort==="alpha"?String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
+    : o.sort==="least"?(visitCount[a.data.school_name]||0)-(visitCount[b.data.school_name]||0)
+        ||String(lastVisit[a.data.school_name]||"").localeCompare(String(lastVisit[b.data.school_name]||""))
+        ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
+    : String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
+        ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar"));
+  // أيام التوزيع: من بداية الفترة/تاريخ البدء أيهما أحدث، وتمتد بعد الفترة إن لزم لاحترام حد اليوم
+  const days=[]; { const d=planParseDate(o.start>per.start?o.start:per.start);
+    let guard=0; while(days.length<Math.max(1,Math.ceil(schools.length*o.rounds/Math.max(1,o.perDay||1)))&&guard++<900){
+      if(o.workDays.includes(d.getDay())) days.push(planDateStr(d)); d.setDate(d.getDate()+1); } }
+  const periodDays=days.filter(ds=>ds<=per.end);
+  const totalRows=schools.length*o.rounds;
+  const cap=o.perDay||(periodDays.length?Math.ceil(totalRows/periodDays.length):totalRows)||1;
+  const needDays=Math.ceil(totalRows/cap);
+  const useDays=days.slice(0,Math.max(needDays,1));
+  const expanded=[]; for(let rd=0;rd<o.rounds;rd++) schools.forEach(r=>expanded.push(r));
+  genPlanState.rows=expanded.map((r,i)=>{ const date=useDays[Math.min(useDays.length-1,Math.floor(i/cap))]||per.start;
     const info=planSchoolInfo(r.data.school_name);
-    return {supervisor_id:supId,school_name:r.data.school_name||r.external_key,
+    return {supervisor_id:supId,school_key:r.external_key,school_name:r.data.school_name||r.external_key,
       wilayat:r.data.wilayat||info.wilayat||"",specialist_name:info.specialist||"",
-      visit_date:date,visit_time:null,goal:"زيارة إشرافية عامة",notes:"",status:"planned"}; })
-    .sort((a,b)=>a.visit_date.localeCompare(b.visit_date)||a.school_name.localeCompare(b.school_name,"ar"));
-  const perDay=days.length?Math.ceil(schools.length/days.length):0;
-  $("genPlanInfo").textContent="المشرف: "+profileName(supId,"")+" — مدارسه المرتبطة: "+schools.length
-    +" — الفترة: "+per.start+" إلى "+per.end+" — أيام العمل: "+days.length
-    +(schools.length?" — التوزيع المتوازن: حتى "+perDay+" زيارة في اليوم.":"");
-  $("genPlanPreview").innerHTML=schools.length
-    ? '<div style="overflow-x:auto"><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي/مسؤول الأنظمة</th></tr></thead><tbody>'
-      +genPlanState.rows.map(r=>"<tr><td>"+esc(r.visit_date)+"</td><td>"+dayNames[planParseDate(r.visit_date).getDay()]
-        +"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")+"</td><td>"+esc(r.specialist_name||"—")+"</td></tr>").join("")
-      +"</tbody></table></div><p class='muted'>معاينة فقط — لن يُحفظ شيء قبل ضغط «حفظ بنود الخطة». البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
-    : '<p class="error">لا مدارس مرتبطة بهذا المشرف بعد. اربطه بمدارسه أولًا من «ربط المشرف بالمدارس».</p>';
+      visit_date:date,visit_time:null,goal:o.goal,notes:"",status:"planned",
+      visits_count:visitCount[r.data.school_name]||0}; });
+  const overflow=useDays.filter(ds=>ds>per.end).length;
+  $("genPlanInfo").textContent="المشرف: "+profileName(supId,"")+" — مدارسه المرتبطة: "+linkedSchoolRecords(supId).length
+    +(genPlanState.excluded.size?" (مستثنى "+genPlanState.excluded.size+")":"")
+    +" — الفترة: "+per.start+" إلى "+per.end+" — أيام التوزيع: "+useDays.length
+    +" — جولات لكل مدرسة: "+o.rounds+" — حتى "+cap+" زيارة في اليوم"+(overflow?" — ⚠️ يمتد التوزيع "+overflow+" يوم بعد نهاية الفترة لاحترام حد اليوم":"")+".";
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const excludedList=linkedSchoolRecords(supId).filter(r=>genPlanState.excluded.has(r.external_key));
+  $("genPlanPreview").innerHTML=(excludedList.length
+      ?'<p class="muted">مستثناة: '+excludedList.map(r=>esc(r.data.school_name)
+        +' <button type="button" class="ghost" onclick="genPlanRestore(this.dataset.k)" data-k="'+esc(r.external_key)+'">إعادة</button>').join("، ")+"</p>":"")
+    +(schools.length
+    ? '<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>زيارات سابقة</th><th>الهدف</th><th>إجراءات</th></tr></thead><tbody>'
+      +genPlanState.rows.map((r,i)=>"<tr><td>"+(i+1)+'</td><td><input type="date" value="'+r.visit_date+'" onchange="genPlanEdit('+i+',\'visit_date\',this.value)"></td>'
+        +"<td>"+dayNames[planParseDate(r.visit_date).getDay()]+"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")
+        +"</td><td>"+esc(r.specialist_name||"—")+"</td><td>"+r.visits_count+"</td>"
+        +'<td><input value="'+esc(r.goal)+'" onchange="genPlanEdit('+i+',\'goal\',this.value)" style="min-width:130px"></td>'
+        +'<td style="white-space:nowrap"><button type="button" class="ghost" onclick="genPlanMove('+i+',-1)" title="تقديم">⬆️</button>'
+        +'<button type="button" class="ghost" onclick="genPlanMove('+i+',1)" title="تأخير">⬇️</button>'
+        +'<button type="button" class="danger" onclick="genPlanExclude('+i+')" title="استثناء/حذف من المعاينة">🗑️</button></td></tr>').join("")
+      +"</tbody></table></div><p class='muted'>معاينة حية — أي تغيير في الخيارات يعيد التوليد فورًا، ويمكن تعديل تاريخ/هدف أي بند أو نقله أو حذفه قبل الحفظ. البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
+    : '<p class="error">لا مدارس مرتبطة متاحة لهذا المشرف (أو كلها مستثناة). اربطه بمدارسه أولًا أو أعد المستثناة.</p>');
   $("genPlanSaveBtn").disabled=!schools.length;
 }
+function genPlanEdit(i,field,value){ if(genPlanState.rows[i]){ genPlanState.rows[i][field]=value;
+  if(field==="visit_date") previewGeneratedPlanKeepEdits(); } }
+function previewGeneratedPlanKeepEdits(){ // تحديث اسم اليوم دون فقد التعديلات: إعادة رسم من الصفوف الحالية
+  const rows=genPlanState.rows,excluded=genPlanState.excluded;
+  previewGeneratedPlan();
+  // استرجاع تعديلات التاريخ/الهدف للمدارس نفسها
+  const byKey={}; rows.forEach(r=>byKey[r.school_key]=r);
+  genPlanState.rows.forEach(r=>{ const old=byKey[r.school_key];
+    if(old){ r.visit_date=old.visit_date; r.goal=old.goal; } });
+  genPlanState.excluded=excluded;
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  document.querySelectorAll("#genPlanPreview tbody tr").forEach((tr,i)=>{
+    const r=genPlanState.rows[i]; if(!r) return;
+    tr.children[1].querySelector("input").value=r.visit_date;
+    tr.children[2].textContent=dayNames[planParseDate(r.visit_date).getDay()];
+    tr.children[7].querySelector("input").value=r.goal; });
+}
+function genPlanMove(i,dir){ const j=i+dir,rows=genPlanState.rows;
+  if(j<0||j>=rows.length) return;
+  const d=rows[i].visit_date; rows[i].visit_date=rows[j].visit_date; rows[j].visit_date=d;
+  [rows[i],rows[j]]=[rows[j],rows[i]]; previewGeneratedPlanKeepEdits(); }
+function genPlanExclude(i){ const r=genPlanState.rows[i]; if(!r) return;
+  genPlanState.excluded.add(r.school_key); previewGeneratedPlan(); }
+function genPlanRestore(key){ genPlanState.excluded.delete(key); previewGeneratedPlan(); }
 async function saveGeneratedPlan(){
-  const supId=genPlanState.sup,type=$("genPlanType").value,anchor=$("genPlanDate").value||planDateStr(new Date());
+  const supId=genPlanState.sup,o=genPlanOptions();
   if(supId!==currentUser.id&&!planManager()){ toast("لا يمكنك توليد خطة لمشرف آخر.",true); return; }
   if(!genPlanState.rows.length) return;
   $("genPlanSaveBtn").disabled=true; $("genPlanStatus").textContent="جارٍ حفظ بنود الخطة...";
   try{
-    const plan=await ensurePlan(supId,type,anchor);
+    const plan=await ensurePlan(supId,o.type,o.start);
     if(plan.status!=="draft"&&!planManager()){
       $("genPlanStatus").textContent="خطة هذه الفترة ليست مسودة ومقفلة على المشرف."; return; }
-    const fresh=genPlanState.rows.filter(r=>!planItems.some(it=>it.supervisor_id===supId
+    const clean=genPlanState.rows.map(({school_key,visits_count,...r})=>r);
+    const fresh=clean.filter(r=>!planItems.some(it=>it.supervisor_id===supId
       &&it.school_name===r.school_name&&it.visit_date===r.visit_date));
     if(fresh.length){
       const {data,error}=await sb.from("visit_plan_items")
         .insert(fresh.map(r=>({...r,plan_id:plan.id,created_by:currentUser.id}))).select();
       if(error) throw error; planItems.push(...(data||[]));
     }
-    logActivity("plan_generate_linked",{supervisor_id:supId,period_type:type,
-      period_start:plan.period_start,count:fresh.length,skipped:genPlanState.rows.length-fresh.length});
+    logActivity("plan_generate_linked",{supervisor_id:supId,period_type:o.type,
+      period_start:plan.period_start,count:fresh.length,skipped:clean.length-fresh.length,
+      excluded:genPlanState.excluded.size,per_day:o.perDay,sort:o.sort});
     toast("وُلّدت خطة "+profileName(supId,"")+" من مدارسه المرتبطة: "+fresh.length+" بندًا جديدًا"
-      +(genPlanState.rows.length-fresh.length?" (تخطّي "+(genPlanState.rows.length-fresh.length)+" موجودًا)":"")+" ✓");
+      +(clean.length-fresh.length?" (تخطّي "+(clean.length-fresh.length)+" موجودًا)":"")+" ✓");
     $("genPlanModal").classList.add("hidden");
-    planType=type; planAnchor=anchor; if(planPrivileged()) planSupFilter=supId;
+    planType=o.type; planAnchor=o.start; if(planPrivileged()) planSupFilter=supId;
     show("planView"); renderPlan(); renderPlanReminders();
   }catch(e){ $("genPlanStatus").textContent="تعذّر حفظ الخطة: "+e.message; }
   finally{ $("genPlanSaveBtn").disabled=false; }
 }
+
 
 /* ================= المستخدمون والصلاحيات ================= */
 const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زيارته"],["deleteOwn","حذف زيارته ضمن السماحية"],
@@ -5645,6 +5924,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-12":["خيارات ربط المشرف بالمدارس وتوليد الخطة صارت أكثر مرونة: ربط سريع بنقرة لولاية كاملة أو تصنيف أو جنس طلبة، تحديد بالسحب وShift+نقر وعكس التحديد وفرز وتصفية بالحالة، نقل المدارس بين المشرفين ونسخ الربط وإلغاء جماعي، استيراد/تصدير الربط Excel مع قالب، وحفظ مجموعات مدارس مسماة وإعادة استخدامها. توليد الخطة: اختيار أيام العمل وعدد الزيارات باليوم وبداية التوزيع والترتيب حسب الولاية أو الأبجدية أو الأقل زيارة، واستثناء مدارس وتعديل/حذف/نقل أي بند في المعاينة، مع إعادة توليد فورية عند تغيير أي خيار. أنواع الخطة: أسبوعية وشهرية وفصلية وسنوية بتوزيع متوازن على أيام العمل وجولات لكل مدرسة، وزر «زيارة مستحدثة» لإضافة زيارة خارج الخطة في أي وقت حتى بعد اعتمادها."],
  "2026.12.22-11":["ربط المشرف بالمدارس من لوحة تحكم الأدمن: اختيار مشرف وتحديد مدارسه ببحث وفرز ولاية/تصنيف، وعرض عدد مدارس كل مشرف والمدارس غير المرتبطة أو المرتبطة بأكثر من مشرف، وتوليد خطة أسبوعية/شهرية متوازنة من مدارسه المرتبطة بمعاينة قبل الحفظ، وقصر قوائم مدارس الزيارة الجديدة والخطة على المرتبطة بالمشرف (الأدمن يرى الكل، ومن لا ربط له يرى الكل مع تنبيه). عملية الربط للأدمن أو صاحب صلاحية «ربط المشرفين بالمدارس» فقط."],
  "2026.12.22-10":["رابط استعادة كلمة المرور صار داخل رسالة بيانات الدخول الجاهزة للنسخ وواتساب وإيميل: يفتح شاشة الاستعادة معبأة ببريد المشرف ليطلب الرابط الرسمي إلى بريده بنقرة واحدة."],
  "2026.12.22-9":["إصلاح روابط واتساب: صارت عبر api.whatsapp.com بدل wa.me الذي يتعذر فتحه على بعض الشبكات، في بيانات دخول المشرف واستعادة كلمة المرور ومشاركة الزيارة وبعد الحفظ، مع زر نسخ الرسالة بديلًا ظاهرًا إن تعذر فتح واتساب."],
