@@ -30,7 +30,7 @@ Bucket خاص `visit-reports`. خادم مجدول (Edge Function + pg_cron كل
 
 ## مرحلة نشر Edge Function
 1. في صفحة **Edge Functions** اضغط **Deploy a new function** ← **Via Editor**.
-2. الاسم بالضبط: `send-visit-reports`
+2. الدالة المنشورة اسمها الظاهر `send-visit-reports` لكن رابطها الفعلي `https://krfpzytyjxwyaulplrrx.supabase.co/functions/v1/hyper-responder`، والنظام والجدولة يستخدمان هذا الرابط الفعلي
 3. احذف الكود الافتراضي والصق محتوى ملف `supabase/functions/send-visit-reports/index.ts`
    من المستودع كاملًا، ثم **Deploy**.
 4. اترك **Verify JWT** مفعّلًا؛ الجدولة تستخدم سر `x-cron-secret`، وزر الأدمن يستخدم دخوله.

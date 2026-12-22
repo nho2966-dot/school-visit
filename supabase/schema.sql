@@ -1209,7 +1209,7 @@ create extension if not exists pg_net;
 do $$
 declare
   v_secret text;
-  v_url text := 'https://krfpzytyjxwyaulplrrx.supabase.co/functions/v1/send-visit-reports';
+  v_url text := 'https://krfpzytyjxwyaulplrrx.supabase.co/functions/v1/hyper-responder';
 begin
   select decrypted_secret into v_secret
     from vault.decrypted_secrets where name = 'auto_email_cron_secret' limit 1;
