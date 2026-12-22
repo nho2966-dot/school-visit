@@ -2126,3 +2126,140 @@ select proname from pg_proc
 where pronamespace='public'::regnamespace
   and proname in ('supervisor_review_plan','guard_visit_plan_item')
 order by proname;
+
+-- ===== step30: مركز التميز — تدقيق آلي وحماية السجل =====
+-- step30: مركز التميز — سجل تدقيق آلي كامل + حماية السجل + فهارس أداء
+-- آمن لإعادة التشغيل (idempotent). شغّله مرة واحدة في Supabase SQL Editor.
+-- لا يحتوي أي أسرار. يسجّل تغييرات الجداول الأساسية في activity_log الحالي
+-- دون نسخ قيم حساسة (لا بيانات صحية ولا كلمات مرور)، فقط نوع العملية والكيان
+-- والمعرّف وأسماء الحقول المتغيرة.
+
+-- 1) السماح بسجلات النظام الآلية (المجدولة) بلا مستخدم
+alter table public.activity_log alter column user_id drop not null;
+
+-- 2) دالة التسجيل الآلي
+create or replace function public.audit_row_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id text;
+  v_school text;
+  v_changed text[];
+begin
+  if tg_op = 'DELETE' then
+    v_id := (to_jsonb(old) ->> 'id');
+    v_school := coalesce(to_jsonb(old) ->> 'school_name', '');
+  else
+    v_id := (to_jsonb(new) ->> 'id');
+    v_school := coalesce(to_jsonb(new) ->> 'school_name', '');
+  end if;
+
+  if tg_op = 'UPDATE' then
+    select coalesce(array_agg(key order by key), '{}')
+      into v_changed
+      from jsonb_object_keys(to_jsonb(new)) as key
+     where (to_jsonb(new) -> key) is distinct from (to_jsonb(old) -> key)
+       and key not in ('updated_at');
+  else
+    v_changed := '{}';
+  end if;
+
+  -- تجاهل تحديثات لا تغيّر شيئًا فعليًا
+  if tg_op = 'UPDATE' and coalesce(array_length(v_changed, 1), 0) = 0 then
+    return new;
+  end if;
+
+  insert into public.activity_log (user_id, action, details)
+  values (
+    auth.uid(),
+    'audit_' || tg_table_name || '_' || lower(tg_op),
+    jsonb_build_object(
+      'entity', tg_table_name,
+      'entity_id', v_id,
+      'visit_id', case when tg_table_name = 'visits' then v_id else null end,
+      'school', nullif(v_school, ''),
+      'changed_fields', to_jsonb(v_changed),
+      'source', 'database_trigger'
+    )
+  );
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+exception when others then
+  -- لا نعطّل العملية الأصلية إن تعذّر التسجيل لأي سبب
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+-- 3) ربط المشغّلات بالجداول الأساسية الموجودة فقط
+do $$
+declare
+  t text;
+begin
+  foreach t in array array[
+    'visits', 'visit_plans', 'visit_plan_items',
+    'profiles', 'reference_records', 'supervisor_schools'
+  ] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('drop trigger if exists audit_%s on public.%I', t, t);
+      execute format(
+        'create trigger audit_%s after insert or update or delete on public.%I '
+        || 'for each row execute function public.audit_row_change()', t, t);
+    end if;
+  end loop;
+end $$;
+
+-- 4) حماية سجل التدقيق من التعديل والحذف
+create or replace function public.prevent_activity_log_mutation()
+returns trigger
+language plpgsql
+as $$
+begin
+  raise exception 'سجل التدقيق محمي: لا يمكن تعديله أو حذف سجلاته';
+end;
+$$;
+
+drop trigger if exists activity_log_immutable on public.activity_log;
+create trigger activity_log_immutable
+  before update or delete on public.activity_log
+  for each row execute function public.prevent_activity_log_mutation();
+
+revoke update, delete on public.activity_log from authenticated;
+revoke update, delete on public.activity_log from anon;
+
+-- 5) فهارس أداء للبحث والتقويم والتدقيق
+create index if not exists activity_log_user_idx
+  on public.activity_log (user_id, created_at desc);
+create index if not exists activity_log_action_idx
+  on public.activity_log (action, created_at desc);
+create index if not exists visits_school_date_idx
+  on public.visits (school_name, visit_date desc);
+create index if not exists visits_supervisor_date_idx
+  on public.visits (supervisor_id, visit_date desc);
+
+do $$
+begin
+  if to_regclass('public.visit_plan_items') is not null then
+    execute 'create index if not exists visit_plan_items_date_idx '
+         || 'on public.visit_plan_items (visit_date)';
+  end if;
+  if to_regclass('public.reference_records') is not null then
+    execute 'create index if not exists reference_records_kind_idx '
+         || 'on public.reference_records (kind)';
+  end if;
+end $$;
+
+-- 6) تحقق: المشغّلات المنشأة (المتوقع: مشغّل لكل جدول موجود + حماية السجل)
+select event_object_table as table_name, trigger_name
+from information_schema.triggers
+where trigger_schema = 'public'
+  and (trigger_name like 'audit_%' or trigger_name = 'activity_log_immutable')
+order by event_object_table, trigger_name;

@@ -6,6 +6,10 @@
 <title>استمارة زيارة أخصائي الأنظمة المدرسية</title>
 <meta name="theme-color" content="#1F4E78">
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://krfpzytyjxwyaulplrrx.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<meta name="description" content="نظام زيارات أخصائي الأنظمة المدرسية: خطط، تقارير، مؤشرات، بحث شامل ومساعد ذكي">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root{--navy:#1F4E78;--blue:#2E75B6;--accent:#BF8F00;--bg:#eef1f5;--card:#fff;--text:#1a1f27;--muted:#5b6472;--border:#d8dee6;--input:#fff;--warnbg:#fff3cd;--warntext:#7a5c00;--warnborder:#ffe08a;--danger:#b3261e;color-scheme:light}
@@ -623,6 +627,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <button type="button" id="navDashboard" class="secondary">📊 لوحة المؤشرات</button>
 <button type="button" id="navRegistry" class="secondary">🗂️ سجل الزيارات</button>
 <button type="button" id="navPlan" class="secondary" style="position:relative">📅 خطة الزيارات<span id="planBadge" class="navBadge hidden"></span></button>
+<button type="button" id="navExcellence" class="secondary" style="position:relative" onclick="openExcellence()">🌟 مركز التميز</button>
 <button type="button" id="navNew">➕ زيارة جديدة</button>
 <button type="button" id="navImport" class="secondary hidden">📥 استيراد البيانات الأساسية</button>
 <button type="button" id="navSupervisors" class="secondary hidden">👥 إدارة المشرفين</button>
@@ -644,6 +649,13 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <button type="button" id="backupBtn" class="ghost hidden">💾 نسخة احتياطية JSON</button></div>
 <div id="dashboardContent"><p class="muted">جارٍ التحميل...</p></div>
 </div>
+<!-- مركز التميز: المقترحات العالمية العشرة -->
+<div id="excellenceView" class="hidden"><div class="card">
+<h3 style="margin-top:0">🌟 مركز التميز</h3>
+<p class="muted">بحث شامل فوري، مركز إشعارات ذكي، مؤشرات تفاعلية، خريطة مدارس، تقويم موحد، سجل تدقيق، مساعد ذكي، نسخ وتقارير، وإمكانية وصول وأداء.</p>
+<div id="proTabs" class="proTabs no-print" role="tablist" aria-label="أقسام مركز التميز"></div>
+<div id="proTabContent" role="tabpanel" aria-live="polite"><p class="muted">جارٍ التحميل...</p></div>
+</div></div>
 <div id="reportView" class="hidden"><h2>تقرير ملخص — استمارة زيارة أخصائي الأنظمة المدرسية</h2><div id="reportContent"></div>
 <div class="actions no-print"><button type="button" onclick="show('dashboardView')">رجوع للوحة المؤشرات</button></div></div>
 
@@ -1026,7 +1038,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-30";
+const APP_VERSION="2026.12.22-31";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -7193,6 +7205,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-31":["مركز التميز الجديد بمواصفات عالمية: بحث شامل فوري (Ctrl+K) في الزيارات والمدارس والأخصائيين والمشرفين والخطط، مركز إشعارات ذكي بالمستحقات، لوحة مؤشرات تفاعلية برسوم ومقارنات فصول وسنوات وولايات، خريطة مدارس مجمعة بالولاية مع مسارات وإحداثيات محفوظة فقط دون مواقع مخترعة، تقويم موحد للخطط والزيارات والتوصيات مع تصدير ICS، سجل تدقيق ببصمة تسلسلية وتصدير، شريط تنقل جوال سفلي وتثبيت كتطبيق وتخزين مؤقت أذكى، إمكانية وصول موسعة، نسخ احتياطي بلقطات واستعادة وتقارير دورية، ومساعد ذكي محلي يلخص الزيارة ويقترح توصيات ومتابعة ويجيب عن أسئلة البيانات. يحتاج تشغيل step30-excellence-audit.sql مرة واحدة لتسجيل تغييرات قاعدة البيانات آليًا وحماية سجل التدقيق."],
  "2026.12.22-30":["بعد معاينة مسودة خطته يستطيع المشرف تعديل بنود الخطة المرسلة له بنفسه (تاريخ/مدرسة من مدارسه المرتبطة/حذف/إضافة) من نافذة الموافقة المنبثقة أو شاشة خطة الزيارات، مع سبب تعديل اختياري يُسجَّل ويظهر للأدمن عند الموافقة. وبعد موافقته وقبل الاعتماد تبقى الخطة مسودة ظاهرة له في بند خطة الزيارات بانتظار الاعتماد، ولا تظهر في سجل الزيارات حتى تُعتمد. يحتاج تشغيل step29-plan-supervisor-edit.sql مرة واحدة."],
  "2026.12.22-29":["في نافذة توليد الخطة صار زر «توليد الخطة» ظاهرًا وواضحًا قبل زر «حفظ بنود الخطة»، في توليد خطة مشرف واحد وتوليد خطة كل المشرفين: اضغطه لإعادة توليد المعاينة بالإعدادات الحالية ومراجعتها، ثم احفظ بنود الخطة."],
  "2026.12.22-28":["طلب موافقة المشرف على مسودة خطته صار يظهر كنافذة منبثقة أول ما يفتح الموقع أو يسجل الدخول، تعرض بنود المسودة وعدًا تنازليًا لمهلة 5 أيام عمل، ولا تختفي في المرات القادمة إلا بالبت: الموافقة على الخطة أو طلب تعديل بملاحظة."],
@@ -7372,5 +7385,720 @@ ensureLogoContainers(); renderLogos();
 })();
 
 </script>
+<!-- ===== مركز التميز: المقترحات العالمية العشرة (إصدار 2026.12.22-31) ===== -->
+<style>
+.proTabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.proTabs button{background:var(--bg);color:var(--text);border:1px solid var(--border)}
+.proTabs button[aria-selected="true"]{background:var(--navy);color:#fff;font-weight:800}
+.proGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.proCard{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px}
+.proCard h3{margin-top:0}
+.proResult{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:var(--card);color:var(--text);border:1px solid var(--border);padding:10px 12px;margin:6px 0;border-radius:10px}
+.proResult:hover,.proResult.proSel{border-color:var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.proTag{display:inline-block;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:.75rem;font-weight:700;white-space:nowrap}
+.proTag.hot{background:#fde8e8;color:#9b1c1c;border-color:#f5b5b5}
+.proTag.ok{background:#e6f4ea;color:#146c2e;border-color:#a8dab5}
+.proTag.warn{background:#fff3cd;color:#7a5c00;border-color:#ffe08a}
+.proCal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.proCalDay{min-height:92px;border:1px solid var(--border);border-radius:10px;padding:6px;background:var(--card);text-align:start;color:var(--text);align-items:flex-start;justify-content:flex-start;flex-direction:column}
+.proCalDay.today{outline:3px solid var(--accent)}
+.proCalDay.other{opacity:.45}
+.proEv{display:block;font-size:.72rem;border-radius:6px;padding:1px 5px;margin:2px 0;background:var(--bg);border-inline-start:4px solid var(--blue);white-space:normal;word-break:break-word}
+.proEv.plan{border-inline-start-color:#1a7f64}.proEv.rec{border-inline-start-color:#b3261e}.proEv.review{border-inline-start-color:#bf8f00}
+.proChart{width:100%;height:auto;display:block}
+.proBar{cursor:pointer}.proBar:hover{opacity:.75}
+.proWilayat{border:1.5px solid var(--border);border-radius:14px;padding:12px;background:var(--card)}
+.proMeter{height:12px;background:var(--border);border-radius:6px;overflow:hidden}.proMeter i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),#1a7f64)}
+#proSearchModal .modalBox{max-width:760px}
+#proSearchInput{font-size:1.05rem}
+.proKbd{background:var(--bg);border:1px solid var(--border);border-bottom-width:3px;border-radius:6px;padding:0 7px;font-family:inherit;font-size:.82em}
+#proBottomNav{display:none}
+@media(max-width:760px){
+ #proBottomNav{display:flex;position:fixed;bottom:0;inset-inline:0;z-index:90;background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px}
+ #proBottomNav button{flex:1;flex-direction:column;gap:2px;font-size:.72rem;min-height:52px;padding:4px 2px;background:transparent;color:var(--text);border:none}
+ #proBottomNav button.navActive{background:var(--navy);color:#fff;font-weight:800}
+ body.proAppOpen{padding-bottom:86px}
+ .proCalDay{min-height:64px;padding:4px}.proEv{font-size:.62rem}
+}
+html.proStrongFocus :focus-visible{outline:4px solid var(--accent)!important;outline-offset:3px}
+html.proUnderlineLinks a{text-decoration:underline!important;text-underline-offset:3px}
+#proRuler{position:fixed;inset-inline:0;height:34px;background:rgba(191,143,0,.16);border-block:2px solid rgba(191,143,0,.55);pointer-events:none;z-index:95;display:none}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+@media print{#proBottomNav,#proRuler{display:none!important}}
+.proChatMsg{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--card);white-space:pre-wrap;line-height:1.8}
+.proChatMsg.me{background:var(--bg)}
+</style>
+<script>
+/* ===== مركز التميز — بحث شامل، إشعارات، مؤشرات، خريطة، تقويم، تدقيق، أداء، وصول، نسخ وتقارير، مساعد ذكي ===== */
+(function(){
+"use strict";
+const $p=id=>document.getElementById(id);
+const E=s=>typeof esc==="function"?esc(s):String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const norm=s=>typeof normSearch==="function"?normSearch(s):String(s||"").trim().toLowerCase();
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+const dstr=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const parseD=s=>{const d=new Date(String(s||"").slice(0,10)+"T00:00:00");return isNaN(d)?null:d;};
+const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10:null;
+let proTab="search", proCalAnchor=new Date(), proCalFilter="", proNotifFilter="all", proAuditLimit=500, proSearchSel=0, proSearchResults=[], proInstallEvent=null, proMapDate=todayStr();
+
+/* ---------- تنقّل: إظهار مركز التميز دون كسر show الأصلية ---------- */
+const origShow=window.show;
+window.show=function(v){
+  if(typeof origShow==="function") origShow(v==="excellenceView"?"dashboardView":v);
+  const ex=$p("excellenceView"); if(ex) ex.classList.toggle("hidden",v!=="excellenceView");
+  if(v==="excellenceView"){
+    ["dashboardView","registryView","formView","planView","adminView","reportView","referenceView","activityView","supervisorsView","importView"].forEach(id=>{const el=$p(id);if(el)el.classList.add("hidden");});
+    const c=$p("crumbNow"); if(c)c.textContent="مركز التميز";
+    document.title="مركز التميز — استمارة زيارة أخصائي الأنظمة المدرسية";
+    document.querySelectorAll("#mainNav button").forEach(b=>{b.classList.remove("navActive");b.removeAttribute("aria-current");});
+    const nb=$p("navExcellence"); if(nb){nb.classList.add("navActive");nb.setAttribute("aria-current","page");}
+    window.scrollTo({top:0}); renderExcellence();
+  }
+  syncBottomNav(v);
+};
+function openExcellence(tab){ if(tab)proTab=tab; show("excellenceView"); }
+window.openExcellence=openExcellence;
+
+async function ensureData(){
+  const jobs=[];
+  try{ if(typeof visits!=="undefined"&&!visits.length&&typeof loadVisits==="function") jobs.push(loadVisits()); }catch(_){}
+  try{ if(typeof referenceRecords!=="undefined"&&!referenceRecords.length&&typeof loadReference==="function") jobs.push(loadReference()); }catch(_){}
+  try{ if(typeof planItems!=="undefined"&&!planItems.length&&typeof loadPlanData==="function") jobs.push(loadPlanData()); }catch(_){}
+  try{ if(typeof loadActivityData==="function") jobs.push(loadActivityData()); }catch(_){}
+  if(jobs.length) await Promise.allSettled(jobs);
+}
+
+/* ================= 1) البحث الشامل الفوري ================= */
+function searchIndex(){
+  const out=[];
+  try{(visits||[]).forEach(v=>out.push({kind:"زيارة",icon:"🗂️",title:(v.school_name||"—")+" — "+(v.specialist_name||""),
+    sub:[v.visit_date,v.rating,v.percentage!=null?v.percentage+"%":"",typeof visitSupervisorName==="function"?visitSupervisorName(v):""].filter(Boolean).join(" • "),
+    text:[v.school_name,v.specialist_name,v.rating,v.visit_date,v.form_data?.f_1_1,v.form_data?.f_2_1,typeof visitSupervisorName==="function"?visitSupervisorName(v):"",typeof visitWilayat==="function"?visitWilayat(v):""].join(" "),
+    act:()=>{ if(typeof openVisit==="function")openVisit(v); }}));}catch(_){}
+  try{(referenceRecords||[]).forEach(r=>{const d=r.data||{};
+    if(r.kind==="school") out.push({kind:"مدرسة",icon:"🏫",title:d.school_name||r.external_key,
+      sub:[d.wilayat,d.school_type,d.school_code?"رمز "+d.school_code:"",d.student_gender].filter(Boolean).join(" • "),
+      text:[d.school_name,d.school_code,d.wilayat,d.school_type].join(" "),
+      act:()=>registrySearch(d.school_name||"")});
+    else out.push({kind:"أخصائي",icon:"👤",title:d.specialist_name||d.coordinator_name||r.external_key,
+      sub:[d.school_name,d.employee_number?"رقم وظيفي "+d.employee_number:"",d.specialist_phone||d.coordinator_phone||""].filter(Boolean).join(" • "),
+      text:[d.specialist_name,d.coordinator_name,d.employee_number,d.specialist_phone,d.coordinator_phone,d.school_name,d.specialist_email].join(" "),
+      act:()=>registrySearch(d.specialist_name||d.coordinator_name||"")});});}catch(_){}
+  try{(profilesAll||[]).forEach(p=>out.push({kind:"مشرف",icon:"👥",title:typeof displayName==="function"?displayName(p):(p.full_name||p.email),
+    sub:[typeof roleLabel==="function"?roleLabel(p):p.role,p.email].filter(Boolean).join(" • "),
+    text:[p.full_name,p.email,p.phone].join(" "),
+    act:()=>{ try{planSupFilter=p.id;}catch(_){} show("planView"); if(typeof loadPlanData==="function")loadPlanData().then(()=>typeof renderPlan==="function"&&renderPlan()); }}));}catch(_){}
+  try{(planItems||[]).filter(it=>typeof planItemRegistryVisible!=="function"||planItemRegistryVisible(it)).forEach(it=>out.push({kind:"خطة",icon:"📅",
+    title:(it.school_name||"—")+" — "+(it.visit_date||""),sub:[it.wilayat,it.goal,it.status].filter(Boolean).join(" • "),
+    text:[it.school_name,it.wilayat,it.specialist_name,it.goal,it.visit_date].join(" "),
+    act:()=>{ show("planView"); if(typeof loadPlanData==="function")loadPlanData().then(()=>typeof renderPlan==="function"&&renderPlan()); }}));}catch(_){}
+  return out;
+}
+function registrySearch(q){ show("registryView"); const b=$p("searchBox"); if(b){b.value=q; b.dispatchEvent(new Event("input",{bubbles:true}));} if(typeof renderVisits==="function")renderVisits(); }
+function runGlobalSearch(q){
+  const nq=norm(q); if(!nq) return [];
+  const terms=nq.split(" ").filter(Boolean);
+  return searchIndex().map(r=>{const t=norm(r.text+" "+r.title); let score=0;
+    for(const term of terms){ if(!t.includes(term)) return null; score+=norm(r.title).startsWith(term)?5:norm(r.title).includes(term)?3:1; }
+    return {...r,score};}).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,40);
+}
+function recentSearches(){ try{return JSON.parse(localStorage.getItem("proRecentSearch")||"[]");}catch(_){return[];} }
+function saveRecent(q){ if(!q.trim())return; const r=[q.trim(),...recentSearches().filter(x=>x!==q.trim())].slice(0,8);
+  try{localStorage.setItem("proRecentSearch",JSON.stringify(r));}catch(_){} }
+function openGlobalSearch(){
+  let m=$p("proSearchModal");
+  if(!m){ m=document.createElement("div"); m.id="proSearchModal"; m.className="modalOverlay no-print";
+    m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true"); m.setAttribute("aria-label","البحث الشامل");
+    m.innerHTML='<div class="modalBox"><h3 style="margin-top:0">🔎 البحث الشامل الفوري</h3>'
+      +'<input id="proSearchInput" type="search" placeholder="ابحث عن زيارة أو مدرسة أو أخصائي أو مشرف أو خطة..." aria-label="البحث الشامل" autocomplete="off">'
+      +'<p class="muted"><span class="proKbd">↑</span> <span class="proKbd">↓</span> للتنقل، <span class="proKbd">Enter</span> للفتح، <span class="proKbd">Esc</span> للإغلاق</p>'
+      +'<div id="proSearchResults" role="listbox" aria-label="نتائج البحث"></div>'
+      +'<div class="actions"><button type="button" class="ghost" id="proSearchClose">إغلاق</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener("click",e=>{if(e.target===m)closeGlobalSearch();});
+    $p("proSearchClose").onclick=closeGlobalSearch;
+    let deb; $p("proSearchInput").addEventListener("input",e=>{clearTimeout(deb);deb=setTimeout(()=>renderSearchResults(e.target.value),90);});
+    $p("proSearchInput").addEventListener("keydown",e=>{
+      if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();
+        proSearchSel=Math.min(proSearchResults.length-1,Math.max(0,proSearchSel+(e.key==="ArrowDown"?1:-1))); paintSearchSel();}
+      else if(e.key==="Enter"){e.preventDefault(); pickSearch(proSearchSel);}
+      else if(e.key==="Escape"){e.preventDefault(); closeGlobalSearch();}
+    });
+  }
+  m.classList.remove("hidden"); ensureData().then(()=>renderSearchResults($p("proSearchInput").value));
+  setTimeout(()=>$p("proSearchInput")?.focus(),50);
+}
+function closeGlobalSearch(){ const m=$p("proSearchModal"); if(m)m.classList.add("hidden"); }
+function renderSearchResults(q){
+  const box=$p("proSearchResults"); if(!box)return;
+  if(!String(q||"").trim()){ proSearchResults=[];
+    const rec=recentSearches();
+    box.innerHTML=(rec.length?'<p class="muted">عمليات بحث سابقة:</p>'+rec.map(r=>'<button type="button" class="ghost" onclick="proRecentPick(this)" data-q="'+E(r)+'">'+E(r)+'</button> ').join(""):'<p class="muted">ابدأ الكتابة وستظهر النتائج فورًا من الزيارات والمدارس والأخصائيين والمشرفين والخطط.</p>');
+    return; }
+  proSearchResults=runGlobalSearch(q); proSearchSel=0;
+  box.innerHTML=proSearchResults.length?proSearchResults.map((r,i)=>
+    '<button type="button" role="option" class="proResult" data-i="'+i+'" onclick="proPickSearch('+i+')">'
+    +'<span aria-hidden="true">'+r.icon+'</span><span style="flex:1"><b>'+E(r.title)+'</b><br><span class="muted">'+E(r.sub)+'</span></span>'
+    +'<span class="proTag">'+E(r.kind)+'</span></button>').join("")
+    :'<p class="muted">لا نتائج مطابقة.</p>';
+  paintSearchSel();
+}
+function paintSearchSel(){ document.querySelectorAll("#proSearchResults .proResult").forEach((el,i)=>{
+  el.classList.toggle("proSel",i===proSearchSel); el.setAttribute("aria-selected",i===proSearchSel?"true":"false");
+  if(i===proSearchSel)el.scrollIntoView({block:"nearest"}); }); }
+function pickSearch(i){ const r=proSearchResults[i]; if(!r)return;
+  saveRecent($p("proSearchInput")?.value||r.title); closeGlobalSearch(); r.act(); }
+window.proPickSearch=pickSearch; window.openGlobalSearch=openGlobalSearch;
+window.proRecentPick=el=>{ const i=$p("proSearchInput"); if(i){i.value=el.dataset.q; renderSearchResults(i.value); i.focus();} };
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==="k"){ e.preventDefault(); openGlobalSearch(); }
+});
+
+/* ================= 2) مركز الإشعارات الذكي ================= */
+function smartAlerts(){
+  const out=[],now=new Date(),today=todayStr();
+  try{(notificationsAll||[]).forEach(n=>out.push({cat:"system",hot:!n.is_read,icon:"🔔",
+    text:typeof notificationText==="function"?notificationText(n):(n.title||n.message||"إشعار نظام"),
+    when:n.created_at,sub:n.is_read?"مقروء":"غير مقروء"}));}catch(_){}
+  try{ if(typeof notifications==="function") notifications().forEach(t=>out.push({cat:"due",hot:true,icon:"⏰",text:t,sub:"مستحق"})); }catch(_){}
+  try{ if(typeof planReminders==="function") planReminders().forEach(it=>out.push({cat:"plan",hot:true,icon:"📅",
+    text:"زيارة مخططة: "+it.school_name+" — "+it.visit_date+(it.goal?" — "+it.goal:""),sub:"خطة الزيارات",
+    act:"plan"})); }catch(_){}
+  try{(visitPlans||[]).filter(p=>p.review_status==="awaiting"&&p.status!=="approved").forEach(p=>out.push({cat:"plan",hot:true,icon:"📝",
+    text:"مسودة خطة بانتظار موافقة المشرف"+(p.review_deadline?" — المهلة حتى "+p.review_deadline:""),sub:"مراجعة خطة",act:"plan"}));}catch(_){}
+  try{(visits||[]).forEach(v=>{(v.form_data?.recommendations||[]).forEach(r=>{
+    if(r.due&&r.status!=="منجزة"&&r.due<today) out.push({cat:"due",hot:true,icon:"📌",
+      text:"توصية متأخرة في "+v.school_name+": "+(r.text||"")+" (الموعد "+r.due+")",sub:"متابعة",visitId:v.id});});});}catch(_){}
+  try{ if(typeof isAdminUser==="function"&&isAdminUser()){
+    const pend=(profilesAll||[]).filter(p=>!p.is_active);
+    if(pend.length)out.push({cat:"system",hot:true,icon:"👥",text:"حسابات بانتظار التفعيل: "+pend.length,sub:"إدارة المشرفين"});
+    const req=(typeof unlockRequests!=="undefined"?unlockRequests:[]).filter(r=>r.status==="pending");
+    if(req.length)out.push({cat:"system",hot:true,icon:"🔓",text:"طلبات فتح زيارات بانتظار القرار: "+req.length,sub:"إدارة المشرفين"});
+  }}catch(_){}
+  const seen=new Set(); return out.filter(a=>{const k=a.text; if(seen.has(k))return false; seen.add(k); return true;});
+}
+function notifHtml(){
+  const all=smartAlerts();
+  const list=all.filter(a=>proNotifFilter==="all"||(proNotifFilter==="unread"?a.hot:a.cat===proNotifFilter));
+  const chip=(k,l)=>'<button type="button" class="ghost" aria-pressed="'+(proNotifFilter===k)+'" onclick="proNotifSet(\''+k+'\')">'+l+'</button>';
+  return '<div class="toolbar">'+chip("all","الكل ("+all.length+")")+chip("unread","المهم/غير المقروء")+chip("due","المستحق")+chip("plan","الخطط")+chip("system","النظام")
+    +'<span style="flex:1"></span><button type="button" class="secondary" onclick="proMarkRead()">تعليم إشعارات النظام كمقروءة</button></div>'
+    +(list.length?list.map(a=>'<div class="proResult" role="article"><span aria-hidden="true">'+a.icon+'</span><span style="flex:1">'+E(a.text)
+      +'<br><span class="muted">'+E(a.sub||"")+(a.when?" • "+E(typeof fmtDateTime==="function"?fmtDateTime(a.when):a.when):"")+'</span></span>'
+      +(a.hot?'<span class="proTag hot">يحتاج انتباهًا</span>':'<span class="proTag ok">مقروء</span>')
+      +(a.visitId?'<button type="button" class="ghost" onclick="proOpenVisitId(\''+a.visitId+'\')">فتح الزيارة</button>':"")
+      +(a.act==="plan"?'<button type="button" class="ghost" onclick="show(\'planView\')">فتح الخطة</button>':"")
+      +'</div>').join(""):'<div class="emptyState">لا إشعارات في هذا التصنيف. أحسنت، كل شيء تحت السيطرة.</div>');
+}
+window.proNotifSet=k=>{proNotifFilter=k; renderExcellence();};
+window.proMarkRead=async()=>{ if(typeof markNotificationsRead==="function")await markNotificationsRead(); await ensureData(); renderExcellence(); };
+window.proOpenVisitId=id=>{ const v=(visits||[]).find(x=>x.id===id); if(v&&typeof openVisit==="function")openVisit(v); };
+
+/* ================= 3) لوحة مؤشرات تفاعلية ================= */
+function monthSeries(){
+  const out=[],now=new Date();
+  for(let i=11;i>=0;i--){ const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+    const key=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+    const list=(visits||[]).filter(v=>String(v.visit_date||v.created_at||"").slice(0,7)===key);
+    out.push({key,label:d.toLocaleDateString("ar-OM",{month:"short"}),n:list.length,
+      avg:avg(list.map(v=>v.percentage).filter(x=>x!=null))}); }
+  return out;
+}
+function barChart(data,valKey,suffix){
+  const max=Math.max(1,...data.map(d=>d[valKey]||0)),W=720,H=230,pad=34,bw=(W-pad*2)/Math.max(1,data.length);
+  let s='<svg class="proChart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="رسم بياني بالأعمدة">';
+  data.forEach((d,i)=>{ const v=d[valKey]||0,h=(H-70)*(v/max),x=pad+i*bw+4,y=H-42-h;
+    s+='<g class="proBar" tabindex="0" role="button" aria-label="'+E(d.label)+": "+v+(suffix||"")+'" onclick="proMonthFilter(\''+(d.key||"")+'\')">'
+      +'<title>'+E(d.label)+": "+v+(suffix||"")+'</title>'
+      +'<rect x="'+x+'" y="'+y+'" width="'+Math.max(8,bw-8)+'" height="'+Math.max(2,h)+'" rx="5" fill="var(--blue)"></rect>'
+      +'<text x="'+(x+(bw-8)/2)+'" y="'+(y-5)+'" text-anchor="middle" font-size="12" fill="var(--text)">'+v+(suffix||"")+'</text>'
+      +'<text x="'+(x+(bw-8)/2)+'" y="'+(H-20)+'" text-anchor="middle" font-size="11" fill="var(--muted)">'+E(d.label)+'</text></g>'; });
+  return s+'</svg>';
+}
+window.proMonthFilter=key=>{ if(!/^\d{4}-\d{2}$/.test(key||""))return;
+  show("registryView"); const f=$p("filterFrom"),t=$p("filterTo");
+  const [y,m]=key.split("-").map(Number),last=new Date(y,m,0).getDate();
+  if(f)f.value=key+"-01"; if(t)t.value=key+"-"+String(last).padStart(2,"0");
+  [f,t].forEach(el=>el&&el.dispatchEvent(new Event("change",{bubbles:true})));
+  if(typeof renderVisits==="function")renderVisits();
+  if(typeof toast==="function")toast("فُلتر السجل على شهر "+key+" — انقر مسح الفلاتر للعودة."); };
+function donut(parts){
+  const total=parts.reduce((a,p)=>a+p.n,0); if(!total)return '<p class="muted">لا بيانات بعد.</p>';
+  const colors=["#1a7f64","#2E75B6","#BF8F00","#e07a1f","#b3261e","#5b21b6"]; let a0=-Math.PI/2,s="";
+  parts.forEach((p,i)=>{ const a1=a0+(p.n/total)*Math.PI*2,large=(a1-a0)>Math.PI?1:0;
+    const x0=110+88*Math.cos(a0),y0=110+88*Math.sin(a0),x1=110+88*Math.cos(a1),y1=110+88*Math.sin(a1);
+    if(p.n) s+='<path d="M110 110 L'+x0.toFixed(1)+' '+y0.toFixed(1)+' A88 88 0 '+large+' 1 '+x1.toFixed(1)+' '+y1.toFixed(1)+' Z" fill="'+colors[i%colors.length]+'"><title>'+E(p.label)+": "+p.n+'</title></path>';
+    a0=a1; });
+  return '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="رسم دائري لتوزيع التقييمات">'+s
+    +'<circle cx="110" cy="110" r="46" fill="var(--card)"></circle><text x="110" y="106" text-anchor="middle" font-size="22" font-weight="800" fill="var(--text)">'+total+'</text>'
+    +'<text x="110" y="128" text-anchor="middle" font-size="12" fill="var(--muted)">زيارة</text></svg><div>'
+    +parts.map((p,i)=>'<div><span class="proTag" style="border-inline-start:8px solid '+colors[i%colors.length]+'">'+E(p.label)+'</span> '+p.n+' ('+Math.round(p.n/total*100)+'%)</div>').join("")
+    +'</div></div>';
+}
+function aggBy(fn){ const m={}; (visits||[]).forEach(v=>{const k=fn(v)||"—";(m[k]=m[k]||{label:k,n:0,p:[]});m[k].n++;if(v.percentage!=null)m[k].p.push(v.percentage);});
+  return Object.values(m).map(x=>({label:x.label,n:x.n,avg:avg(x.p)})).sort((a,b)=>b.n-a.n); }
+function semesterOf(dateStr){ const d=parseD(dateStr); if(!d)return "—"; const m=d.getMonth()+1;
+  return m>=9||m===1?"الفصل الأول":m>=2&&m<=6?"الفصل الثاني":"الصيف"; }
+function indicatorsHtml(){
+  const ms=monthSeries();
+  const ratings=["ممتاز","جيد جدًا","جيد","مقبول","ضعيف"].map(r=>({label:r,n:(visits||[]).filter(v=>v.rating===r).length}));
+  const wil=aggBy(v=>typeof visitWilayat==="function"?visitWilayat(v):"");
+  const sem=aggBy(v=>semesterOf(v.visit_date||v.created_at));
+  const years=aggBy(v=>String(v.visit_date||v.created_at||"").slice(0,4));
+  const sups=aggBy(v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):"").slice(0,8);
+  const tbl=rows=>rows.length?'<div style="overflow-x:auto"><table><thead><tr><th>الفئة</th><th>الزيارات</th><th>متوسط النسبة</th></tr></thead><tbody>'
+    +rows.map(r=>'<tr><td>'+E(r.label)+'</td><td>'+r.n+'</td><td>'+(r.avg==null?"—":r.avg+"%")+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">لا بيانات بعد.</p>';
+  return '<div class="proGrid">'
+    +'<div class="proCard" style="grid-column:span 2"><h3>📈 الزيارات آخر 12 شهرًا</h3><p class="muted">انقر أي عمود لفلترة السجل على ذلك الشهر.</p>'+barChart(ms,"n","")+'</div>'
+    +'<div class="proCard"><h3>🍩 توزيع التقييمات</h3>'+donut(ratings)+'</div>'
+    +'<div class="proCard"><h3>📊 متوسط النسبة شهريًا</h3>'+barChart(ms.map(d=>({...d,avg:d.avg||0})),"avg","%")+'</div>'
+    +'<div class="proCard"><h3>🗺️ مقارنة الولايات</h3>'+tbl(wil)+'</div>'
+    +'<div class="proCard"><h3>🎓 مقارنة الفصول</h3>'+tbl(sem)+'</div>'
+    +'<div class="proCard"><h3>🗓️ مقارنة السنوات</h3>'+tbl(years)+'</div>'
+    +'<div class="proCard"><h3>🏆 المشرفون بالأكثر زيارات</h3>'+tbl(sups)+'</div>'
+    +'</div>';
+}
+
+/* ================= 4) خريطة المدارس والمسارات ================= */
+function schoolCoords(d){ const lat=parseFloat(d?.latitude??d?.lat??d?.["خط العرض"]),lng=parseFloat(d?.longitude??d?.lng??d?.lon??d?.["خط الطول"]);
+  return (isFinite(lat)&&isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180)?{lat,lng}:null; }
+function schoolsList(){ try{return (referenceRecords||[]).filter(r=>r.kind==="school"&&r.data?.active!==false);}catch(_){return[];} }
+function mapHtml(){
+  const schools=schoolsList();
+  const visited=new Set((visits||[]).map(v=>v.school_name));
+  const byWil={}; schools.forEach(r=>{const w=r.data.wilayat||"غير محددة";(byWil[w]=byWil[w]||[]).push(r);});
+  const withCoords=schools.filter(r=>schoolCoords(r.data));
+  let scatter="";
+  if(withCoords.length){
+    const lats=withCoords.map(r=>schoolCoords(r.data).lat),lngs=withCoords.map(r=>schoolCoords(r.data).lng);
+    const minLat=Math.min(...lats),maxLat=Math.max(...lats),minLng=Math.min(...lngs),maxLng=Math.max(...lngs);
+    const X=lng=>40+640*((lng-minLng)/Math.max(.0001,maxLng-minLng)),Y=lat=>330-290*((lat-minLat)/Math.max(.0001,maxLat-minLat));
+    const route=routeStops().filter(s=>s.coords);
+    scatter='<svg class="proChart" viewBox="0 0 720 370" role="img" aria-label="خريطة نقاط المدارس ذات الإحداثيات المحفوظة" style="background:var(--bg);border-radius:12px">'
+      +(route.length>1?'<polyline points="'+route.map(s=>X(s.coords.lng)+","+Y(s.coords.lat)).join(" ")+'" fill="none" stroke="#BF8F00" stroke-width="3" stroke-dasharray="7 5"/>':"")
+      +withCoords.map(r=>{const c=schoolCoords(r.data),done=visited.has(r.data.school_name);
+        return '<g><title>'+E(r.data.school_name)+" — "+E(r.data.wilayat||"")+'</title><circle cx="'+X(c.lng)+'" cy="'+Y(c.lat)+'" r="8" fill="'+(done?"#1a7f64":"#b3261e")+'" stroke="#fff" stroke-width="2"/></g>';}).join("")
+      +'</svg><p class="muted">🟢 مدرسة زِيرت • 🔴 لم تُزر بعد • الخط المتقطع مسار خطة اليوم المختار. النقاط من إحداثيات محفوظة في البيانات الأساسية فقط.</p>';
+  }
+  const stops=routeStops();
+  const routeLinks=stops.filter(s=>s.coords);
+  const gmaps=routeLinks.length?"https://www.google.com/maps/dir/"+routeLinks.map(s=>s.coords.lat+","+s.coords.lng).join("/"):"";
+  const canEdit=typeof hasPerm==="function"&&(hasPerm("referenceEdit")||(typeof isAdminUser==="function"&&isAdminUser()));
+  return '<p class="muted">تجميع تفاعلي بالولاية من البيانات الأساسية. لا تُعرض مواقع جغرافية مخترعة: تظهر النقاط على الخريطة فقط للمدارس ذات إحداثيات محفوظة ('+withCoords.length+' من '+schools.length+').</p>'
+    +scatter
+    +'<div class="proGrid">'+Object.entries(byWil).sort().map(([w,list])=>{
+        const done=list.filter(r=>visited.has(r.data.school_name)).length;
+        const pct=list.length?Math.round(done/list.length*100):0;
+        return '<div class="proWilayat"><h3>📍 '+E(w)+'</h3><p>'+list.length+' مدرسة • زِيرت '+done+' • لم تُزر '+(list.length-done)+'</p>'
+          +'<div class="proMeter" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100" aria-label="نسبة المدارس المزارة في '+E(w)+'"><i style="width:'+pct+'%"></i></div><p class="muted">'+pct+'% مزارة</p>'
+          +'<details><summary>مدارس الولاية</summary>'+list.slice(0,60).map(r=>'<div class="row"><span style="flex:1">'+(visited.has(r.data.school_name)?"🟢":"🔴")+" "+E(r.data.school_name)
+            +' <span class="muted">'+E(r.data.school_type||"")+'</span></span>'
+            +'<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((r.data.school_name||"")+" "+w+" عُمان")+'">بحث في الخرائط</a></div>').join("")
+          +(list.length>60?'<p class="muted">و'+(list.length-60)+' مدرسة أخرى…</p>':"")+'</details></div>';}).join("")+'</div>'
+    +'<div class="proCard" style="margin-top:12px"><h3>🧭 مسار زيارات اليوم</h3>'
+    +'<div class="toolbar"><label>التاريخ <input type="date" id="proMapDate" value="'+E(proMapDate)+'" onchange="proMapDateSet(this.value)"></label>'
+    +(gmaps?'<a class="proTag" target="_blank" rel="noopener" href="'+E(gmaps)+'">فتح المسار في خرائط Google</a>':'<span class="muted">رابط المسار يظهر عند حفظ إحداثيات مدارس الخطة.</span>')+'</div>'
+    +(stops.length?'<ol style="line-height:2">'+stops.map(s=>'<li><b>'+E(s.school)+'</b> — '+E(s.wilayat||"")+(s.time?" • "+E(String(s.time).slice(0,5)):"")
+      +(s.coords?' <span class="proTag ok">إحداثيات محفوظة</span>':' <span class="proTag warn">بلا إحداثيات</span>')+'</li>').join("")+'</ol>'
+      :'<p class="muted">لا بنود خطة معتمدة/ظاهرة في هذا التاريخ.</p>')+'</div>'
+    +(canEdit?'<div class="proCard" style="margin-top:12px"><h3>📌 حفظ إحداثيات مدرسة</h3><p class="muted">أدخل إحداثيات حقيقية تعرفها أو استوردها من Excel بعمودي «خط العرض» و«خط الطول».</p>'
+      +'<div class="toolbar"><select id="proCoordSchool" aria-label="المدرسة">'+schools.map(r=>'<option value="'+E(r.id)+'">'+E(r.data.school_name)+'</option>').join("")+'</select>'
+      +'<input id="proCoordLat" type="number" step="any" placeholder="خط العرض" aria-label="خط العرض">'
+      +'<input id="proCoordLng" type="number" step="any" placeholder="خط الطول" aria-label="خط الطول">'
+      +'<button type="button" onclick="proSaveCoords()">حفظ الإحداثيات</button></div></div>':"");
+}
+function routeStops(){
+  const schools=schoolsList();
+  return (planItems||[]).filter(it=>it.visit_date===proMapDate&&(typeof planItemRegistryVisible!=="function"||planItemRegistryVisible(it)))
+    .sort((a,b)=>String(a.visit_time||"").localeCompare(String(b.visit_time||"")))
+    .map(it=>{const rec=schools.find(r=>r.data.school_name===it.school_name);
+      return {school:it.school_name,wilayat:it.wilayat,time:it.visit_time,coords:rec?schoolCoords(rec.data):null};});
+}
+window.proMapDateSet=v=>{proMapDate=v||todayStr(); renderExcellence();};
+window.proSaveCoords=async()=>{
+  const id=$p("proCoordSchool")?.value,lat=parseFloat($p("proCoordLat")?.value),lng=parseFloat($p("proCoordLng")?.value);
+  const rec=schoolsList().find(r=>r.id===id);
+  if(!rec||!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){ if(typeof toast==="function")toast("أدخل إحداثيات صحيحة.",true); return; }
+  const data={...rec.data,latitude:lat,longitude:lng};
+  const {error}=await sb.from("reference_records").update({data}).eq("id",id);
+  if(error){ if(typeof toast==="function")toast("تعذّر حفظ الإحداثيات: "+error.message,true); return; }
+  rec.data=data; if(typeof logActivity==="function")logActivity("school_coordinates",{school:rec.data.school_name});
+  if(typeof toast==="function")toast("حُفظت إحداثيات "+rec.data.school_name+" ✓"); renderExcellence();
+};
+try{ if(typeof HEADER_MAP!=="undefined"){ HEADER_MAP["خط العرض"]="latitude"; HEADER_MAP["خط الطول"]="longitude";
+  HEADER_MAP["Latitude"]="latitude"; HEADER_MAP["Longitude"]="longitude"; } }catch(_){}
+
+/* ================= 5) التقويم الموحد ================= */
+function calEvents(){
+  const out=[];
+  try{(planItems||[]).filter(it=>typeof planItemRegistryVisible!=="function"||planItemRegistryVisible(it)).forEach(it=>
+    out.push({date:it.visit_date,cat:"plan",icon:"📅",text:it.school_name+(it.visit_time?" "+String(it.visit_time).slice(0,5):""),sub:it.goal||"زيارة مخططة"}));}catch(_){}
+  try{(visits||[]).forEach(v=>{ if(v.visit_date)out.push({date:String(v.visit_date).slice(0,10),cat:"visit",icon:"🗂️",
+      text:v.school_name,sub:"زيارة منفذة"+(v.percentage!=null?" — "+v.percentage+"%":""),visitId:v.id});
+    (v.form_data?.recommendations||[]).forEach(r=>{ if(r.due&&r.status!=="منجزة")
+      out.push({date:String(r.due).slice(0,10),cat:"rec",icon:"📌",text:v.school_name,sub:"استحقاق توصية: "+(r.text||""),visitId:v.id}); });
+    if(v.form_data?.next_visit_date)out.push({date:String(v.form_data.next_visit_date).slice(0,10),cat:"visit",icon:"🗓️",
+      text:v.school_name,sub:"زيارة متابعة",visitId:v.id}); });}catch(_){}
+  try{(visitPlans||[]).forEach(p=>{ if(p.review_deadline&&p.review_status==="awaiting")
+    out.push({date:String(p.review_deadline).slice(0,10),cat:"review",icon:"📝",text:"مهلة موافقة مشرف على مسودة خطة",sub:"مراجعة خطة"}); });}catch(_){}
+  return out.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date||""));
+}
+function calendarHtml(){
+  const y=proCalAnchor.getFullYear(),m=proCalAnchor.getMonth();
+  const first=new Date(y,m,1),start=new Date(y,m,1-first.getDay());
+  const events=calEvents().filter(e=>!proCalFilter||e.cat===proCalFilter);
+  const byDate={}; events.forEach(e=>(byDate[e.date]=byDate[e.date]||[]).push(e));
+  let cells="";
+  for(let i=0;i<42;i++){ const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),key=dstr(d);
+    const evs=byDate[key]||[];
+    cells+='<button type="button" class="proCalDay'+(key===todayStr()?" today":"")+(d.getMonth()!==m?" other":"")+'" onclick="proCalDay(\''+key+'\')" aria-label="'+key+"، "+evs.length+' أحداث">'
+      +'<b>'+d.getDate()+'</b>'+evs.slice(0,3).map(e=>'<span class="proEv '+e.cat+'">'+e.icon+" "+E(e.text)+'</span>').join("")
+      +(evs.length>3?'<span class="muted">+'+(evs.length-3)+' أخرى</span>':"")+'</button>'; }
+  const chip=(k,l)=>'<button type="button" class="ghost" aria-pressed="'+(proCalFilter===k)+'" onclick="proCalSet(\''+k+'\')">'+l+'</button>';
+  return '<div class="toolbar"><button type="button" class="ghost" onclick="proCalShift(-1)" aria-label="الشهر السابق">‹ السابق</button>'
+    +'<b>'+proCalAnchor.toLocaleDateString("ar-OM",{month:"long",year:"numeric"})+'</b>'
+    +'<button type="button" class="ghost" onclick="proCalShift(1)" aria-label="الشهر التالي">التالي ›</button>'
+    +'<button type="button" class="ghost" onclick="proCalToday()">اليوم</button><span style="flex:1"></span>'
+    +chip("","الكل")+chip("plan","خطط")+chip("visit","زيارات")+chip("rec","توصيات")+chip("review","مراجعات")
+    +'<button type="button" class="secondary" onclick="proExportIcs()">⬇️ تصدير تقويم ICS</button></div>'
+    +'<div class="proCal" role="grid" aria-label="تقويم الشهر">'+["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"].map(d=>'<div style="text-align:center;font-weight:800">'+d+'</div>').join("")+cells+'</div>'
+    +'<div id="proCalDayDetail" style="margin-top:12px"></div>';
+}
+window.proCalShift=n=>{proCalAnchor=new Date(proCalAnchor.getFullYear(),proCalAnchor.getMonth()+n,1); renderExcellence();};
+window.proCalToday=()=>{proCalAnchor=new Date(); renderExcellence();};
+window.proCalSet=k=>{proCalFilter=k; renderExcellence();};
+window.proCalDay=key=>{ const box=$p("proCalDayDetail"); if(!box)return;
+  const evs=calEvents().filter(e=>e.date===key&&(!proCalFilter||e.cat===proCalFilter));
+  box.innerHTML='<div class="proCard"><h3>أحداث '+E(key)+'</h3>'+(evs.length?evs.map(e=>'<div class="row"><span style="flex:1">'+e.icon+" <b>"+E(e.text)+'</b> — '+E(e.sub)+'</span>'
+    +(e.visitId?'<button type="button" class="ghost" onclick="proOpenVisitId(\''+e.visitId+'\')">فتح الزيارة</button>':"")+'</div>').join("")
+    :'<p class="muted">لا أحداث في هذا اليوم.</p>')+'</div>'; };
+window.proExportIcs=()=>{
+  const y=proCalAnchor.getFullYear(),m=proCalAnchor.getMonth();
+  const evs=calEvents().filter(e=>{const d=parseD(e.date);return d&&d.getFullYear()===y&&d.getMonth()===m;});
+  const escIcs=s=>String(s||"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n");
+  const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//school-visit//excellence//AR",
+    ...evs.flatMap((e,i)=>["BEGIN:VEVENT","UID:pro-"+e.date+"-"+i+"@school-visit",
+      "DTSTART;VALUE=DATE:"+e.date.replace(/-/g,""),"SUMMARY:"+escIcs(e.text+" — "+e.sub),"END:VEVENT"]),
+    "END:VCALENDAR"].join("\r\n");
+  downloadBlob(new Blob([ics],{type:"text/calendar;charset=utf-8"}),"تقويم-الزيارات-"+y+"-"+String(m+1).padStart(2,"0")+".ics");
+};
+function downloadBlob(blob,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),800); }
+
+/* ================= 6) سجل التدقيق الكامل ================= */
+function auditHash(s){ let h=5381; for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0; return h.toString(16).padStart(8,"0"); }
+function auditHtml(){
+  const rows=(typeof activityAll!=="undefined"?activityAll:[])||[];
+  const q=norm($p("proAuditQ")?.value||""),act=$p("proAuditAction")?.value||"";
+  const actions=[...new Set(rows.map(a=>a.action))].sort();
+  let chain="0";
+  const withHash=rows.map(a=>{ chain=auditHash(chain+a.id+a.action+a.created_at+JSON.stringify(a.details||{})); return {...a,_hash:chain}; });
+  const list=withHash.filter(a=>(!act||a.action===act)&&(!q||norm(JSON.stringify(a)+" "+(typeof actorName==="function"?actorName(a):"")).includes(q)));
+  const nameOf=a=>typeof actorName==="function"?actorName(a):"";
+  const actName=a=>(typeof ACT_NAMES!=="undefined"&&ACT_NAMES[a])||(typeof ACTION_NAMES!=="undefined"&&ACTION_NAMES[a])||a;
+  return '<p class="muted">سجل تدقيق للعمليات المسجلة في النظام (إنشاء/تعديل/حذف/اعتماد/خطط/صلاحيات...) حسب صلاحياتك، مع بصمة تسلسلية للتحقق من سلامة التسلسل المعروض. بعد تشغيل ملف step30 تُسجَّل تغييرات الجداول الأساسية آليًا من قاعدة البيانات ويُمنع تعديل السجل أو حذفه.</p>'
+    +'<div class="toolbar"><input type="search" id="proAuditQ" placeholder="بحث في سجل التدقيق..." aria-label="بحث في سجل التدقيق" oninput="proAuditRefresh()">'
+    +'<select id="proAuditAction" aria-label="نوع العملية" onchange="proAuditRefresh()"><option value="">كل العمليات</option>'
+    +actions.map(a=>'<option value="'+E(a)+'"'+(act===a?" selected":"")+'>'+E(actName(a))+'</option>').join("")+'</select>'
+    +'<button type="button" class="secondary" onclick="proLoadMoreAudit()">تحميل سجل أوسع</button>'
+    +'<button type="button" class="ghost" onclick="proExportAudit()">تصدير CSV</button>'
+    +'<span class="proTag">المعروض '+list.length+' من '+rows.length+'</span></div>'
+    +'<div id="proAuditTable">'+auditTable(list,nameOf,actName)+'</div>';
+}
+function auditTable(list,nameOf,actName){
+  return list.length?'<div style="overflow-x:auto"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th><th>بصمة</th></tr></thead><tbody>'
+    +list.slice(0,200).map(a=>'<tr><td>'+E(typeof fmtDateTime==="function"?fmtDateTime(a.created_at):a.created_at)+'</td><td>'+E(nameOf(a)||"—")+'</td><td>'+E(actName(a.action))
+      +'</td><td>'+E(typeof actDetailsText==="function"?actDetailsText(a):JSON.stringify(a.details||{}))+'</td><td><code>'+a._hash+'</code></td></tr>').join("")
+    +'</tbody></table></div>'+(list.length>200?'<p class="muted">تُعرض أول 200 نتيجة؛ ضيّق البحث أو صدّر CSV.</p>':"")
+    :'<div class="emptyState">لا سجلات مطابقة.</div>';
+}
+let proAuditDeb;
+window.proAuditRefresh=()=>{ clearTimeout(proAuditDeb); proAuditDeb=setTimeout(()=>{ const c=$p("proTabContent"); if(c&&proTab==="audit"){
+  const q=$p("proAuditQ")?.value,act=$p("proAuditAction")?.value; c.innerHTML=auditHtml();
+  if($p("proAuditQ")){$p("proAuditQ").value=q||"";} if($p("proAuditAction"))$p("proAuditAction").value=act||"";
+  const inp=$p("proAuditQ"); if(inp){inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length);} } },160); };
+window.proLoadMoreAudit=async()=>{ proAuditLimit+=1000;
+  try{ const {data,error}=await sb.from("activity_log").select("*").order("created_at",{ascending:false}).limit(proAuditLimit);
+    if(error)throw error; activityAll=data||[]; if(typeof toast==="function")toast("حُمّل "+activityAll.length+" سجل تدقيق ✓"); }
+  catch(e){ if(typeof toast==="function")toast("تعذّر تحميل سجل أوسع: "+e.message,true); }
+  renderExcellence(); };
+window.proExportAudit=()=>{ const rows=(activityAll||[]).map(a=>[a.created_at,typeof actorName==="function"?actorName(a):"",a.action,JSON.stringify(a.details||{})]);
+  const csv="\ufeffالوقت,المستخدم,العملية,التفاصيل\n"+rows.map(r=>r.map(x=>'"'+String(x??"").replace(/"/g,'""')+'"').join(",")).join("\n");
+  downloadBlob(new Blob([csv],{type:"text/csv;charset=utf-8"}),"سجل-التدقيق.csv"); };
+
+/* ================= 7+8) الأداء والجوال وإمكانية الوصول ================= */
+function perfA11yHtml(){
+  const online=navigator.onLine;
+  const prefs=(()=>{try{return JSON.parse(localStorage.getItem("proA11y")||"{}");}catch(_){return{};}})();
+  const tog=(k,label)=>'<button type="button" class="ghost" aria-pressed="'+!!prefs[k]+'" onclick="proA11yToggle(\''+k+'\')">'+label+'</button>';
+  return '<div class="proGrid">'
+   +'<div class="proCard"><h3>📱 تجربة تطبيق الجوال</h3><p>الحالة: '+(online?'<span class="proTag ok">متصل</span>':'<span class="proTag hot">غير متصل — يعمل وضع عدم الاتصال</span>')+'</p>'
+   +'<p class="muted">شريط تنقل سفلي على الجوال، تثبيت كتطبيق، اختصارات من أيقونة التطبيق، وتخزين مؤقت ذكي للموارد.</p>'
+   +'<div class="toolbar"><button type="button" onclick="proInstall()">تثبيت التطبيق على الجهاز</button>'
+   +'<button type="button" class="ghost" onclick="proSpeedCheck()">فحص سرعة الاتصال بالنظام</button></div><p id="proSpeedOut" class="muted" role="status"></p></div>'
+   +'<div class="proCard"><h3>♿ إمكانية وصول عالمية</h3><p class="muted">إضافة للوحة الوصول الحالية (حجم الخط والتباين وتقليل الحركة):</p>'
+   +'<div class="toolbar">'+tog("focus","مؤشر تركيز أقوى")+tog("links","تمييز الروابط")+tog("ruler","مسطرة قراءة")+'</div>'
+   +'<p>اختصارات: <span class="proKbd">Ctrl+K</span> بحث شامل • <span class="proKbd">?</span> قائمة الاختصارات • <span class="proKbd">Esc</span> إغلاق النوافذ</p>'
+   +'<button type="button" class="ghost" onclick="document.getElementById(\'a11yBtn\')?.click()">فتح لوحة الوصول الأساسية</button></div>'
+   +'<div class="proCard"><h3>⚡ الأداء</h3><ul style="line-height:1.9;margin:0;padding-inline-start:18px">'
+   +'<li>اتصال مسبق بخادم البيانات ومكتبات CDN</li><li>بحث مؤجل بذكاء أثناء الكتابة (debounce)</li>'
+   +'<li>تخزين مؤقت للموارد الثابتة مع تحديث خلفي</li><li>رسوم SVG خفيفة دون مكتبات إضافية</li></ul></div></div>';
+}
+window.proInstall=async()=>{ if(proInstallEvent){ proInstallEvent.prompt(); await proInstallEvent.userChoice.catch(()=>{}); proInstallEvent=null; }
+  else if(typeof toast==="function")toast("من متصفح الجوال: القائمة ⋮ أو مشاركة ← «إضافة إلى الشاشة الرئيسية»."); };
+window.proSpeedCheck=async()=>{ const out=$p("proSpeedOut"); if(out)out.textContent="جارٍ الفحص…";
+  const t0=performance.now();
+  try{ await sb.from("profiles").select("id").limit(1);
+    if(out)out.textContent="زمن الاستجابة لقاعدة البيانات: "+Math.round(performance.now()-t0)+" مللي ثانية."; }
+  catch(e){ if(out)out.textContent="تعذّر الفحص: "+e.message; } };
+window.proA11yToggle=k=>{ let p={}; try{p=JSON.parse(localStorage.getItem("proA11y")||"{}");}catch(_){}
+  p[k]=!p[k]; try{localStorage.setItem("proA11y",JSON.stringify(p));}catch(_){} applyProA11y(); renderExcellence(); };
+function applyProA11y(){ let p={}; try{p=JSON.parse(localStorage.getItem("proA11y")||"{}");}catch(_){}
+  document.documentElement.classList.toggle("proStrongFocus",!!p.focus);
+  document.documentElement.classList.toggle("proUnderlineLinks",!!p.links);
+  let r=$p("proRuler"); if(!r){r=document.createElement("div");r.id="proRuler";document.body.appendChild(r);}
+  r.style.display=p.ruler?"block":"none"; }
+document.addEventListener("mousemove",e=>{ const r=$p("proRuler");
+  if(r&&r.style.display!=="none")r.style.top=(e.clientY-17)+"px"; });
+window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); proInstallEvent=e; });
+document.addEventListener("keydown",e=>{
+  if(e.key==="?"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"")){
+    if(typeof toast==="function")toast("اختصارات: Ctrl+K بحث شامل • Esc إغلاق • الأسهم وEnter في البحث");
+  }});
+
+/* ================= 9) النسخ الاحتياطي والتقارير الدورية ================= */
+function periodicReport(kind){
+  const now=new Date(); let from;
+  if(kind==="weekly")from=new Date(now.getTime()-7*86400000);
+  else if(kind==="semester")from=new Date(now.getFullYear(),now.getMonth()>=8||now.getMonth()===0?8:1,1);
+  else from=new Date(now.getFullYear(),now.getMonth(),1);
+  const list=(visits||[]).filter(v=>{const d=parseD(v.visit_date||v.created_at);return d&&d>=from&&d<=now;});
+  const pcts=list.map(v=>v.percentage).filter(x=>x!=null);
+  const overdue=[]; (visits||[]).forEach(v=>(v.form_data?.recommendations||[]).forEach(r=>{
+    if(r.due&&r.status!=="منجزة"&&r.due<todayStr())overdue.push(v.school_name+": "+(r.text||"")); }));
+  const unvisited=schoolsList().filter(r=>!(visits||[]).some(v=>v.school_name===r.data.school_name));
+  const label={weekly:"أسبوعي",monthly:"شهري",semester:"فصلي"}[kind]||"شهري";
+  return {label,from:dstr(from),to:todayStr(),n:list.length,avg:avg(pcts),
+    approved:list.filter(v=>typeof visitStatus==="function"&&visitStatus(v)==="approved").length,
+    gov:list.filter(v=>typeof schoolTypeOfVisit==="function"&&schoolTypeOfVisit(v)==="حكومية").length,
+    priv:list.filter(v=>typeof schoolTypeOfVisit==="function"&&schoolTypeOfVisit(v)==="خاصة").length,
+    overdue,unvisited:unvisited.length,
+    wilayats:aggBy(v=>typeof visitWilayat==="function"?visitWilayat(v):"")};
+}
+function backupHtml(){
+  const canBackup=typeof hasPerm==="function"&&hasPerm("backup");
+  let sched="monthly"; try{sched=localStorage.getItem("proReportSchedule")||"monthly";}catch(_){}
+  const rep=periodicReport(sched);
+  return '<div class="proGrid">'
+   +'<div class="proCard"><h3>💾 النسخ الاحتياطي والاستعادة</h3>'
+   +(canBackup?'<p class="muted">لقطة أسبوعية آلية داخل قاعدة البيانات (الأحد 02:00، آخر 12 لقطة) إضافة للتصدير والاستعادة اليدوية.</p>'
+     +'<div class="toolbar"><button type="button" onclick="proSnapshotNow()">إنشاء لقطة الآن</button>'
+     +'<button type="button" class="secondary" onclick="proListSnapshots()">عرض اللقطات وتنزيل/استعادة</button>'
+     +'<button type="button" class="ghost" onclick="exportFullBackup()">تصدير نسخة شاملة JSON</button></div><div id="proSnapshots"></div>'
+     :'<p class="muted">النسخ الاحتياطي والاستعادة لصاحب صلاحية النسخ الاحتياطي أو الأدمن.</p>')+'</div>'
+   +'<div class="proCard"><h3>🗞️ تقرير دوري '+E(rep.label)+'</h3>'
+   +'<div class="toolbar"><label>الدورية <select id="proReportKind" onchange="proReportKindSet(this.value)">'
+   +[["weekly","أسبوعي"],["monthly","شهري"],["semester","فصلي"]].map(([k,l])=>'<option value="'+k+'"'+(sched===k?" selected":"")+'>'+l+'</option>').join("")
+   +'</select></label><button type="button" class="secondary" onclick="proDownloadReport()">تنزيل التقرير</button>'
+   +'<button type="button" class="ghost" onclick="window.print()">طباعة</button></div>'
+   +'<p>الفترة: '+E(rep.from)+' ← '+E(rep.to)+'<br>الزيارات: <b>'+rep.n+'</b> • المتوسط: <b>'+(rep.avg==null?"—":rep.avg+"%")+'</b> • المعتمدة: '+rep.approved
+   +'<br>حكومية: '+rep.gov+' • خاصة: '+rep.priv+' • توصيات متأخرة: '+rep.overdue.length+' • مدارس لم تُزر: '+rep.unvisited+'</p>'
+   +(rep.wilayats.length?'<table><thead><tr><th>الولاية</th><th>زيارات</th><th>متوسط</th></tr></thead><tbody>'
+     +rep.wilayats.map(w=>'<tr><td>'+E(w.label)+'</td><td>'+w.n+'</td><td>'+(w.avg==null?"—":w.avg+"%")+'</td></tr>').join("")+'</tbody></table>':"")
+   +'</div></div>';
+}
+window.proReportKindSet=k=>{ try{localStorage.setItem("proReportSchedule",k);}catch(_){} renderExcellence(); };
+window.proDownloadReport=()=>{ let k="monthly"; try{k=localStorage.getItem("proReportSchedule")||"monthly";}catch(_){}
+  const r=periodicReport(k);
+  const text="تقرير دوري "+r.label+" — استمارة زيارة أخصائي الأنظمة المدرسية\nالفترة: "+r.from+" إلى "+r.to
+    +"\nالزيارات: "+r.n+" | المتوسط: "+(r.avg==null?"—":r.avg+"%")+" | المعتمدة: "+r.approved
+    +"\nحكومية: "+r.gov+" | خاصة: "+r.priv+" | توصيات متأخرة: "+r.overdue.length+" | مدارس لم تُزر: "+r.unvisited
+    +"\n\nحسب الولاية:\n"+r.wilayats.map(w=>"- "+w.label+": "+w.n+" زيارة، متوسط "+(w.avg==null?"—":w.avg+"%")).join("\n")
+    +(r.overdue.length?"\n\nتوصيات متأخرة:\n"+r.overdue.map(o=>"- "+o).join("\n"):"");
+  downloadBlob(new Blob(["\ufeff"+text],{type:"text/plain;charset=utf-8"}),"تقرير-دوري-"+r.label+"-"+r.to+".txt");
+  if(typeof logActivity==="function")logActivity("periodic_report",{kind:k}); };
+window.proSnapshotNow=async()=>{ if(typeof createBackupSnapshot==="function")await createBackupSnapshot(); proListSnapshots(); };
+window.proListSnapshots=async()=>{ const box=$p("proSnapshots"); if(!box)return; box.innerHTML='<p class="muted">جارٍ تحميل اللقطات…</p>';
+  const {data,error}=await sb.from("backup_snapshots").select("id,created_at").order("created_at",{ascending:false}).limit(12);
+  if(error||!data?.length){ box.innerHTML='<p class="muted">لا لقطات متاحة بعد — تأكد من تشغيل ملفات النسخ الاحتياطي في SQL Editor.</p>'; return; }
+  box.innerHTML=data.map(s=>'<div class="row"><span style="flex:1">لقطة '+E(typeof fmtDateTime==="function"?fmtDateTime(s.created_at):s.created_at)+'</span>'
+    +'<button type="button" class="ghost" onclick="proDownloadSnapshot(\''+s.id+'\')">تنزيل</button>'
+    +'<button type="button" class="danger" onclick="proRestoreSnapshot(\''+s.id+'\')">استعادة</button></div>').join(""); };
+window.proDownloadSnapshot=async id=>{ const {data,error}=await sb.from("backup_snapshots").select("*").eq("id",id).single();
+  if(error||!data){ if(typeof toast==="function")toast("تعذّر تنزيل اللقطة.",true); return; }
+  downloadBlob(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}),
+    "لقطة-نسخة-احتياطية-"+String(data.created_at).slice(0,10)+".json"); };
+window.proRestoreSnapshot=async id=>{
+  if(!confirm("استعادة هذه اللقطة؟ ستُدمج بياناتها (زيارات/خطط/بيانات أساسية) فوق الحالية بمعرّفاتها. يُنصح بإنشاء لقطة الآن أولًا."))return;
+  if(!confirm("تأكيد أخير: تنفيذ الاستعادة الآن؟"))return;
+  const {data,error}=await sb.from("backup_snapshots").select("*").eq("id",id).single();
+  if(error||!data){ if(typeof toast==="function")toast("تعذّرت قراءة اللقطة.",true); return; }
+  const jobs=[["reference_records",data.reference_records],["visit_plans",data.visit_plans],
+    ["visit_plan_items",data.visit_plan_items],["visits",data.visits]];
+  const results=[];
+  for(const [table,rows] of jobs){ if(!Array.isArray(rows)||!rows.length){results.push(table+": لا بيانات");continue;}
+    const {error:e}=await sb.from(table).upsert(rows);
+    results.push(table+": "+(e?"تعذّر ("+e.message+")":"استُعيد "+rows.length)); }
+  if(typeof logActivity==="function")logActivity("backup_restore",{snapshot:id,results});
+  if(typeof toast==="function")toast("نتيجة الاستعادة — "+results.join(" • "));
+  await ensureData(); renderExcellence(); };
+
+/* ================= 10) المساعد الذكي المحلي ================= */
+function visitInsight(v){
+  if(!v)return "اختر زيارة من القائمة أو افتح زيارة في الاستمارة أولًا.";
+  const d=v.form_data||{},secs=typeof visitSections==="function"?visitSections(v):[];
+  const pcts=typeof sectionPcts==="function"?sectionPcts(d,secs):[];
+  const secList=secs.map((s,i)=>({name:s[0],pct:pcts[i]})).filter(x=>x.pct!=null).sort((a,b)=>a.pct-b.pct);
+  const weak=secList.slice(0,3),strong=[...secList].reverse().slice(0,2);
+  const reasons=Object.entries(d.item_reasons||{}).map(([k,r])=>typeof reasonText==="function"?reasonText(r):"").filter(Boolean);
+  const prev=(visits||[]).filter(x=>x.id!==v.id&&x.school_name===v.school_name)
+    .sort((a,b)=>String(b.visit_date||"").localeCompare(String(a.visit_date||"")))[0];
+  const pct=v.percentage;
+  const risk=pct==null?"غير محسوب":pct<60?"عالية 🔴":pct<75?"متوسطة 🟠":"منخفضة 🟢";
+  const nextDays=pct==null?60:pct<60?30:pct<75?45:pct<90?60:90;
+  const next=new Date(Date.now()+nextDays*86400000);
+  const recs=weak.map((s,i)=>({text:"رفع مستوى محور «"+s.name+"» من "+s.pct+"% بخطة معالجة موثقة ومتابعة شواهد التنفيذ.",
+    due:dstr(new Date(Date.now()+(21+i*14)*86400000))}));
+  if(reasons.length)recs.push({text:"معالجة أسباب عدم التفعيل الكامل المسجلة: "+[...new Set(reasons)].slice(0,3).join("؛ ")+".",
+    due:dstr(new Date(Date.now()+30*86400000))});
+  return {text:"🧠 ملخص ذكي — "+(v.school_name||"")+" ("+(v.specialist_name||"")+"), "+(v.visit_date||"")
+    +"\nالنتيجة: "+(pct==null?"—":pct+"%")+" — "+(v.rating||"")+" • درجة المخاطرة: "+risk
+    +(prev&&prev.percentage!=null&&pct!=null?"\nمقارنة بالزيارة السابقة ("+prev.percentage+"%): "+(pct>prev.percentage?"تحسّن +"+Math.round((pct-prev.percentage)*10)/10:pct<prev.percentage?"تراجع "+Math.round((pct-prev.percentage)*10)/10:"استقرار")+" نقطة مئوية.":"")
+    +(strong.length?"\nنقاط القوة: "+strong.map(s=>s.name+" ("+s.pct+"%)").join("، ")+".":"")
+    +(weak.length?"\nأولويات التطوير: "+weak.map(s=>s.name+" ("+s.pct+"%)").join("، ")+".":"")
+    +"\nتوصيات مقترحة:\n"+recs.map((r,i)=>(i+1)+". "+r.text+" (الموعد المقترح "+r.due+")").join("\n")
+    +"\nزيارة المتابعة المقترحة: "+dstr(next)+" (بعد "+nextDays+" يومًا حسب مستوى الأداء).",
+    recs,next:dstr(next)};
+}
+function assistantAnswer(q){
+  const nq=norm(q).replace(/[\u064B-\u0652\u0640]/g,""),today=todayStr();
+  if(/متاخر|توصي/.test(nq)){ const list=[]; (visits||[]).forEach(v=>(v.form_data?.recommendations||[]).forEach(r=>{
+      if(r.due&&r.status!=="منجزة"&&r.due<today)list.push("• "+v.school_name+": "+(r.text||"")+" (استحقت "+r.due+")"); }));
+    return list.length?"📌 توصيات متأخرة ("+list.length+"):\n"+list.slice(0,15).join("\n"):"لا توصيات متأخرة. 🎉"; }
+  if(/لم تزر|غير مزار|منسي/.test(nq)){ const un=schoolsList().filter(r=>!(visits||[]).some(v=>v.school_name===r.data.school_name));
+    return "🏫 مدارس لم تُزر بعد: "+un.length+(un.length?"\n"+un.slice(0,15).map(r=>"• "+r.data.school_name+" — "+(r.data.wilayat||"")).join("\n"):""); }
+  if(/اضعف|ضعيف|ادنى/.test(nq)){ const list=[...(visits||[])].filter(v=>v.percentage!=null).sort((a,b)=>a.percentage-b.percentage).slice(0,10);
+    return list.length?"📉 أدنى الزيارات تقييمًا:\n"+list.map(v=>"• "+v.school_name+" — "+v.percentage+"% ("+(v.visit_date||"")+')').join("\n"):"لا زيارات مقيّمة بعد."; }
+  if(/عبء|مشرف/.test(nq)){ const rows=aggBy(v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):"");
+    return rows.length?"👥 عبء الزيارات حسب المشرف:\n"+rows.map(r=>"• "+r.label+": "+r.n+" زيارة، متوسط "+(r.avg==null?"—":r.avg+"%")).join("\n"):"لا بيانات بعد."; }
+  if(/خطة|قادم|اسبوع/.test(nq)){ const list=(planItems||[]).filter(it=>it.visit_date>=today&&(typeof planItemRegistryVisible!=="function"||planItemRegistryVisible(it)))
+      .sort((a,b)=>a.visit_date.localeCompare(b.visit_date)).slice(0,12);
+    return list.length?"📅 أقرب الزيارات المخططة:\n"+list.map(it=>"• "+it.visit_date+" — "+it.school_name).join("\n"):"لا زيارات مخططة قادمة ظاهرة."; }
+  if(/ملخص|تقرير|حالة/.test(nq)){ const r=periodicReport("monthly");
+    return "🗞️ ملخص هذا الشهر: "+r.n+" زيارة، متوسط "+(r.avg==null?"—":r.avg+"%")+"، معتمدة "+r.approved
+      +"، توصيات متأخرة "+r.overdue.length+"، مدارس لم تُزر "+r.unvisited+"."; }
+  return "اسألني مثلًا: «التوصيات المتأخرة» • «المدارس التي لم تُزر» • «أضعف المدارس» • «عبء المشرفين» • «الزيارات القادمة» • «ملخص الشهر». أو اختر زيارة أعلاه لملخصها وتوصياتها.";
+}
+function assistantHtml(){
+  const cur=typeof currentVisit!=="undefined"?currentVisit:null;
+  return '<p class="muted">مساعد ذكي محلي يحلّل بيانات نظامك داخل متصفحك فقط، ولا يُرسل بيانات الزيارات لأي خدمة خارجية.</p>'
+   +'<div class="toolbar"><select id="proAssistVisit" aria-label="اختر زيارة للتحليل"><option value="">— اختر زيارة للملخص والتوصيات —</option>'
+   +(visits||[]).slice(0,200).map(v=>'<option value="'+E(v.id)+'"'+(cur&&cur.id===v.id?" selected":"")+'>'+E(v.school_name)+" — "+E(v.visit_date||"")+(v.percentage!=null?" ("+v.percentage+"%)":"")+'</option>').join("")
+   +'</select><button type="button" onclick="proAssistVisit()">🧠 لخّص واقترح</button>'
+   +'<button type="button" class="secondary" onclick="proAssistInsert()">إدراج التوصيات في الاستمارة المفتوحة</button></div>'
+   +'<div id="proAssistOut"></div>'
+   +'<div class="toolbar" style="margin-top:14px"><input id="proAssistQ" type="search" placeholder="اسأل المساعد: التوصيات المتأخرة؟ المدارس التي لم تُزر؟" aria-label="سؤال للمساعد الذكي" style="flex:1" onkeydown="if(event.key===\'Enter\')proAssistAsk()">'
+   +'<button type="button" onclick="proAssistAsk()">اسأل</button></div><div id="proAssistChat"></div>';
+}
+let proLastInsight=null;
+window.proAssistVisit=()=>{ const id=$p("proAssistVisit")?.value;
+  const v=(visits||[]).find(x=>x.id===id)||(typeof currentVisit!=="undefined"?currentVisit:null);
+  const ins=visitInsight(v); proLastInsight=typeof ins==="object"?ins:null;
+  const out=$p("proAssistOut"); if(out)out.innerHTML='<div class="proChatMsg">'+E(typeof ins==="object"?ins.text:ins)+'</div>'; };
+window.proAssistInsert=()=>{
+  if(!proLastInsight){ if(typeof toast==="function")toast("لخّص زيارة أولًا ثم أدرج توصياتها.",true); return; }
+  if(typeof currentVisit==="undefined"||!currentVisit){ if(typeof toast==="function")toast("افتح زيارة في الاستمارة أولًا، ثم عد وأدرج التوصيات.",true); return; }
+  try{ const list=typeof collectRecs==="function"?collectRecs():[];
+    proLastInsight.recs.forEach(r=>list.push({text:r.text,due:r.due,status:"لم تبدأ"}));
+    if(typeof renderRecs==="function")renderRecs(list);
+    const nv=$p("nextVisitDate"); if(nv&&!nv.value&&proLastInsight.next)nv.value=proLastInsight.next;
+    if(typeof toast==="function")toast("أُدرجت "+proLastInsight.recs.length+" توصيات مقترحة في خطة المتابعة — راجعها قبل الحفظ ✓");
+    show("formView");
+  }catch(e){ if(typeof toast==="function")toast("تعذّر الإدراج: "+e.message,true); } };
+window.proAssistAsk=()=>{ const q=$p("proAssistQ")?.value||""; if(!q.trim())return;
+  const chat=$p("proAssistChat"); if(!chat)return;
+  chat.innerHTML='<div class="proChatMsg me">'+E(q)+'</div><div class="proChatMsg">'+E(assistantAnswer(q))+'</div>'+chat.innerHTML;
+  $p("proAssistQ").value=""; };
+
+/* ================= مركز التميز: التبويبات ================= */
+const PRO_TABS=[["search","🔎 بحث شامل"],["notif","🔔 مركز الإشعارات"],["indicators","📊 مؤشرات تفاعلية"],
+ ["map","🗺️ خريطة المدارس"],["calendar","🗓️ تقويم موحد"],["audit","🧾 سجل التدقيق"],
+ ["assistant","🧠 مساعد ذكي"],["backup","💾 نسخ وتقارير"],["access","♿ وصول وأداء"]];
+function searchTabHtml(){
+  return '<p class="muted">بحث فوري واحد في الزيارات والمدارس والأخصائيين والمشرفين والخطط. اختصار سريع من أي شاشة: <span class="proKbd">Ctrl+K</span></p>'
+   +'<button type="button" onclick="openGlobalSearch()">🔎 فتح البحث الشامل</button>'
+   +(recentSearches().length?'<p class="muted">عمليات بحث سابقة: '+recentSearches().map(E).join(" • ")+'</p>':"");
+}
+async function renderExcellence(){
+  const tabs=$p("proTabs"),content=$p("proTabContent"); if(!tabs||!content)return;
+  tabs.innerHTML=PRO_TABS.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(proTab===k)+'" onclick="proTabSet(\''+k+'\')">'+l+'</button>').join("");
+  content.innerHTML='<div class="loadingState"><span class="spinner"></span> جارٍ تجهيز البيانات…</div>';
+  await ensureData();
+  try{
+    content.innerHTML=proTab==="search"?searchTabHtml():proTab==="notif"?notifHtml():proTab==="indicators"?indicatorsHtml()
+      :proTab==="map"?mapHtml():proTab==="calendar"?calendarHtml():proTab==="audit"?auditHtml()
+      :proTab==="assistant"?assistantHtml():proTab==="backup"?backupHtml():perfA11yHtml();
+  }catch(e){ content.innerHTML='<p class="error">تعذّر عرض هذا القسم: '+E(e.message)+'</p>'; }
+}
+window.proTabSet=k=>{proTab=k; renderExcellence();};
+window.renderExcellence=renderExcellence;
+
+/* مؤشرات تفاعلية داخل لوحة المؤشرات الحالية أيضًا */
+const origRenderDashboard=window.renderDashboard;
+if(typeof origRenderDashboard==="function"){
+  window.renderDashboard=function(forReport){ origRenderDashboard(forReport);
+    try{ const box=$p(forReport?"reportContent":"dashboardContent");
+      if(box&&!box.querySelector("#proDashCharts")){
+        const div=document.createElement("div"); div.id="proDashCharts"; div.className="card";
+        div.innerHTML='<h3>📈 مؤشرات تفاعلية — الزيارات آخر 12 شهرًا</h3><p class="muted">انقر أي عمود لفلترة السجل على الشهر. التفاصيل الكاملة في «مركز التميز».</p>'+barChart(monthSeries(),"n","");
+        box.appendChild(div);
+      } }catch(_){} };
+}
+
+/* شريط تنقل سفلي للجوال + شارة إشعارات */
+function syncBottomNav(view){
+  const bar=$p("proBottomNav"); if(!bar)return;
+  const app=$p("appView"),open=app&&!app.classList.contains("hidden");
+  bar.style.display=open?"":"none"; document.body.classList.toggle("proAppOpen",!!open);
+  bar.querySelectorAll("button").forEach(b=>b.classList.toggle("navActive",b.dataset.view===view));
+}
+function initBottomNav(){
+  if($p("proBottomNav"))return;
+  const bar=document.createElement("nav"); bar.id="proBottomNav"; bar.className="no-print";
+  bar.setAttribute("aria-label","تنقل الجوال السريع");
+  bar.innerHTML=[["dashboardView","📊","المؤشرات"],["registryView","🗂️","السجل"],["formView","➕","زيارة"],
+    ["planView","📅","الخطة"],["excellenceView","🌟","التميز"]]
+    .map(([v,i,l])=>'<button type="button" data-view="'+v+'" onclick="proBottomGo(\''+v+'\')"><span aria-hidden="true">'+i+'</span>'+l+'</button>').join("");
+  document.body.appendChild(bar); syncBottomNav("dashboardView");
+}
+window.proBottomGo=v=>{ if(v==="formView"){ if(typeof newVisit==="function")newVisit(); return; }
+  if(v==="dashboardView"){ show(v); if(typeof renderDashboard==="function")renderDashboard(); return; }
+  if(v==="planView"){ show(v); if(typeof loadPlanData==="function")loadPlanData().then(()=>typeof renderPlan==="function"&&renderPlan()); return; }
+  if(v==="registryView"){ show(v); if(typeof loadVisits==="function")loadVisits(); return; }
+  show(v); };
+setInterval(()=>{ try{ const app=$p("appView");
+  if(app&&!app.classList.contains("hidden")){ initBottomNav();
+    const cur=["excellenceView","dashboardView","registryView","formView","planView"].find(id=>{const el=$p(id);return el&&!el.classList.contains("hidden");});
+    syncBottomNav(cur||"");
+    const nb=$p("navExcellence");
+    if(nb){ const n=smartAlerts().filter(a=>a.hot).length;
+      let b=nb.querySelector(".navBadge");
+      if(n>0){ if(!b){b=document.createElement("span");b.className="navBadge";nb.appendChild(b);} b.textContent=n>99?"99+":n; }
+      else if(b)b.remove(); }
+  } }catch(_){} },5000);
+
+applyProA11y(); initBottomNav();
+/* اختصارات أيقونة التطبيق المثبت */
+try{ const sc=new URLSearchParams(location.search).get("shortcut");
+  if(sc){ let tries=0; const iv=setInterval(()=>{ tries++;
+    const app=$p("appView");
+    if(app&&!app.classList.contains("hidden")){ clearInterval(iv);
+      if(sc==="excellence")openExcellence();
+      else if(sc==="plan")proBottomGo("planView");
+      else if(sc==="new")proBottomGo("formView"); }
+    else if(tries>40)clearInterval(iv); },500); } }catch(_){}
+})();
+</script>
+
 </body>
 </html>

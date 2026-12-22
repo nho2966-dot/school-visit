@@ -1,11 +1,19 @@
 {
   "name": "استمارة زيارة أخصائي الأنظمة المدرسية",
   "short_name": "استمارة المشرفين",
+  "description": "نظام زيارات أخصائي الأنظمة المدرسية: خطط وتقارير ومؤشرات وبحث شامل",
   "start_url": ".",
+  "scope": ".",
   "display": "standalone",
   "dir": "rtl",
   "lang": "ar",
   "background_color": "#1F4E78",
   "theme_color": "#1F4E78",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "categories": ["education", "productivity"],
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }],
+  "shortcuts": [
+    { "name": "زيارة جديدة", "short_name": "زيارة", "url": "./?shortcut=new" },
+    { "name": "مركز التميز", "short_name": "التميز", "url": "./?shortcut=excellence" },
+    { "name": "خطة الزيارات", "short_name": "الخطة", "url": "./?shortcut=plan" }
+  ]
 }
