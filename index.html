@@ -827,7 +827,8 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p class="muted" style="margin:6px 0 0">التحديد اليدوي يتزامن مع المستهدف الحكومي/الخاصة أعلاه؛ وتعديل أعداد المستهدف يعيد الاختيار التلقائي حسب الترتيب.</p></div>
 <div id="genPlanPreview" style="max-height:55vh;overflow:auto"></div>
 <p id="genPlanStatus" class="muted"></p>
-<div class="actions"><button type="button" id="genPlanSaveBtn" onclick="saveGeneratedPlan()">💾 حفظ بنود الخطة</button>
+<div class="actions"><button type="button" id="genPlanGenerateBtn" onclick="generatePlanNow()">🗓️ توليد الخطة</button>
+<button type="button" id="genPlanSaveBtn" class="secondary" onclick="saveGeneratedPlan()">💾 حفظ بنود الخطة</button>
 <button type="button" class="ghost" onclick="document.getElementById('genPlanModal').classList.add('hidden')">إلغاء</button></div>
 </div></div>
 <!-- نافذة توليد خطة لكل المشرفين -->
@@ -858,7 +859,8 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <div id="bulkGenPreview" style="max-height:55vh;overflow:auto"></div>
 <p id="bulkGenStatus" class="muted"></p>
 <div id="bulkGenApprove"></div>
-<div class="actions"><button type="button" id="bulkGenSaveBtn" onclick="saveBulkGeneratedPlans()">💾 حفظ مسودات خطط الجميع</button>
+<div class="actions"><button type="button" id="bulkGenGenerateBtn" onclick="generateBulkPlansNow()">🗓️ توليد الخطة</button>
+<button type="button" id="bulkGenSaveBtn" class="secondary" onclick="saveBulkGeneratedPlans()">💾 حفظ بنود الخطة (مسودات الجميع)</button>
 <button type="button" class="ghost" onclick="document.getElementById('bulkGenPlanModal').classList.add('hidden')">إلغاء</button></div>
 </div></div>
 <!-- نافذة بند خطة الزيارات -->
@@ -1024,7 +1026,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-28";
+const APP_VERSION="2026.12.22-29";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5742,6 +5744,9 @@ function genPlanPickAll(on){
   genPlanSyncTargetFromPick(); previewGeneratedPlan();
 }
 function genPlanPickAuto(){ genPlanState.selected=null; previewGeneratedPlan(); }
+/* زر توليد صريح: يعيد توليد المعاينة بالإعدادات الحالية ويمرر إليها */
+function generatePlanNow(){ previewGeneratedPlan(); const p=$("genPlanPreview"); if(p)p.scrollIntoView({behavior:"smooth",block:"start"}); toast("تم توليد معاينة الخطة بالإعدادات الحالية — راجعها ثم اضغط «حفظ بنود الخطة»."); }
+function generateBulkPlansNow(){ previewBulkGeneratedPlans(); const p=$("bulkGenPreview"); if(p)p.scrollIntoView({behavior:"smooth",block:"start"}); toast("تم توليد معاينة خطط الجميع بالإعدادات الحالية — راجعها ثم اضغط «حفظ بنود الخطة»."); }
 async function openGeneratePlan(supId){
   genPlanState.sup=supId||planTargetSup()||currentUser.id;
   genPlanState.excluded=new Set(); genPlanState.selected=null;
@@ -7179,6 +7184,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-29":["في نافذة توليد الخطة صار زر «توليد الخطة» ظاهرًا وواضحًا قبل زر «حفظ بنود الخطة»، في توليد خطة مشرف واحد وتوليد خطة كل المشرفين: اضغطه لإعادة توليد المعاينة بالإعدادات الحالية ومراجعتها، ثم احفظ بنود الخطة."],
  "2026.12.22-28":["طلب موافقة المشرف على مسودة خطته صار يظهر كنافذة منبثقة أول ما يفتح الموقع أو يسجل الدخول، تعرض بنود المسودة وعدًا تنازليًا لمهلة 5 أيام عمل، ولا تختفي في المرات القادمة إلا بالبت: الموافقة على الخطة أو طلب تعديل بملاحظة."],
  "2026.12.22-27":["عند توليد خطة جماعية تظهر المسودة للمشرف لمراجعتها والموافقة عليها قبل الاعتماد، ويُمنح 5 أيام عمل للموافقة مع عد تنازلي ورسالة حالة واضحة. يستطيع الموافقة أو طلب تعديل بملاحظة، وبعد موافقته أو انتهاء المهلة يستطيع الأدمن أو صاحب صلاحية الاعتماد اعتماد الخطة، مع إشعارات للطرفين. يحتاج تشغيل step28-plan-supervisor-review.sql مرة واحدة."],
  "2026.12.22-26":["في التوليد العام لخطة كل المشرفين صار تحديد عدد المدارس المستهدف زيارتها لكل مشرف قبل توليد الخطة من جدول واحد: الإجمالي والحكومي والخاصة ونوع المدارس لكل مشرف، تتزامن وتُحفظ وتُستخدم فورًا في المعاينة. وأضيفت معاينة PDF خطة كل مشرف وإرساله بالإيميل للمشرف أو مشاركته قبل اعتمادها، دون اعتماد تلقائي."],
