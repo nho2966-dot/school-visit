@@ -938,7 +938,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-9";
+const APP_VERSION="2026.12.22-10";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3704,9 +3704,10 @@ function normalizePhone(ph){ let d=String(ph||"").replace(/\D/g,"");
   if(d.startsWith("00")) d=d.slice(2);
   if(d.length===8) d="968"+d; // رقم عُماني بدون مفتاح الدولة
   return d; }
+function recoveryRequestUrl(email){ return APP_URL+"?reset=1&email="+encodeURIComponent(email||""); }
 function credentialsMessage(c){
-  if(c.password) return "السلام عليكم "+(c.name||"")+"\n\nتم إنشاء حسابك في نظام استمارة زيارة أخصائي الأنظمة المدرسية.\n\nرابط الاستمارة: "+APP_URL+"\nاسم المستخدم (البريد): "+c.email+"\nكلمة المرور المؤقتة: "+c.password+"\n\nعند أول دخول سيطلب منك النظام تغيير كلمة المرور، فاختر كلمة مرور خاصة بك ولا تشاركها مع أحد.";
-  return "السلام عليكم "+(c.name||"")+"\n\nلاستعادة كلمة مرورك في نظام استمارة زيارة أخصائي الأنظمة المدرسية:\n\nرابط الاستمارة: "+APP_URL+"\nاسم المستخدم (البريد): "+c.email+"\n\nأرسلنا رابط استعادة كلمة المرور إلى بريدك الإلكتروني، افتحه وعيّن كلمة مرور جديدة ثم سجّل دخولك. إذا لم يصلك الرابط تحقق من مجلد الرسائل غير المرغوبة أو تواصل مع مدير النظام.";
+  if(c.password) return "السلام عليكم "+(c.name||"")+"\n\nتم إنشاء حسابك في نظام استمارة زيارة أخصائي الأنظمة المدرسية.\n\nرابط الاستمارة: "+APP_URL+"\nاسم المستخدم (البريد): "+c.email+"\nكلمة المرور المؤقتة: "+c.password+"\n\nعند أول دخول سيطلب منك النظام تغيير كلمة المرور، فاختر كلمة مرور خاصة بك ولا تشاركها مع أحد.\n\nرابط استعادة كلمة المرور عند الحاجة: "+recoveryRequestUrl(c.email);
+  return "السلام عليكم "+(c.name||"")+"\n\nلاستعادة كلمة مرورك في نظام استمارة زيارة أخصائي الأنظمة المدرسية:\n\nرابط الاستمارة: "+APP_URL+"\nاسم المستخدم (البريد): "+c.email+"\n\nرابط استعادة كلمة المرور: "+recoveryRequestUrl(c.email)+"\n\nافتح رابط الاستعادة واضغط «إرسال رابط الاستعادة إلى بريدي»، وسيصلك رابط رسمي إلى بريدك الإلكتروني لتعيين كلمة مرور جديدة. إذا لم يصلك الرابط تحقق من مجلد الرسائل غير المرغوبة أو تواصل مع مدير النظام.";
 }
 function showCredentials(c){
   credCtx=c;
@@ -3754,6 +3755,17 @@ $("forgotLink").onclick=async e=>{ e.preventDefault();
     if(error) throw error;
     $("forgotStatus").textContent="إذا كان البريد مسجلًا فسيصلك رابط استعادة كلمة المرور. تحقق من بريدك ومن مجلد الرسائل غير المرغوبة.";
   }catch(err){ $("forgotStatus").textContent="تعذّر إرسال رابط الاستعادة: "+err.message; } };
+/* فتح رابط الاستعادة من رسالة بيانات الدخول: تعبئة البريد وتجهيز طلب الرابط الرسمي بنقرة */
+const resetRequestParams=new URLSearchParams(location.search);
+const resetRequestMode=resetRequestParams.get("reset")==="1";
+if(resetRequestMode){
+  const resetEmail=(resetRequestParams.get("email")||"").trim().toLowerCase();
+  if(resetEmail) $("loginEmail").value=resetEmail;
+  $("forgotLink").textContent="إرسال رابط الاستعادة إلى بريدي";
+  $("forgotStatus").textContent="اضغط «إرسال رابط الاستعادة إلى بريدي» وسيصلك رابط رسمي إلى بريدك الإلكتروني لتعيين كلمة مرور جديدة.";
+  $("loginView").scrollIntoView({block:"center"});
+  $("forgotLink").focus();
+}
 /* تعيين كلمة مرور جديدة: رابط الاستعادة أو أول دخول */
 function showPasswordModal(isRecovery){
   $("pwTitle").textContent=isRecovery?"تعيين كلمة مرور جديدة":"غيّر كلمة المرور المؤقتة";
@@ -3788,6 +3800,7 @@ sb.auth.onAuthStateChange((event,session)=>{
 });
 sb.auth.getSession().then(({data})=>{
   if(recoveryMode){ $("loginView").classList.add("hidden"); showPasswordModal(true); return; }
+  if(resetRequestMode) return; // ابقَ على شاشة الاستعادة ولو وجدت جلسة سابقة
   if(data.session?.user) afterLogin(data.session.user); });
 
 /* ================= لوحة تحكم الأدمن ================= */
@@ -5431,6 +5444,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-10":["رابط استعادة كلمة المرور صار داخل رسالة بيانات الدخول الجاهزة للنسخ وواتساب وإيميل: يفتح شاشة الاستعادة معبأة ببريد المشرف ليطلب الرابط الرسمي إلى بريده بنقرة واحدة."],
  "2026.12.22-9":["إصلاح روابط واتساب: صارت عبر api.whatsapp.com بدل wa.me الذي يتعذر فتحه على بعض الشبكات، في بيانات دخول المشرف واستعادة كلمة المرور ومشاركة الزيارة وبعد الحفظ، مع زر نسخ الرسالة بديلًا ظاهرًا إن تعذر فتح واتساب."],
  "2026.12.22-8":["تحديث النظام صار إلزاميًا: عند توفر إصدار جديد يُطبق تلقائيًا مرة واحدة، أو تُحجب الواجهة بنافذة لا تُغلق إلا بزر «تحديث الآن» دون زر تجاوز، مع إعادة محاولة عند تعذر التحديث وحماية من حلقة إعادة التحميل."],
  "2026.12.22-7":["معاينة PDF قبل الطباعة أو الإرسال: تظهر صفحات التقرير الفعلية في نافذة معاينة مع التكبير وتمرير الصفحات وحفظ نسخة، ولا تُطبع الزيارة ولا تُرسل بالإيميل ولا تُشارك ولا تُطبع تقارير الأقسام إلا بعد تأكيدك من المعاينة."],
