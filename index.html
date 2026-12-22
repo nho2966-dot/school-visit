@@ -241,8 +241,8 @@ table thead th:first-child{z-index:3}
 td button,td .btn{white-space:nowrap}
 .modalOverlay{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 .modalBox{width:min(560px,100%);max-height:calc(100dvh - 24px);overscroll-behavior:contain}
-#genPlanModal{padding:10px}
-#genPlanModal .modalBox{width:min(1280px,98vw);max-width:1280px;max-height:calc(100dvh - 20px);padding:22px 26px}
+#genPlanModal,#bulkGenPlanModal{padding:10px}
+#genPlanModal .modalBox,#bulkGenPlanModal .modalBox{width:min(1280px,98vw);max-width:1280px;max-height:calc(100dvh - 20px);padding:22px 26px}
 .genSchoolPick{border:1px solid var(--border);border-radius:12px;padding:12px;margin:10px 0}
 .genSchoolList{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px;max-height:300px;overflow:auto;padding:4px}
 .genSchoolList label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:8px 10px;cursor:pointer}
@@ -830,6 +830,36 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <div class="actions"><button type="button" id="genPlanSaveBtn" onclick="saveGeneratedPlan()">💾 حفظ بنود الخطة</button>
 <button type="button" class="ghost" onclick="document.getElementById('genPlanModal').classList.add('hidden')">إلغاء</button></div>
 </div></div>
+<!-- نافذة توليد خطة لكل المشرفين -->
+<div id="bulkGenPlanModal" class="modalOverlay hidden"><div class="modalBox">
+<h3>🗓️ توليد خطة لكل المشرفين دفعة واحدة</h3>
+<p class="muted" id="bulkGenInfo"></p>
+<div class="toolbar">
+<label>نوع الخطة <select id="bulkGenType" onchange="previewBulkGeneratedPlans()"><option value="weekly">أسبوعية</option><option value="monthly">شهرية</option><option value="semester">فصلية</option><option value="yearly">سنوية</option></select></label>
+<label>بداية الفترة/التوزيع <input id="bulkGenDate" type="date" onchange="previewBulkGeneratedPlans()"></label>
+<label>زيارات باليوم لكل مشرف (0=متوازن) <input id="bulkGenPerDay" type="number" min="0" max="20" value="0" style="width:70px" onchange="previewBulkGeneratedPlans()" oninput="previewBulkGeneratedPlans()"></label>
+<label>الترتيب <select id="bulkGenSort" onchange="previewBulkGeneratedPlans()"><option value="wilayat">حسب الولاية</option><option value="alpha">أبجدي</option><option value="least">الأقل زيارة أولًا</option></select></label>
+<label>أيام التوزيع بالأسبوع <input id="bulkGenDaysPerWeek" type="number" min="1" max="7" value="5" style="width:60px" onchange="previewBulkGeneratedPlans()" oninput="previewBulkGeneratedPlans()"></label>
+<label>حد المشرفين باليوم عبر الجميع (0=بلا حد) <input id="bulkGenMaxSupPerDay" type="number" min="0" max="50" value="1" style="width:60px" onchange="previewBulkGeneratedPlans()" oninput="previewBulkGeneratedPlans()"></label>
+<label>جولات لكل مدرسة <input id="bulkGenRounds" type="number" min="1" max="12" value="1" style="width:60px" onchange="previewBulkGeneratedPlans()" oninput="previewBulkGeneratedPlans()"></label>
+<label>الهدف <input id="bulkGenGoal" value="زيارة إشرافية عامة" onchange="previewBulkGeneratedPlans()"></label>
+</div>
+<div class="toolbar"><b>أيام العمل:</b>
+<label><input type="checkbox" class="bulkGenWorkDay" value="0" checked onchange="previewBulkGeneratedPlans()"> الأحد</label>
+<label><input type="checkbox" class="bulkGenWorkDay" value="1" checked onchange="previewBulkGeneratedPlans()"> الاثنين</label>
+<label><input type="checkbox" class="bulkGenWorkDay" value="2" checked onchange="previewBulkGeneratedPlans()"> الثلاثاء</label>
+<label><input type="checkbox" class="bulkGenWorkDay" value="3" checked onchange="previewBulkGeneratedPlans()"> الأربعاء</label>
+<label><input type="checkbox" class="bulkGenWorkDay" value="4" checked onchange="previewBulkGeneratedPlans()"> الخميس</label>
+<label><input type="checkbox" class="bulkGenWorkDay" value="5" onchange="previewBulkGeneratedPlans()"> الجمعة</label>
+<label><input type="checkbox" class="bulkGenWorkDay" value="6" onchange="previewBulkGeneratedPlans()"> السبت</label>
+</div>
+<p class="muted">إعدادات موحدة للجميع، مع احترام استهداف كل مشرف المحفوظ (حكومي/خاصة) ومدارسه المرتبطة، وحد المشرفين باليوم عبر خطط الجميع الموجودة والمولدة. استثنِ أي مشرف بإلغاء تحديده. تُحفظ الخطط مسودات أولًا، ثم اعتماد جماعي أو فردي.</p>
+<div id="bulkGenPreview" style="max-height:55vh;overflow:auto"></div>
+<p id="bulkGenStatus" class="muted"></p>
+<div id="bulkGenApprove"></div>
+<div class="actions"><button type="button" id="bulkGenSaveBtn" onclick="saveBulkGeneratedPlans()">💾 حفظ مسودات خطط الجميع</button>
+<button type="button" class="ghost" onclick="document.getElementById('bulkGenPlanModal').classList.add('hidden')">إلغاء</button></div>
+</div></div>
 <!-- نافذة بند خطة الزيارات -->
 <div id="planItemModal" class="modalOverlay hidden"><div class="modalBox">
 <h3 id="planItemTitle">➕ إضافة بند خطة</h3>
@@ -993,7 +1023,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-23";
+const APP_VERSION="2026.12.22-24";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4625,6 +4655,7 @@ function renderPlan(){
     +(plan&&plan.status==="pending"&&canApprove?'<button type="button" class="ghost" onclick="withdrawPlan()">↩️ إرجاع لمسودة</button>':"")
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft"||planManager())?'<button type="button" class="secondary" onclick="copyPrevPlan()">📋 نسخ خطة الفترة السابقة</button>':"")
     +((sup&&(isOwner||planManager()))?'<button type="button" onclick="openGeneratePlan(\''+sup+'\')">🗓️ توليد من المدارس المرتبطة</button>':"")
+    +(planManager()?'<button type="button" class="secondary" onclick="openBulkGeneratePlans()">🗓️ توليد خطة لكل المشرفين</button>':"")
     +((sup&&(isOwner||planManager())&&(!plan||plan.status!=="approved"||planCanEditApproved(plan)))?'<button type="button" class="secondary" onclick="openAdhocPlanItem()">⚡ إضافة زيارة مستحدثة</button>':"")
     +(plan&&plan.status==="approved"&&!planCanEditApproved(plan)?'<span class="muted">🔒 الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها ('+esc(profileName(plan.approved_by,""))+') فقط.</span>':"")
     +'</div></div>';
@@ -5146,7 +5177,8 @@ async function renderSchoolLinks(){
   +'<button type="button" class="ghost" onclick="linkState.selected.clear();renderSchoolLinksList()">إلغاء الكل</button>'
   +'<button type="button" onclick="saveSchoolLinks()">💾 حفظ الربط</button>'
   +'<button type="button" class="danger" onclick="bulkUnlink()">🗑️ إلغاء ربط المحدد</button>'
-  +'<button type="button" class="secondary" onclick="openGeneratePlan(linkState.sup)">🗓️ توليد خطة من مدارسه المرتبطة</button></div>'
+  +'<button type="button" class="secondary" onclick="openGeneratePlan(linkState.sup)">🗓️ توليد خطة من مدارسه المرتبطة</button>'
+  +(planManager()?'<button type="button" onclick="openBulkGeneratePlans()">🗓️ توليد خطة لكل المشرفين</button>':"")+'</div>'
   +'<div class="toolbar"><label>مشرف آخر <select id="linkOtherSel">'+supOptions(others[0]?.id||"")+"</select></label>"
   +'<button type="button" class="secondary" onclick="copyLinksFrom()">📋 نسخ ربطه إلى الحالي</button>'
   +'<button type="button" class="secondary" onclick="copyLinksTo()">📋 نسخ المحدد إليه</button>'
@@ -5734,6 +5766,191 @@ async function saveGeneratedPlan(){
   finally{ $("genPlanSaveBtn").disabled=false; }
 }
 
+
+
+/* توليد خطة لكل المشرفين دفعة واحدة (الأدمن أو صاحب صلاحية إدارة الخطة) */
+let bulkGenState={groups:[],targets:{},excludedSup:new Set(),saved:[]};
+function bulkGenPeople(){
+  return profilesAll.filter(p=>p.is_active&&(p.role==="supervisor"||p.role==="senior"||p.also_supervisor))
+    .sort((a,b)=>displayName(a).localeCompare(displayName(b),"ar")); }
+function bulkGenOptions(){
+  const days=[...document.querySelectorAll(".bulkGenWorkDay:checked")].map(c=>Number(c.value));
+  return {type:$("bulkGenType").value,start:$("bulkGenDate").value||planDateStr(new Date()),
+    workDays:days.length?days:[0,1,2,3,4],
+    perDay:Math.max(0,Number($("bulkGenPerDay").value)||0),
+    daysPerWeek:Math.min(7,Math.max(1,Number($("bulkGenDaysPerWeek")?.value)||5)),
+    maxSupPerDay:Math.max(0,Number($("bulkGenMaxSupPerDay")?.value)||0),
+    sort:$("bulkGenSort").value||"wilayat",
+    rounds:Math.min(12,Math.max(1,Number($("bulkGenRounds")?.value)||1)),
+    goal:($("bulkGenGoal").value||"").trim()||"زيارة إشرافية عامة"}; }
+async function openBulkGeneratePlans(){
+  if(!planManager()){ toast("توليد خطة لكل المشرفين للأدمن أو صاحب صلاحية إدارة خطط الزيارات فقط.",true); return; }
+  if(!profilesAll.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
+    profilesAll=data||[]; supervisors=profilesAll; }
+  if(!referenceRecords.length) await loadReference();
+  await loadAllAssignedSchools(); await loadPlanData();
+  bulkGenState.excludedSup=new Set(); bulkGenState.saved=[];
+  $("bulkGenApprove").innerHTML=""; $("bulkGenStatus").textContent="";
+  $("bulkGenType").value=planType||"weekly";
+  $("bulkGenDate").value=planAnchor||planDateStr(new Date());
+  // استهداف كل مشرف المحفوظ
+  bulkGenState.targets={};
+  try{ const {data,error}=await sb.from("supervisor_plan_targets").select("*");
+    if(!error)(data||[]).forEach(d=>bulkGenState.targets[d.supervisor_id]=
+      {schoolKind:d.school_kind,targetGov:d.gov_count,targetPriv:d.private_count}); }catch(_){}
+  bulkGenPeople().forEach(p=>{ if(!bulkGenState.targets[p.id]){
+    const local=genPlanTargetLocal(p.id),avail=genPlanTargetCounts(p.id);
+    bulkGenState.targets[p.id]=local||{schoolKind:"both",targetGov:avail.gov,targetPriv:avail.priv}; } });
+  $("bulkGenPlanModal").classList.remove("hidden");
+  previewBulkGeneratedPlans();
+}
+function bulkGenToggleSup(id,on){
+  if(on) bulkGenState.excludedSup.delete(id); else bulkGenState.excludedSup.add(id);
+  previewBulkGeneratedPlans(); }
+function previewBulkGeneratedPlans(){
+  if(!planManager()) return;
+  const o=bulkGenOptions(),per=planPeriod(o.start,o.type);
+  const visitCount={},lastVisit={};
+  (visits||[]).forEach(v=>{ if(v.school_name){ visitCount[v.school_name]=(visitCount[v.school_name]||0)+1;
+    if(!lastVisit[v.school_name]||v.visit_date>lastVisit[v.school_name]) lastVisit[v.school_name]=v.visit_date; } });
+  // حد المشرفين باليوم عبر الجميع: خطط موجودة + ما يُولد تباعًا في هذه المعاينة
+  const occupied={};
+  (planItems||[]).forEach(it=>{ if(["planned","postponed"].includes(it.status||"planned"))
+    (occupied[it.visit_date]=occupied[it.visit_date]||new Set()).add(it.supervisor_id); });
+  const people=bulkGenPeople();
+  bulkGenState.groups=people.map(p=>{
+    const linked=linkedSchoolRecords(p.id);
+    const include=!bulkGenState.excludedSup.has(p.id)&&linked.length>0;
+    const t=bulkGenState.targets[p.id]||{schoolKind:"both",targetGov:0,targetPriv:0};
+    let schools=[...linked].sort((a,b)=> o.sort==="alpha"?String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
+      : o.sort==="least"?(visitCount[a.data.school_name]||0)-(visitCount[b.data.school_name]||0)
+          ||String(lastVisit[a.data.school_name]||"").localeCompare(String(lastVisit[b.data.school_name]||""))
+          ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
+      : String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
+          ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar"));
+    const target=genPlanSelectTarget(schools,{...o,schoolKind:t.schoolKind||"both",
+      targetGov:t.targetGov||0,targetPriv:t.targetPriv||0});
+    schools=target.schools;
+    const existingPlan=planOf(p.id,o.type,per.start);
+    let rows=[],dist=null,note="";
+    if(!linked.length) note="لا مدارس مرتبطة به — مستثنى تلقائيًا.";
+    else if(!include) note="مستثنى من التوليد الجماعي.";
+    else if(existingPlan&&existingPlan.status==="approved"&&!planCanEditApproved(existingPlan))
+      note="خطته لهذه الفترة معتمدة؛ تعديلها للأدمن أو من اعتمدها ("+profileName(existingPlan.approved_by,"")+") فقط — تُتخطى.";
+    else{
+      // الآخرون = كل من في occupied عدا هذا المشرف نفسه
+      const otherByDate={};
+      Object.entries(occupied).forEach(([ds,set])=>{ const others=new Set([...set].filter(id=>id!==p.id));
+        if(others.size) otherByDate[ds]=others; });
+      const expanded=[]; for(let rd=0;rd<o.rounds;rd++) schools.forEach(r=>expanded.push(r));
+      dist=genPlanDistribute(expanded.length,o,per,otherByDate);
+      rows=expanded.slice(0,dist.dates.length).map((r,i)=>{
+        const info=planSchoolInfo(r.data.school_name);
+        return {supervisor_id:p.id,school_key:r.external_key,school_name:r.data.school_name||r.external_key,
+          wilayat:r.data.wilayat||info.wilayat||"",specialist_name:info.specialist||"",
+          visit_date:dist.dates[i],visit_time:null,goal:o.goal,notes:"",status:"planned"}; });
+      rows.forEach(r=>{ (occupied[r.visit_date]=occupied[r.visit_date]||new Set()).add(p.id); });
+      if(dist.unplaced) note="⚠️ تعذّر توزيع "+dist.unplaced+" بندًا ضمن الحدود.";
+      else if(dist.overflow) note="⚠️ يمتد التوزيع "+dist.overflow+" يوم بعد نهاية الفترة لاحترام الحدود.";
+      if(target.shortGov||target.shortPriv) note+=(note?" ":"")+"⚠️ مستهدفه أكبر من مدارسه المرتبطة المتاحة.";
+    }
+    return {sup:p,linked:linked.length,target,rows,include,note,existingPlan}; });
+  const included=bulkGenState.groups.filter(g=>g.rows.length);
+  const totalRows=included.reduce((n,g)=>n+g.rows.length,0);
+  $("bulkGenInfo").textContent="الفترة: "+per.start+" إلى "+per.end+" ("+(PLAN_TYPE_LABEL[o.type]||o.type)+")"
+    +" — مشرفون مشمولون: "+included.length+" من "+people.length+" — إجمالي البنود: "+totalRows
+    +" — "+o.daysPerWeek+" أيام بالأسبوع"
+    +(o.maxSupPerDay?" — حد المشرفين باليوم عبر الجميع: "+o.maxSupPerDay:" — بلا حد للمشرفين باليوم")+".";
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  $("bulkGenPreview").innerHTML=bulkGenState.groups.map(g=>{
+    const gov=g.rows.filter(r=>schoolTypeByName(r.school_name)==="حكومية").length;
+    return '<div class="card" style="margin:8px 0"><div class="toolbar">'
+      +'<label><input type="checkbox" '+(g.include?"checked ":"")+(g.linked?"":"disabled ")
+      +'onchange="bulkGenToggleSup(this.dataset.id,this.checked)" data-id="'+g.sup.id+'"> <b>'+esc(displayName(g.sup))+'</b></label>'
+      +'<span class="muted">مدارسه المرتبطة: '+g.linked+' — مستهدفه: حكومي '+(g.target.wantGov??0)
+      +' + خاصة '+(g.target.wantPriv??0)+' — بنود المعاينة: '+g.rows.length
+      +(g.rows.length?' (حكومي '+gov+' + خاصة '+(g.rows.length-gov)+')':"")+'</span></div>'
+      +(g.note?'<p class="muted">'+esc(g.note)+'</p>':"")
+      +(g.rows.length?'<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th></tr></thead><tbody>'
+        +g.rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+r.visit_date+"</td><td>"+dayNames[planParseDate(r.visit_date).getDay()]
+          +"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")+"</td><td>"+esc(r.specialist_name||"—")+"</td></tr>").join("")
+        +"</tbody></table></div>":"")
+      +"</div>"; }).join("")
+    ||'<p class="error">لا مشرفون نشطون.</p>';
+  $("bulkGenSaveBtn").disabled=!totalRows;
+}
+async function saveBulkGeneratedPlans(){
+  if(!planManager()){ toast("توليد خطة لكل المشرفين للأدمن أو صاحب صلاحية إدارة خطط الزيارات فقط.",true); return; }
+  const o=bulkGenOptions();
+  const groups=bulkGenState.groups.filter(g=>g.include&&g.rows.length);
+  if(!groups.length) return;
+  if(!confirm("حفظ مسودات خطط "+groups.length+" مشرفًا ("+groups.reduce((n,g)=>n+g.rows.length,0)+" بندًا)؟ لن تظهر للمشرفين في سجل الزيارات حتى الاعتماد.")) return;
+  $("bulkGenSaveBtn").disabled=true; $("bulkGenStatus").textContent="جارٍ حفظ مسودات خطط الجميع...";
+  bulkGenState.saved=[]; let totalFresh=0,totalSkipped=0; const failures=[];
+  for(const g of groups){
+    try{
+      const plan=await ensurePlan(g.sup.id,o.type,o.start);
+      if(plan.status==="approved"&&!planCanEditApproved(plan)){ failures.push(displayName(g.sup)+": خطة معتمدة مقفلة"); continue; }
+      const clean=g.rows.map(({school_key,...r})=>r);
+      const fresh=clean.filter(r=>!planItems.some(it=>it.supervisor_id===g.sup.id
+        &&it.school_name===r.school_name&&it.visit_date===r.visit_date));
+      if(fresh.length){
+        const {data,error}=await sb.from("visit_plan_items")
+          .insert(fresh.map(r=>({...r,plan_id:plan.id,created_by:currentUser.id}))).select();
+        if(error) throw error; planItems.push(...(data||[]));
+      }
+      totalFresh+=fresh.length; totalSkipped+=clean.length-fresh.length;
+      bulkGenState.saved.push({sup:g.sup,planId:plan.id,count:fresh.length,skipped:clean.length-fresh.length});
+    }catch(e){ failures.push(displayName(g.sup)+": "+e.message); }
+  }
+  logActivity("plan_generate_all",{period_type:o.type,start:o.start,supervisors:bulkGenState.saved.length,
+    count:totalFresh,skipped:totalSkipped,days_per_week:o.daysPerWeek,max_supervisors_per_day:o.maxSupPerDay});
+  $("bulkGenStatus").textContent="حُفظت مسودات "+bulkGenState.saved.length+" مشرفًا: "+totalFresh+" بندًا جديدًا"
+    +(totalSkipped?" (تخطّي "+totalSkipped+" موجودًا)":"")
+    +(failures.length?" — تعذّر: "+failures.join("؛ "):"")+".";
+  toast("حُفظت مسودات خطط الجميع ✓");
+  renderBulkApprove(); renderPlanReminders();
+  if(!$("planView")?.classList.contains("hidden")) renderPlan();
+  $("bulkGenSaveBtn").disabled=false;
+}
+function renderBulkApprove(){
+  const box=$("bulkGenApprove"); if(!box) return;
+  const canApprove=hasPerm("approve_visit_plan")||isAdminUser();
+  if(!bulkGenState.saved.length){ box.innerHTML=""; return; }
+  box.innerHTML='<div class="card"><h3>اعتماد الخطط المحفوظة</h3>'
+    +(canApprove
+      ?'<div class="toolbar"><button type="button" onclick="approveAllBulkPlans()">✅ اعتماد جماعي لكل الخطط المحفوظة</button></div>'
+       +bulkGenState.saved.map(s=>{ const plan=visitPlans.find(p=>p.id===s.planId);
+          return '<div class="toolbar"><span style="flex:1">'+esc(displayName(s.sup))+" — "+s.count+" بندًا جديدًا — الحالة: "
+            +esc(plan?({draft:"مسودة",pending:"قيد الاعتماد",approved:"معتمدة"}[plan.status]||plan.status):"")+'</span>'
+            +(plan&&plan.status!=="approved"
+              ?'<button type="button" class="secondary" onclick="approveBulkPlan(this.dataset.id)" data-id="'+s.planId+'">✅ اعتماد خطته</button>'
+              :'<span class="badge">معتمدة</span>')+"</div>"; }).join("")
+      :'<p class="muted">حُفظت الخطط مسودات؛ الاعتماد للأدمن أو صاحب صلاحية اعتماد خطط الزيارات، ولن تظهر للمشرفين في سجل الزيارات حتى الاعتماد.</p>')
+    +"</div>";
+}
+async function approveBulkPlan(planId){
+  if(!(hasPerm("approve_visit_plan")||isAdminUser())){ toast("اعتماد الخطة للأدمن أو صاحب صلاحية اعتماد خطط الزيارات فقط.",true); return; }
+  const plan=visitPlans.find(p=>p.id===planId); if(!plan||plan.status==="approved") return;
+  const {data,error}=await sb.from("visit_plans")
+    .update({status:"approved",approved_by:currentUser.id,approved_at:new Date().toISOString()})
+    .eq("id",planId).select().single();
+  if(error){ toast("تعذّر الاعتماد: "+error.message,true); return; }
+  visitPlans=visitPlans.map(p=>p.id===data.id?data:p);
+  logActivity("plan_approve",{plan_id:data.id,period_type:data.period_type,period_start:data.period_start,supervisor_id:data.supervisor_id,bulk:true});
+  await notifyPlan("plan_approved",data);
+  renderBulkApprove(); renderPlanReminders(); renderRegistryPlan();
+  if(!$("planView")?.classList.contains("hidden")) renderPlan();
+}
+async function approveAllBulkPlans(){
+  if(!(hasPerm("approve_visit_plan")||isAdminUser())){ toast("اعتماد الخطة للأدمن أو صاحب صلاحية اعتماد خطط الزيارات فقط.",true); return; }
+  const ids=bulkGenState.saved.map(s=>s.planId)
+    .filter(id=>{ const p=visitPlans.find(x=>x.id===id); return p&&p.status!=="approved"; });
+  if(!ids.length){ toast("كل الخطط المحفوظة معتمدة أصلًا."); return; }
+  if(!confirm("اعتماد "+ids.length+" خطة دفعة واحدة؟ ستظهر فورًا للمشرفين في سجل الزيارات والتنبيهات.")) return;
+  for(const id of ids) await approveBulkPlan(id);
+  toast("اعتُمدت خطط الجميع وأُشعر المشرفون ✓");
+}
 
 /* ================= المستخدمون والصلاحيات ================= */
 const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زيارته"],["deleteOwn","حذف زيارته ضمن السماحية"],
@@ -6561,6 +6778,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-24":["صار بإمكان الأدمن أو صاحب صلاحية إدارة خطط الزيارات توليد خطة لكل المشرفين دفعة واحدة من زر «توليد خطة لكل المشرفين» في خطة الزيارات وشاشة ربط المشرف بالمدارس: إعدادات موحدة (نوع الخطة والفترة وأيام التوزيع بالأسبوع والزيارات باليوم والترتيب والجولات والهدف) مع احترام استهداف كل مشرف المحفوظ حكومي/خاصة ومدارسه المرتبطة، وحد المشرفين باليوم عبر خطط الجميع الموجودة والمولدة. معاينة مجمعة لكل مشرف قبل الحفظ مع استثناء أي مشرف، ثم حفظ مسودات الجميع واعتماد جماعي أو فردي، ولا تظهر للمشرفين في سجل الزيارات حتى الاعتماد."],
  "2026.12.22-23":["في نافذة توليد الخطة صار بالإمكان تحديد المدارس المرغوب اختيارها يدويًا من مدارس المشرف المرتبطة، ببحث بالاسم أو الرمز وفرز بالولاية والتصنيف وتحديد متعدد وتحديد الكل أو إلغاء المفلتر، ويتزامن التحديد مع المستهدف الحكومي/الخاصة، مع زر عودة للاختيار التلقائي بالمستهدف. وتوسّعت نافذة توليد الخطة المنبثقة لتناسب الشاشات الكبيرة دون كسر الجوال."],
  "2026.12.22-22":["حزمة مقترحات احترافية: تقويم خطة ملوّن لكل مشرف مع سحب البنود وإفلاتها بين الأيام، تنبيه تعارض عند زيارة مدرسة زارها مشرف آخر قريبًا أو في خطته، مؤشر إنجاز الخطة لكل مشرف (منفذ/متأخر/قادم/نسبة) في الخطة ولوحة المؤشرات، تقرير مقارنة بين المشرفين والولايات والحكومية/الخاصة، رمز QR في تقرير الزيارة يفتح الزيارة في النظام، وضع عدم الاتصال لحفظ الزيارة محليًا ومزامنتها تلقائيًا عند عودة الاتصال، ونسخ احتياطي مجدول أسبوعيًا داخل قاعدة البيانات مع إنشاء لقطة وتنزيل أحدثها من الإعدادات. تعديل الخطة بعد الاعتماد صار للأدمن أو من اعتمدها فقط، والمشرف لا يعدّلها بعد الاعتماد. إعداد بريد مرسل Resend بعد توثيق نطاقك صار من إعدادات النظام مع دليل خطوات، دون افتراض نطاق."],
  "2026.12.22-21":["الخطة لا تظهر للمشرف في سجل الزيارات إلا بعد اعتمادها من الأدمن أو صاحب صلاحية اعتماد الخطة: بنود الخطة غير المعتمدة محجوبة عن المشرف صاحبها في قسم الزيارات المخططة بالسجل وفي التنبيهات والشارة ولوحة المؤشرات، وتظهر فور الاعتماد. الأدمن وصاحب صلاحية الاعتماد يريانها قبل الاعتماد بحالة «غير معتمدة بعد». يبقى المشرف قادرًا على تحرير مسودة خطته وإرسالها للاعتماد من شاشة خطة الزيارات. رسالة حالة الخطة صارت واضحة في شاشة الخطة وسجل الزيارات للمشرف والأدمن: معتمدة مع تاريخ الاعتماد ومن اعتمدها إن توفر، أو ما زالت قيد الاعتماد مع من أرسلها وتاريخ الإرسال، أو مسودة لم تُعتمد بعد."],
