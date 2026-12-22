@@ -1629,3 +1629,55 @@ select proname from pg_proc
 where pronamespace = 'public'::regnamespace
   and proname in ('can_import_supervisor_school_links', 'import_supervisor_school_links')
 order by proname;
+
+-- step25: إعدادات استهداف المدارس في توليد الخطة لكل مشرف على حدة
+-- (نوع المدارس: حكومي/خاصة/حكومي وخاصة، والإجمالي وعدد الحكومي وعدد الخاصة)
+-- تُحفظ لكل مشرف وتُستدعى عند توليد خطته. آمن لإعادة التشغيل.
+-- يعتمد على دوال is_admin/has_perm/is_team_lead_of من الخطوات السابقة.
+
+create table if not exists public.supervisor_plan_targets (
+  supervisor_id uuid primary key references public.profiles(id) on delete cascade,
+  school_kind text not null default 'both'
+    check (school_kind in ('gov', 'private', 'both')),
+  target_total int not null default 0 check (target_total >= 0),
+  gov_count int not null default 0 check (gov_count >= 0),
+  private_count int not null default 0 check (private_count >= 0),
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.supervisor_plan_targets enable row level security;
+
+-- القراءة: المشرف نفسه، الأدمن، مدير الخطة، صاحب الاطلاع على كامل الخطة،
+-- صاحب صلاحية ربط المشرفين بالمدارس، والمشرف الأول لفريقه.
+drop policy if exists plan_targets_select on public.supervisor_plan_targets;
+create policy plan_targets_select on public.supervisor_plan_targets for select using (
+  supervisor_id = auth.uid()
+  or public.is_admin()
+  or public.has_perm('manage_visit_plan')
+  or public.has_perm('view_full_plan')
+  or public.has_perm('linkSupervisorSchools')
+  or public.is_team_lead_of(supervisor_id));
+
+-- الكتابة: المشرف نفسه لإعداداته، أو الأدمن/مدير الخطة/صاحب صلاحية الربط لأي مشرف.
+drop policy if exists plan_targets_write on public.supervisor_plan_targets;
+create policy plan_targets_write on public.supervisor_plan_targets for all
+  using (
+    supervisor_id = auth.uid()
+    or public.is_admin()
+    or public.has_perm('manage_visit_plan')
+    or public.has_perm('linkSupervisorSchools'))
+  with check (
+    supervisor_id = auth.uid()
+    or public.is_admin()
+    or public.has_perm('manage_visit_plan')
+    or public.has_perm('linkSupervisorSchools'));
+
+grant select, insert, update, delete on public.supervisor_plan_targets to authenticated;
+grant select, insert, update, delete on public.supervisor_plan_targets to service_role;
+
+-- تحقق: الجدول موجود وسياستاه قائمتان
+select policyname, cmd from pg_policies
+where schemaname = 'public' and tablename = 'supervisor_plan_targets'
+order by policyname;
+select count(*) as saved_targets from public.supervisor_plan_targets;

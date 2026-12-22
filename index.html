@@ -790,6 +790,13 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <label>جولات لكل مدرسة <input id="genPlanRounds" type="number" min="1" max="12" value="1" style="width:60px" onchange="previewGeneratedPlan()" oninput="previewGeneratedPlan()"></label>
 <label>الهدف <input id="genPlanGoal" value="زيارة إشرافية عامة" onchange="previewGeneratedPlan()"></label>
 </div>
+<div class="toolbar"><b>المدارس المستهدفة لهذا المشرف:</b>
+<label>نوع المدارس <select id="genPlanSchoolKind" onchange="genPlanTargetChanged('kind')"><option value="both">حكومي وخاصة</option><option value="gov">حكومي</option><option value="private">خاصة</option></select></label>
+<label>إجمالي المدارس المستهدفة <input id="genPlanTargetTotal" type="number" min="0" max="999" value="0" style="width:70px" onchange="genPlanTargetChanged('total')" oninput="genPlanTargetChanged('total')"></label>
+<label>من الحكومي <input id="genPlanTargetGov" type="number" min="0" max="999" value="0" style="width:70px" onchange="genPlanTargetChanged('gov')" oninput="genPlanTargetChanged('gov')"></label>
+<label>من الخاصة <input id="genPlanTargetPriv" type="number" min="0" max="999" value="0" style="width:70px" onchange="genPlanTargetChanged('priv')" oninput="genPlanTargetChanged('priv')"></label>
+<span class="muted" id="genPlanTargetInfo"></span>
+</div>
 <div class="toolbar"><b>أيام العمل:</b>
 <label><input type="checkbox" class="genWorkDay" value="0" checked onchange="previewGeneratedPlan()"> الأحد</label>
 <label><input type="checkbox" class="genWorkDay" value="1" checked onchange="previewGeneratedPlan()"> الاثنين</label>
@@ -966,7 +973,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-19";
+const APP_VERSION="2026.12.22-20";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5124,14 +5131,101 @@ function linkedSchoolRecords(supId){
   const linked=assignedForSupervisor(supId),keys=linkedKeys(linked);
   return allSchoolRecords().filter(r=>keys.has(r.external_key)||keys.has(r.data.school_name));
 }
-function openGeneratePlan(supId){
+/* استهداف المدارس لكل مشرف: نوعها وعددها حكومي/خاصة، محفوظ لكل مشرف */
+function genPlanTargetCounts(supId){
+  const linked=linkedSchoolRecords(supId);
+  const gov=linked.filter(r=>normSchoolType(r.data.school_type)==="حكومية").length;
+  return {total:linked.length,gov,priv:linked.length-gov};
+}
+function genPlanApplyTarget(t){
+  if(!$("genPlanSchoolKind")) return;
+  $("genPlanSchoolKind").value=t.schoolKind||"both";
+  $("genPlanTargetGov").value=t.targetGov||0;
+  $("genPlanTargetPriv").value=t.targetPriv||0;
+  $("genPlanTargetTotal").value=(t.targetGov||0)+(t.targetPriv||0);
+  genPlanTargetSyncDisabled();
+}
+function genPlanTargetSyncDisabled(){
+  const k=$("genPlanSchoolKind")?.value||"both";
+  if($("genPlanTargetGov")) $("genPlanTargetGov").disabled=(k==="private");
+  if($("genPlanTargetPriv")) $("genPlanTargetPriv").disabled=(k==="gov");
+}
+let genPlanTargetSaveTimer=null;
+function genPlanTargetChanged(field){
+  const kindEl=$("genPlanSchoolKind"),totEl=$("genPlanTargetTotal"),
+        govEl=$("genPlanTargetGov"),privEl=$("genPlanTargetPriv");
+  if(!kindEl) return;
+  let kind=kindEl.value,total=Math.max(0,Number(totEl.value)||0),
+      gov=Math.max(0,Number(govEl.value)||0),priv=Math.max(0,Number(privEl.value)||0);
+  if(field==="kind"){
+    if(kind==="gov"){ gov=total||gov; priv=0; }
+    else if(kind==="private"){ priv=total||priv; gov=0; }
+    total=gov+priv;
+  }else if(field==="total"){
+    if(kind==="gov"){ gov=total; priv=0; }
+    else if(kind==="private"){ priv=total; gov=0; }
+    else if(total>=gov){ priv=total-gov; }
+    else { gov=total; priv=0; }
+  }else if(field==="gov"){
+    if(kind==="private"){ gov=0; } total=gov+priv;
+  }else if(field==="priv"){
+    if(kind==="gov"){ priv=0; } total=gov+priv;
+  }
+  totEl.value=total; govEl.value=gov; privEl.value=priv;
+  genPlanTargetSyncDisabled();
+  clearTimeout(genPlanTargetSaveTimer);
+  genPlanTargetSaveTimer=setTimeout(()=>saveGenPlanTarget(),600);
+  previewGeneratedPlan();
+}
+function genPlanTargetLocal(supId){
+  try{ const v=JSON.parse(localStorage.getItem("planTarget:"+supId)||"null");
+    if(v&&typeof v==="object") return v; }catch(_){}
+  return null;
+}
+async function loadGenPlanTarget(supId){
+  const avail=genPlanTargetCounts(supId);
+  let t=genPlanTargetLocal(supId);
+  try{ const {data,error}=await sb.from("supervisor_plan_targets").select("*")
+      .eq("supervisor_id",supId).maybeSingle();
+    if(!error&&data) t={schoolKind:data.school_kind,targetGov:data.gov_count,targetPriv:data.private_count};
+  }catch(_){ /* الجدول قد لا يكون منشأ بعد؛ تُستخدم النسخة المحلية */ }
+  if(!t) t={schoolKind:"both",targetGov:avail.gov,targetPriv:avail.priv};
+  if(genPlanState.sup===supId){ genPlanApplyTarget(t); previewGeneratedPlan(); }
+}
+async function saveGenPlanTarget(){
+  const supId=genPlanState.sup; if(!supId||!$("genPlanSchoolKind")) return;
+  const t={schoolKind:$("genPlanSchoolKind").value,
+    targetGov:Math.max(0,Number($("genPlanTargetGov").value)||0),
+    targetPriv:Math.max(0,Number($("genPlanTargetPriv").value)||0)};
+  try{ localStorage.setItem("planTarget:"+supId,JSON.stringify(t)); }catch(_){}
+  try{ await sb.from("supervisor_plan_targets").upsert({supervisor_id:supId,
+    school_kind:t.schoolKind,target_total:t.targetGov+t.targetPriv,
+    gov_count:t.targetGov,private_count:t.targetPriv,
+    updated_by:currentUser.id,updated_at:new Date().toISOString()}); }catch(_){}
+}
+function genPlanSelectTarget(schools,o){
+  const gov=schools.filter(r=>normSchoolType(r.data.school_type)==="حكومية");
+  const priv=schools.filter(r=>normSchoolType(r.data.school_type)!=="حكومية");
+  const wantGov=o.schoolKind==="private"?0:o.targetGov;
+  const wantPriv=o.schoolKind==="gov"?0:o.targetPriv;
+  const picked=new Set([...gov.slice(0,wantGov),...priv.slice(0,wantPriv)]
+    .map(r=>r.external_key));
+  return {schools:schools.filter(r=>picked.has(r.external_key)),
+    availGov:gov.length,availPriv:priv.length,wantGov,wantPriv,
+    shortGov:Math.max(0,wantGov-gov.length),shortPriv:Math.max(0,wantPriv-priv.length)};
+}
+async function openGeneratePlan(supId){
   genPlanState.sup=supId||planTargetSup()||currentUser.id;
   genPlanState.excluded=new Set();
   $("genPlanType").value=planType||"weekly";
   $("genPlanDate").value=planAnchor||planDateStr(new Date());
   $("genPlanStatus").textContent="";
+  const avail=genPlanTargetCounts(genPlanState.sup);
+  const local=genPlanTargetLocal(genPlanState.sup);
+  genPlanApplyTarget(local||{schoolKind:"both",targetGov:avail.gov,targetPriv:avail.priv});
   $("genPlanModal").classList.remove("hidden");
   previewGeneratedPlan();
+  loadGenPlanTarget(genPlanState.sup);
 }
 function genPlanOptions(){
   const days=[...document.querySelectorAll(".genWorkDay:checked")].map(c=>Number(c.value));
@@ -5140,7 +5234,12 @@ function genPlanOptions(){
     perDay:Math.max(0,Number($("genPlanPerDay").value)||0),
     daysPerWeek:Math.min(7,Math.max(1,Number($("genPlanDaysPerWeek")?.value)||5)),
     maxSupPerDay:Math.max(0,Number($("genPlanMaxSupPerDay")?.value)||0),
-    sort:$("genPlanSort").value||"wilayat",rounds:Math.min(12,Math.max(1,Number($("genPlanRounds")?.value)||1)),goal:($("genPlanGoal").value||"").trim()||"زيارة إشرافية عامة"};
+    sort:$("genPlanSort").value||"wilayat",
+    schoolKind:$("genPlanSchoolKind")?.value||"both",
+    targetTotal:Math.max(0,Number($("genPlanTargetTotal")?.value)||0),
+    targetGov:Math.max(0,Number($("genPlanTargetGov")?.value)||0),
+    targetPriv:Math.max(0,Number($("genPlanTargetPriv")?.value)||0),
+    rounds:Math.min(12,Math.max(1,Number($("genPlanRounds")?.value)||1)),goal:($("genPlanGoal").value||"").trim()||"زيارة إشرافية عامة"};
 }
 
 function genPlanOtherSupervisors(supId){
@@ -5190,6 +5289,15 @@ function previewGeneratedPlan(){
         ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")
     : String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
         ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar"));
+  const target=genPlanSelectTarget(schools,o);
+  schools=target.schools;
+  genPlanState.target=target;
+  const tInfo=$("genPlanTargetInfo");
+  if(tInfo) tInfo.textContent="المتاح من مدارسه المرتبطة: حكومي "+target.availGov
+    +"، خاصة "+target.availPriv+" — المستهدف: "+(target.wantGov+target.wantPriv)
+    +" (حكومي "+target.wantGov+" + خاصة "+target.wantPriv+")، يُحفظ لهذا المشرف."
+    +(target.shortGov?" ⚠️ الحكومي المطلوب أكثر من المتاح بـ"+target.shortGov+".":"")
+    +(target.shortPriv?" ⚠️ الخاصة المطلوبة أكثر من المتاح بـ"+target.shortPriv+".":"");
   const totalRows=schools.length*o.rounds;
   const otherByDate=genPlanOtherSupervisors(supId);
   const dist=genPlanDistribute(totalRows,o,per,otherByDate);
@@ -5205,6 +5313,7 @@ function previewGeneratedPlan(){
   const overflow=dist.overflow;
   $("genPlanInfo").textContent="المشرف: "+profileName(supId,"")+" — مدارسه المرتبطة: "+linkedSchoolRecords(supId).length
     +(genPlanState.excluded.size?" (مستثنى "+genPlanState.excluded.size+")":"")
+    +" — المستهدف: "+schools.length+" مدرسة (حكومي "+target.wantGov+"، خاصة "+target.wantPriv+")"
     +" — الفترة: "+per.start+" إلى "+per.end+" — أيام التوزيع: "+useDays.length
     +" — جولات لكل مدرسة: "+o.rounds+" — حتى "+cap+" زيارة في اليوم"+ " — "+o.daysPerWeek+" أيام بالأسبوع"
     +(o.maxSupPerDay?" — حد المشرفين باليوم: "+o.maxSupPerDay:" — بلا حد للمشرفين باليوم")
@@ -5230,7 +5339,7 @@ function previewGeneratedPlan(){
         +'<button type="button" class="ghost" onclick="genPlanMove('+i+',1)" title="تأخير">⬇️</button>'
         +'<button type="button" class="danger" onclick="genPlanExclude('+i+')" title="استثناء/حذف من المعاينة">🗑️</button></td></tr>').join("")
       +"</tbody></table></div><p class='muted'>معاينة التوزيع قبل الاعتماد — اسحب أي بند وأفلته على يوم في الملخص التقويمي أو على بند آخر، أو انقله بأزرار اليوم السابق/التالي، أو عدّل تاريخه. أي تغيير في الخيارات يعيد التوليد فورًا. البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
-    : '<p class="error">لا مدارس مرتبطة متاحة لهذا المشرف (أو كلها مستثناة). اربطه بمدارسه أولًا أو أعد المستثناة.</p>');
+    : '<p class="error">لا مدارس مستهدفة متاحة لهذا المشرف ضمن النوع والعدد المحددين (أو كلها مستثناة). عدّل الاستهداف أو اربطه بمدارسه أولًا أو أعد المستثناة.</p>');
   const conflicts=genPlanConflicts();
   if(conflicts.some(Boolean)) $("genPlanStatus").textContent="⚠️ توجد بنود تخالف أيام التوزيع أو حد المشرفين باليوم؛ حرّكها قبل الحفظ.";
   else if(dist.unplaced) $("genPlanStatus").textContent="⚠️ تعذّر احترام الحدود لتوزيع كل البنود؛ زِد أيام التوزيع أو حد المشرفين باليوم.";
@@ -5301,6 +5410,7 @@ function genPlanExclude(i){ const r=genPlanState.rows[i]; if(!r) return;
 function genPlanRestore(key){ genPlanState.excluded.delete(key); previewGeneratedPlan(); }
 async function saveGeneratedPlan(){
   const supId=genPlanState.sup,o=genPlanOptions();
+  saveGenPlanTarget();
   if(supId!==currentUser.id&&!planManager()){ toast("لا يمكنك توليد خطة لمشرف آخر.",true); return; }
   if(!genPlanState.rows.length) return;
   if(genPlanConflicts().some(Boolean)){ toast("توجد بنود تخالف أيام التوزيع أو حد المشرفين باليوم؛ حرّكها في المعاينة قبل الحفظ.",true); return; }
@@ -5319,7 +5429,7 @@ async function saveGeneratedPlan(){
     }
     logActivity("plan_generate_linked",{supervisor_id:supId,period_type:o.type,
       period_start:plan.period_start,count:fresh.length,skipped:clean.length-fresh.length,
-      excluded:genPlanState.excluded.size,per_day:o.perDay,sort:o.sort,days_per_week:o.daysPerWeek,max_supervisors_per_day:o.maxSupPerDay});
+      excluded:genPlanState.excluded.size,per_day:o.perDay,sort:o.sort,days_per_week:o.daysPerWeek,max_supervisors_per_day:o.maxSupPerDay,school_kind:o.schoolKind,target_total:o.targetTotal,target_gov:o.targetGov,target_private:o.targetPriv});
     toast("وُلّدت خطة "+profileName(supId,"")+" من مدارسه المرتبطة: "+fresh.length+" بندًا جديدًا"
       +(clean.length-fresh.length?" (تخطّي "+(clean.length-fresh.length)+" موجودًا)":"")+" ✓");
     $("genPlanModal").classList.add("hidden");
@@ -6156,6 +6266,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-20":["استهداف المدارس في توليد الخطة صار لكل مشرف على حدة: تحديد نوع المدارس (حكومي، خاصة، حكومي وخاصة) وإجمالي المدارس المستهدفة وعدد الحكومي وعدد الخاصة بتزامن تلقائي بين الإجمالي والعددين، والاختيار من مدارس المشرف المرتبطة حسب الترتيب الحالي مع تنبيه إن تجاوز المطلوب المتاح ومعاينة فورية. تُحفظ إعدادات الاستهداف لكل مشرف وتُستدعى تلقائيًا عند توليد خطته."],
  "2026.12.22-19":["خيارات توزيع الخطة صارت أدق: حقل أيام التوزيع بالأسبوع يحدد كم يومًا من أيام العمل المختارة تُوزع عليه الزيارات، وحقل مرن لحد المشرفين المسموح خروجهم في اليوم الواحد يراعي خطط المشرفين الآخرين الموجودة في نفس التواريخ فلا يتجاوز الحد ويمتد التوزيع عند الحاجة مع تنبيه. معاينة التوزيع قبل الاعتماد صارت بملخص تقويمي مجمع بالأيام مع أسماء المشرفين الآخرين، ويمكن تحريك أي بند بالسحب والإفلات على يوم أو بند آخر أو بأزرار اليوم السابق/التالي أو تعديل تاريخه، ويُمنع الحفظ عند مخالفة الحدود."],
  "2026.12.22-18":["صلاحية مستقلة جديدة «استيراد ملف ربط مشرف بمدرسة» للأدمن أو من يُمنحها فقط، منفصلة عن صلاحية ربط المشرفين بالمدارس: زر استيراد الربط وقالب Excel محجوبان عمن لا يملكها، وحفظ الربط المستورد مرفوض في الواجهة وقاعدة البيانات، وصاحب صلاحية الاستيراد وحده يرى شاشة الاستيراد دون الربط اليدوي."],
  "2026.12.22-17":["تعطيل أدوات المطور لجميع المستخدمين: F12 واختصارات الفحص وعرض المصدر وقائمة السياق اليمنى معطّلة مع تنبيه عربي. الحماية الفعلية للبيانات تبقى بصلاحيات قاعدة البيانات."],
