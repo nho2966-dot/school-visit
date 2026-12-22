@@ -1024,7 +1024,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-27";
+const APP_VERSION="2026.12.22-28";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3719,6 +3719,7 @@ async function afterLogin(user){
       if(v) openVisit(v); else toast("الزيارة المطلوبة غير ظاهرة لحسابك أو غير موجودة.",true); } }
   if(isAdmin){ try{ const {data}=await sb.from("unlock_requests").select("*").eq("status","pending"); unlockRequests=data||[]; }catch(_){} renderDashboard(); }
   if(!profile?.must_change_password) maybeShowNameModal();
+  setTimeout(()=>maybeShowPlanReviewPopup(),600);
 }
 
 /* ربط الحزمة الاحترافية */
@@ -4487,6 +4488,7 @@ async function loadPlanData(){
     planItems=error?[]:(data||[]); if(error) console.warn("visit_plan_items:",error.message); }catch(_){ planItems=[]; }
   renderPlanReminders(); renderRegistryPlan();
   if(!$("planView")?.classList.contains("hidden")) renderPlan();
+  if(typeof maybeShowPlanReviewPopup==="function") setTimeout(()=>maybeShowPlanReviewPopup(),400);
 }
 function workdaysUntil(dateStr){ const today=planParseDate(planDateStr(new Date())),target=planParseDate(dateStr);
   if(!target||target<today) return -1; let n=0; const d=new Date(today);
@@ -4527,15 +4529,16 @@ function planReviewMessage(plan){
     +" (تبقّى "+(left===0?"اليوم آخر يوم":left===1?"يوم عمل واحد":left+" أيام عمل")
     +")، ولا تُعتمد قبل موافقته أو انتهاء المهلة.";
 }
-async function supervisorReviewDecision(planId,decision){
-  let note="";
-  if(decision==="changes_requested"){
+async function supervisorReviewDecision(planId,decision,noteArg){
+  let note=String(noteArg||"").trim();
+  if(decision==="changes_requested"&&!note){
     note=(prompt("اكتب ملاحظة التعديل المطلوب على الخطة:")||"").trim();
-    if(!note){ toast("اكتب ملاحظة التعديل أولًا.",true); return; } }
-  else if(!confirm("الموافقة على مسودة خطتك كما هي؟ بعدها يستطيع الأدمن اعتمادها.")) return;
+    if(!note){ toast("اكتب ملاحظة التعديل أولًا.",true); return false; } }
+  else if(decision==="approved"&&noteArg===undefined
+    &&!confirm("الموافقة على مسودة خطتك كما هي؟ بعدها يستطيع الأدمن اعتمادها.")) return false;
   const {data,error}=await sb.rpc("supervisor_review_plan",
     {p_plan_id:planId,p_decision:decision,p_note:note});
-  if(error){ toast("تعذّر تسجيل قرارك: "+error.message+" (تأكد من تشغيل step28)",true); return; }
+  if(error){ toast("تعذّر تسجيل قرارك: "+error.message+" (تأكد من تشغيل step28)",true); return false; }
   const plan=Array.isArray(data)?data[0]:data;
   if(plan) visitPlans=visitPlans.map(x=>x.id===plan.id?plan:x);
   logActivity(decision==="approved"?"plan_supervisor_approve":"plan_supervisor_changes",
@@ -4543,6 +4546,66 @@ async function supervisorReviewDecision(planId,decision){
   await notifyPlan(decision==="approved"?"plan_supervisor_approved":"plan_supervisor_changes",plan||{id:planId,supervisor_id:currentUser.id},{note});
   toast(decision==="approved"?"وافقت على الخطة وأُشعر الأدمن ✓":"أُرسل طلب التعديل وأُشعر الأدمن ✓");
   renderPlan(); renderRegistryPlan(); renderBulkApprove();
+  return true;
+}
+/* نافذة منبثقة عند فتح الموقع/تسجيل الدخول: لا تختفي إلا ببت المشرف في مسودة خطته */
+let planReviewPopupShownFor=new Set();
+function maybeShowPlanReviewPopup(){
+  if(!currentUser||!currentProfile?.is_active) return;
+  if($("planReviewModal")) return;
+  const pending=visitPlans.filter(pl=>pl.supervisor_id===currentUser.id&&planReviewAwaiting(pl))
+    .sort((a,b)=>String(a.review_deadline||"").localeCompare(String(b.review_deadline||"")));
+  if(!pending.length) return;
+  const plan=pending[0];
+  const items=planItems.filter(it=>it.plan_id===plan.id&&it.status!=="cancelled")
+    .sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
+  const left=reviewWorkdaysLeft(plan);
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const m=document.createElement("div"); m.id="planReviewModal";
+  m.className="modalOverlay no-print"; m.style.zIndex="99990";
+  m.setAttribute("role","alertdialog"); m.setAttribute("aria-modal","true");
+  m.setAttribute("aria-label","طلب موافقة على مسودة خطة الزيارات");
+  m.innerHTML='<div class="modalBox" style="width:min(920px,98vw);max-width:98vw">'
+    +'<h3 style="margin-top:0">👀 طلب موافقتك على مسودة خطة زياراتك</h3>'
+    +'<p>'+esc(planReviewMessage(plan))+'</p>'
+    +'<p class="muted">'+esc(PLAN_TYPE_LABEL[plan.period_type]||plan.period_type)
+    +' — الفترة: '+esc(plan.period_start)+' إلى '+esc(plan.period_end)
+    +' — بنود الخطة: '+items.length
+    +(pending.length>1?' — لديك '+pending.length+' مسودات بانتظار بتّك، تُعرض تباعًا.':"")
+    +'<br>هذه النافذة تظهر كلما فتحت الموقع، ولا تختفي إلا ببتّك: الموافقة أو طلب تعديل بملاحظة.</p>'
+    +'<div style="max-height:42vh;overflow:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>الهدف</th></tr></thead><tbody>'
+    +(items.length?items.map((it,i)=>"<tr><td>"+(i+1)+"</td><td>"+esc(it.visit_date)+"</td><td>"
+      +dayNames[planParseDate(it.visit_date).getDay()]+"</td><td>"+esc(it.school_name)+"</td><td>"
+      +esc(it.wilayat||"—")+"</td><td>"+esc(it.specialist_name||"—")+"</td><td>"
+      +(it.is_adhoc?"<span class='badge'>⚡ مستحدثة</span> ":"")+esc(it.goal||"—")+"</td></tr>").join("")
+      :'<tr><td colspan="7" class="muted">لا بنود في هذه المسودة.</td></tr>')
+    +'</tbody></table></div>'
+    +'<label style="display:block;margin-top:10px">ملاحظة التعديل المطلوب (لازمة عند طلب التعديل)'
+    +'<textarea id="planReviewNote" rows="3" style="width:100%" placeholder="اكتب ما تريد تعديله في الخطة..."></textarea></label>'
+    +'<p id="planReviewStatus" class="muted" role="status"></p>'
+    +'<div class="actions">'
+    +'<button type="button" id="planReviewApprove">✅ أوافق على الخطة</button>'
+    +'<button type="button" class="secondary" id="planReviewChanges">✏️ طلب تعديل بالملاحظة</button>'
+    +'</div></div>';
+  document.body.appendChild(m);
+  planReviewPopupShownFor.add(plan.id);
+  const decide=async decision=>{
+    const note=$("planReviewNote")?.value||"";
+    if(decision==="changes_requested"&&!note.trim()){
+      $("planReviewStatus").textContent="اكتب ملاحظة التعديل المطلوب أولًا.";
+      $("planReviewNote")?.focus(); return; }
+    $("planReviewApprove").disabled=true; $("planReviewChanges").disabled=true;
+    $("planReviewStatus").textContent="جارٍ تسجيل قرارك...";
+    const ok=await supervisorReviewDecision(plan.id,decision,note);
+    if(ok){ m.remove(); setTimeout(()=>maybeShowPlanReviewPopup(),300); }
+    else{ $("planReviewApprove").disabled=false; $("planReviewChanges").disabled=false;
+      $("planReviewStatus").textContent="تعذّر تسجيل القرار؛ حاول مرة أخرى."; }
+  };
+  $("planReviewApprove").onclick=()=>decide("approved");
+  $("planReviewChanges").onclick=()=>decide("changes_requested");
+  m.addEventListener("keydown",e=>{ if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); } },true);
+  m.addEventListener("click",e=>{ if(e.target===m){ e.preventDefault(); e.stopPropagation(); } },true);
+  setTimeout(()=>$("planReviewApprove")?.focus(),60);
 }
 async function sendPlanForSupervisorReview(plan){
   const deadline=addWorkdays(planDateStr(new Date()),5);
@@ -7116,6 +7179,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-28":["طلب موافقة المشرف على مسودة خطته صار يظهر كنافذة منبثقة أول ما يفتح الموقع أو يسجل الدخول، تعرض بنود المسودة وعدًا تنازليًا لمهلة 5 أيام عمل، ولا تختفي في المرات القادمة إلا بالبت: الموافقة على الخطة أو طلب تعديل بملاحظة."],
  "2026.12.22-27":["عند توليد خطة جماعية تظهر المسودة للمشرف لمراجعتها والموافقة عليها قبل الاعتماد، ويُمنح 5 أيام عمل للموافقة مع عد تنازلي ورسالة حالة واضحة. يستطيع الموافقة أو طلب تعديل بملاحظة، وبعد موافقته أو انتهاء المهلة يستطيع الأدمن أو صاحب صلاحية الاعتماد اعتماد الخطة، مع إشعارات للطرفين. يحتاج تشغيل step28-plan-supervisor-review.sql مرة واحدة."],
  "2026.12.22-26":["في التوليد العام لخطة كل المشرفين صار تحديد عدد المدارس المستهدف زيارتها لكل مشرف قبل توليد الخطة من جدول واحد: الإجمالي والحكومي والخاصة ونوع المدارس لكل مشرف، تتزامن وتُحفظ وتُستخدم فورًا في المعاينة. وأضيفت معاينة PDF خطة كل مشرف وإرساله بالإيميل للمشرف أو مشاركته قبل اعتمادها، دون اعتماد تلقائي."],
  "2026.12.22-25":["ترشيح ذكي للمدارس المستهدفة في توليد خطة مشرف واحد وكل المشرفين: درجة أولوية 0–100 لكل مدرسة من زياراتها السابقة وتقييمها، فالمدارس التي لم تُزر أبدًا ومتدنية الزيارات أعلى أولوية، ثم قدم آخر زيارة وانخفاض آخر تقييم للأخصائي أو المدرسة الخاصة وتراجع اتجاهه والتوصيات المتأخرة وتجاوز موعد الزيارة القادمة. تظهر شارات بصرية وسبب الترشيح بمؤشراته بجانب كل مدرسة، والفرز الافتراضي بالأولوية مع مفاضلة عادلة بين الولايات واختيار الأعلى أولوية ضمن مستهدف كل مشرف حكومي/خاصة، وتنبيه بالمدارس المنسية منذ أكثر من 6 أشهر، وموازنة عبء المشرفين في التوليد الجماعي بتقديم الأقل عبئًا."],
