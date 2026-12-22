@@ -852,6 +852,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 "use strict";
 const SUPABASE_URL = "https://krfpzytyjxwyaulplrrx.supabase.co";
@@ -936,7 +937,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-5";
+const APP_VERSION="2026.12.22-6";
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -2584,7 +2585,158 @@ function visitReportHtml(v,filter){
     +(filter?"":sig("توقيع مدير المدرسة",d.signatures?.sig2,d.sig2name,d.sig2date))+'</div>';
   return h+(window.logosFooterHtml?logosFooterHtml():"")+"</div>";
 }
+/* ===== توليد PDF برسم Canvas مباشرة =====
+   html2canvas يعكس النص العربي في Safari/iPhone (يقطّع الحروف ويرسمها بترتيب معكوس)،
+   بينما fillText الأصلي في المتصفح يشكّل العربية ويرتّبها صحيحًا في كل المتصفحات.
+   لذلك يُرسم التقرير هنا مباشرة: شريط شعارات، عنوان، جداول، فواصل صفحات A4. */
+function pdfLoadImg(src){ return new Promise(res=>{ if(!src)return res(null);
+  const img=new Image(); img.onload=()=>res(img); img.onerror=()=>res(null); img.src=src; }); }
+async function generateVisitPdfCanvas(v,filter){
+  const JSPDF=window.jspdf?.jsPDF||window.jsPDF;
+  if(!JSPDF) throw new Error("مكتبة PDF غير محملة (تحقق من الاتصال بالإنترنت)");
+  const d=v.form_data||{},vsecs=visitSections(v),secs=sectionPcts(d,vsecs),priv=visitTypeOf(v)==="school";
+  const W=1240,H=1754,M=64,CW=W-2*M,BOTTOM=H-96;
+  const FONT="'Tahoma','Segoe UI',Arial,sans-serif";
+  const pages=[]; let cv,ctx,y;
+  function newPage(){ cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+    ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H);
+    ctx.textBaseline="top"; y=M-14; pages.push(cv); }
+  function ensure(h){ if(y+h>BOTTOM){ newPage(); return true; } return false; }
+  function wrap(text,maxW,font){ ctx.font=font; const words=String(text??"").split(/\s+/).filter(Boolean);
+    if(!words.length)return [""];
+    const lines=[]; let line="";
+    for(const w of words){ const t=line?line+" "+w:w;
+      if(ctx.measureText(t).width<=maxW||!line) line=t;
+      else { lines.push(line); line=w; }
+      while(ctx.measureText(line).width>maxW&&line.length>1){ let i=line.length-1;
+        while(i>1&&ctx.measureText(line.slice(0,i)).width>maxW)i--;
+        lines.push(line.slice(0,i)); line=line.slice(i); } }
+    if(line)lines.push(line); return lines; }
+  /* سطر عربي واحد: fillText يشكّله ويرتّبه أصليًا؛ align: right|center|left وx نقطة الارتكاز */
+  function drawLine(text,x,yy,font,color,align){ ctx.font=font; ctx.fillStyle=color||"#111";
+    ctx.direction="rtl"; ctx.textAlign=align||"right"; ctx.fillText(String(text??""),x,yy); }
+  function drawWrapped(text,xRight,maxW,font,color,lh,align){
+    const lines=wrap(text,maxW,font);
+    lines.forEach((ln,i)=>drawLine(ln,align==="center"?xRight-maxW/2:xRight,y+i*lh,font,color,align||"right"));
+    return lines.length*lh; }
+  /* جدول RTL: العمود الأول في اليمين. cols=[{w:نسبة,align,bold,bg}] وrows=[[خلية,...]] الخلية نص أو {t,sub} */
+  function table(cols,rows,fs){ fs=fs||27; const lh=Math.round(fs*1.55),pad=16;
+    const widths=cols.map(c=>Math.round(CW*c.w));
+    for(const row of rows){
+      const cells=row.map((cell,ci)=>{ const c=cols[ci],maxW=widths[ci]-2*pad;
+        const main=wrap(typeof cell==="object"?cell.t:cell,maxW,(c.bold?"700 ":"")+fs+"px "+FONT);
+        const sub=(typeof cell==="object"&&cell.sub)?wrap(cell.sub,maxW,"700 "+(fs-3)+"px "+FONT):[];
+        return {main,sub}; });
+      const rh=Math.max(...cells.map(c=>(c.main.length+c.sub.length)*lh))+pad*1.4;
+      ensure(rh);
+      let xRight=W-M;
+      cells.forEach((cell,ci)=>{ const c=cols[ci],w=widths[ci],x=xRight-w;
+        if(c.bg){ ctx.fillStyle=c.bg; ctx.fillRect(x,y,w,rh); }
+        ctx.strokeStyle="#c9c9c9"; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,rh);
+        let ty=y+pad*0.7;
+        cell.main.forEach(ln=>{ drawLine(ln,c.align==="center"?x+w/2:xRight-pad,ty,
+          (c.bold?"700 ":"")+fs+"px "+FONT,"#111",c.align||"right"); ty+=lh; });
+        cell.sub.forEach(ln=>{ drawLine(ln,xRight-pad,ty,"700 "+(fs-3)+"px "+FONT,"#8a6100","right"); ty+=lh; });
+        xRight=x; });
+      y+=rh; }
+    y+=10; }
+  function sectionHead(text){ ensure(150);
+    ctx.fillStyle="#0b3d5c"; const hh=58;
+    ctx.beginPath(); ctx.roundRect(M,y,CW,hh,10); ctx.fill();
+    drawLine(text,W-M-18,y+11,"700 29px "+FONT,"#fff","right"); y+=hh+12; }
+  newPage();
+  /* شريط الشعارات الأبيض: الوزارة يمينًا والشعار الثاني يسارًا */
+  try{ const srcs=window.barLogoSrcs?window.barLogoSrcs():{oh:{},right:"",left:""};
+    const rImg=(srcs.oh.enabled!==false)?await pdfLoadImg(srcs.right):null;
+    const lImg=await pdfLoadImg(srcs.left);
+    if(rImg||lImg){ const maxH=118; let usedH=0;
+      const drawLogo=(img,side,maxW)=>{ if(!img)return;
+        const s=Math.min(maxW/img.naturalWidth,maxH/img.naturalHeight,1.6);
+        const w=img.naturalWidth*s,h=img.naturalHeight*s;
+        ctx.drawImage(img,side==="right"?W-M-w:M,y,w,h); usedH=Math.max(usedH,h); };
+      drawLogo(rImg,"right",560); drawLogo(lImg,"left",420);
+      y+=usedH+16; ctx.strokeStyle="#d7e0e8"; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(M,y); ctx.lineTo(W-M,y); ctx.stroke(); y+=22; }
+    const extra=window.extraLogos?window.extraLogos("report"):[];
+    for(const l of extra){ const img=await pdfLoadImg(l.src); if(!img)continue;
+      const s=Math.min(360/img.naturalWidth,100/img.naturalHeight,1.6);
+      const w=img.naturalWidth*s,h=img.naturalHeight*s; ensure(h+16);
+      ctx.drawImage(img,l.align==="left"?M:l.align==="right"?W-M-w:(W-w)/2,y,w,h); y+=h+16; }
+  }catch(_){ /* الشعارات تحسينية لا توقف التقرير */ }
+  const secNames=filter?[...filter].map(k=>k==="recs"?"خطة المتابعة والتوصيات":(vsecs[k]?.[0]||"")):[];
+  const title=filter?("تقرير "+(secNames.length===1?"قسم: "+secNames[0]:"أقسام مختارة"))
+    :(priv?"استمارة زيارة مدرسية — مدرسة خاصة":"استمارة زيارة أخصائي الأنظمة المدرسية");
+  y+=drawWrapped(title,W-M,CW,"700 40px "+FONT,"#0b3d5c",58,"center")+8;
+  if(filter){ const meta=[["المدرسة",v.school_name||d.f_1_0],["الولاية",d.f_1_3],
+      ["تصنيف المدرسة",schoolTypeOfVisit(v)],
+      [priv?"مسؤول الأنظمة / منسق البوابة":"أخصائي الأنظمة",v.specialist_name||d.f_2_0],
+      ["المشرف القائم بالزيارة",d.f_0_3],["تاريخ الزيارة",v.visit_date||d.f_0_2],
+      ["العام الدراسي",d.f_0_0],["رقم الزيارة",d.f_0_1]]
+      .filter(([,x])=>String(x||"").trim());
+    if(meta.length)table([{w:.32,bold:true,bg:"#eef4f8"},{w:.68}],meta,26); }
+  ensure(84); ctx.fillStyle="#eef4f8"; ctx.strokeStyle="#c9d8e2"; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.roundRect(M,y,CW,64,12); ctx.fill(); ctx.stroke();
+  drawLine("النقاط: "+(v.total_score??"")+" — النسبة: \u2066"+(v.percentage??"")+"%\u2069 — التقييم: "+(v.rating||""),
+    W/2,y+15,"700 29px "+FONT,"#111","center"); y+=84;
+  vsecs.forEach((sec,si)=>{ if(filter&&!filter.has(si))return;
+    if(si===3&&Array.isArray(d.secondments)&&d.secondments.length){
+      sectionHead(sec[0]);
+      table([{w:.16,align:"center",bold:true,bg:"#eef4f8"},{w:.30,bg:"#eef4f8",bold:true},
+             {w:.16,align:"center",bg:"#eef4f8",bold:true},{w:.20,align:"center",bg:"#eef4f8",bold:true},
+             {w:.18,bg:"#eef4f8",bold:true}],
+        [["النوع","المدرسة المنتدب إليها","الولاية","الأعوام الدراسية","ملاحظات"]],25);
+      table([{w:.16,align:"center",bold:true},{w:.30},{w:.16,align:"center"},{w:.20,align:"center"},{w:.18}],
+        d.secondments.map(x=>[x.type||"",x.school||"",x.wilayat||"",(x.years||[]).join("، "),x.notes||""]),25);
+      return; }
+    const rows=sec[1].map((it,ii)=>{ const val=d["f_"+si+"_"+ii];
+      if(val===undefined||val===null||String(val).trim()==="")return null;
+      const r=reasonText(itemReason(d,si,ii));
+      return [{t:it[0],sub:r?"سبب عدم التفعيل الكامل: "+r:""},String(val)]; }).filter(Boolean);
+    const ev=d.evidence?.[si];
+    if(!rows.length&&!ev)return;
+    sectionHead(sec[0]+(secs[si]!==null&&sec[1].some(it=>it[1]==="duty"||it[1]==="check")?" — \u2066"+secs[si]+"%\u2069":""));
+    if(rows.length)table([{w:.72},{w:.28,align:"center",bold:true}],rows,27);
+    if(ev){ ensure(90); y+=drawWrapped("الأدلة والشواهد: "+ev,W-M,CW,"27px "+FONT,"#111",42)+10; } });
+  if(d.recommendations?.length&&(!filter||filter.has("recs"))){
+    sectionHead("خطة المتابعة والتوصيات");
+    table([{w:.46},{w:.20},{w:.17,align:"center"},{w:.17,align:"center"}],
+      d.recommendations.map(r=>[r.text||"",r.owner||"",r.due||"",r.status||""]),25); }
+  if(!filter&&(d.final_recommendation||d.next_visit_date)){ ensure(100);
+    y+=drawWrapped("التوصية الختامية: "+(d.final_recommendation||"")
+      +(d.next_visit_date?" — الزيارة القادمة: "+d.next_visit_date:""),W-M,CW,"27px "+FONT,"#111",42)+12; }
+  /* التوقيعات */
+  const sigs=[["توقيع المشرف القائم بالزيارة",d.signatures?.sig1,d.sig1name||d.f_0_3,d.sig1date]];
+  if(!filter)sigs.push(["توقيع مدير المدرسة",d.signatures?.sig2,d.sig2name,d.sig2date]);
+  ensure(300); y+=16;
+  const sigW=CW/sigs.length;
+  for(let i=0;i<sigs.length;i++){ const [label,imgSrc,name,date]=sigs[i];
+    const cx=W-M-sigW*i-sigW/2;
+    drawLine(label,cx,y,"700 27px "+FONT,"#111","center");
+    const img=await pdfLoadImg(imgSrc);
+    if(img){ const s=Math.min((sigW-40)/img.naturalWidth,120/img.naturalHeight);
+      const w=img.naturalWidth*s,h=img.naturalHeight*s; ctx.drawImage(img,cx-w/2,y+46,w,h); }
+    if(name)drawLine(name,cx,y+176,"27px "+FONT,"#111","center");
+    if(date)drawLine(date,cx,y+218,"25px "+FONT,"#444","center"); }
+  y+=270;
+  try{ const foot=window.extraLogos?window.extraLogos("footer"):[];
+    for(const l of foot){ const img=await pdfLoadImg(l.src); if(!img)continue;
+      const s=Math.min(360/img.naturalWidth,100/img.naturalHeight,1.6);
+      const w=img.naturalWidth*s,h=img.naturalHeight*s; ensure(h+16);
+      ctx.drawImage(img,l.align==="left"?M:l.align==="right"?W-M-w:(W-w)/2,y,w,h); y+=h+16; }
+  }catch(_){}
+  pages.forEach((p,i)=>{ const c=p.getContext("2d"); c.font="24px "+FONT; c.fillStyle="#6e6e6e";
+    c.direction="ltr"; c.textAlign="center"; c.textBaseline="top";
+    c.fillText((i+1)+" / "+pages.length,W/2,H-62); });
+  const pdf=new JSPDF({unit:"mm",format:"a4",orientation:"portrait"});
+  pages.forEach((p,i)=>{ if(i)pdf.addPage();
+    pdf.addImage(p.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297); });
+  return pdf.output("blob");
+}
 async function generateVisitPdf(v,filter){
+  try{ return await generateVisitPdfCanvas(v,filter); }
+  catch(e){ console.error("canvas pdf",e); return generateVisitPdfHtml2canvas(v,filter); }
+}
+async function generateVisitPdfHtml2canvas(v,filter){
   if(typeof html2pdf==="undefined") throw new Error("مكتبة توليد PDF غير محملة (تحقق من الاتصال بالإنترنت)");
   /* إطار معزول بعرض A4 ثابت: لا تتأثر أبعاد التقرير بشاشة الجوال ولا بقواعد CSS الخاصة بها،
      والإزاحة فيزيائية يسارًا حتى لا ينعكس الاتجاه في صفحة RTL. */
@@ -4781,6 +4933,8 @@ function barLogosHtml(forReport){ const {oh,right,left}=barLogoSrcs(); let h="";
   const lImg=left?'<div class="barLogoL" style="order:2;margin-right:auto;margin-left:0;--bw:'+(oh.leftWidth||220)+'px;--bh:'+(oh.leftHeight||72)+'px"><img src="'+left+'" alt="الشعار الأيسر"'+(forReport?' style="width:auto;height:auto;max-width:'+Math.min(oh.leftWidth||220,300)+'px;max-height:'+(oh.leftHeight||72)+'px;object-fit:contain;display:block"':"")+"></div>":"";
   if(rImg||lImg)h='<div class="barLogos"'+(forReport?' style="direction:rtl;display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:16px;width:100%;box-sizing:border-box"':"")+">"+rImg+lImg+"</div>";
   return h; }
+window.barLogoSrcs=barLogoSrcs;
+window.extraLogos=function(place){ return logos().filter(l=>l.enabled!==false&&l.place===place).sort((x,y)=>(x.order||0)-(y.order||0)); };
 window.logosReportHtml=function(){
   let inner=barLogosHtml(true);
   const extra=logoRow("report",true); if(extra)inner+='<div style="margin-top:6px">'+extra+"</div>";
@@ -4911,16 +5065,27 @@ window.deleteCustomTheme=async function(id){ if(!confirm("حذف هذا الثي
 
 function logoTotalKb(){ const oh=officialHeader();
   return Math.round((logos().reduce((s,l)=>s+(l.src?l.src.length:0),0)+(oh.src?oh.src.length:0)+(oh.leftSrc?oh.leftSrc.length:0))*0.75/1024); }
+async function verifyLogoSaved(side){ try{
+    const {data,error}=await sb.from("form_config").select("config").eq("id",1).maybeSingle();
+    if(error||!data)return false;
+    const oh=data.config?.appearance?.officialHeader||{};
+    return side==="left"?!!oh.leftSrc:!!oh.src;
+  }catch(_){ return false; } }
 async function onBarLogoFile(e,side){ const f=(e.target.files||[])[0]; if(!f)return;
   toast("⏳ جارٍ ضغط الشعار..."); try{ const src=await compressLogo(f); const oh=officialHeader();
     if(side==="right"){ oh.src=src; oh.enabled=true; } else { oh.leftSrc=src; oh.leftEnabled=true; }
     renderLogos(); renderAppearance();
-    toast("أُضيف الشعار — اضبط الحجم ثم اضغط حفظ الشعارات لتطبيقه على الجميع ✓");
+    toast("⏳ أُضيف الشعار — جارٍ حفظه وتطبيقه على الجميع...");
+    const ok=await saveAppConfig(side==="left"?"إضافة الشعار الأيسر":"استبدال شعار الوزارة");
+    if(ok){ const saved=await verifyLogoSaved(side);
+      toast(saved?"حُفظ الشعار وظهر في الشريط الأبيض ✓":"حُفظ، لكن تعذّر التحقق من ظهوره — حدّث الصفحة",!saved); }
+    renderLogos(); renderAppearance();
   }catch(_){ toast("تعذّرت قراءة الصورة: "+f.name,true); } e.target.value=""; }
-window.restoreMinistryLogo=function(){ const oh=officialHeader(); delete oh.src; oh.enabled=true;
-  renderLogos(); renderAppearance(); toast("استُعيد شعار الوزارة الافتراضي — احفظ لتطبيقه على الجميع"); };
-window.deleteLeftLogo=function(){ if(!confirm("حذف الشعار الأيسر؟"))return; const oh=officialHeader();
-  delete oh.leftSrc; renderLogos(); renderAppearance(); toast("حُذف الشعار الأيسر — احفظ لتطبيقه على الجميع"); };
+window.restoreMinistryLogo=async function(){ const oh=officialHeader(); delete oh.src; oh.enabled=true;
+  renderLogos(); renderAppearance(); await saveAppConfig("استعادة شعار الوزارة الافتراضي"); renderLogos(); };
+window.deleteLeftLogo=async function(){ if(!confirm("حذف الشعار الأيسر؟"))return; const oh=officialHeader();
+  delete oh.leftSrc; renderLogos(); renderAppearance();
+  await saveAppConfig("حذف الشعار الأيسر"); renderLogos(); renderAppearance(); };
 function renderLogoList(){
   const box=$("logoList"); if(!box)return;
   const tot=$("logoTotal"); if(tot)tot.textContent="عدد الشعارات: "+logos().length+" — الحجم التقريبي: "+logoTotalKb()+"KB";
@@ -4958,11 +5123,13 @@ async function compressLogo(file){
   const cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
   const cv=document.createElement("canvas"); cv.width=cw;cv.height=ch;
   cv.getContext("2d").drawImage(src,0,0,cw,ch);
-  let out=cv.toDataURL("image/webp",0.88);
-  if(out.length>260000)out=cv.toDataURL("image/webp",0.7);
+  const enc=(c,q)=>{ const u=c.toDataURL("image/webp",q);
+    return u.startsWith("data:image/webp")?u:c.toDataURL("image/png"); };
+  let out=enc(cv,0.88);
+  if(out.length>260000)out=enc(cv,0.7);
   if(out.length>260000){ const c2=document.createElement("canvas");
     c2.width=Math.round(cw/2);c2.height=Math.round(ch/2);
-    c2.getContext("2d").drawImage(cv,0,0,c2.width,c2.height); out=c2.toDataURL("image/webp",0.8); }
+    c2.getContext("2d").drawImage(cv,0,0,c2.width,c2.height); out=enc(c2,0.8); }
   return out;
 }
 async function onLogoFiles(e){
@@ -5181,6 +5348,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-6":["إصلاح انعكاس النص العربي في PDF على الجوال: يُرسم التقرير الآن مباشرة بتشكيل عربي أصلي من المتصفح بدل html2canvas، بعرض A4 كامل وشعار الوزارة يمينًا والشعار الثاني يسارًا وفواصل صفحات سليمة. والشعار الأيسر يُحفظ تلقائيًا فور إرفاقه مع التحقق من حفظه، فيظهر في الموقع والتقارير وPDF دون انتظار زر الحفظ."],
  "2026.12.22-5":["إصلاح PDF الزيارة المرسل آليًا والمشارك: يُولَّد الآن داخل إطار معزول بعرض A4 ثابت بصرف النظر عن شاشة الجوال، باتجاه RTL صحيح وشعار وزارة يمينًا في الشريط الأبيض ونص كامل غير مقطوع وفواصل صفحات سليمة."],
  "2026.12.22-4":["إصلاح permission denied for table visits عند الإرسال الآلي: الإرسال الفوري من الواجهة يعمل بعميل المستخدم الحالي أدمنًا أو صاحب زيارة، والجدولة بمفتاح الخدمة، مع ملف step19 لمنح service_role صلاحيات الجداول والتسلسلات وBucket التقارير."],
  "2026.12.22-3":["زر إرسال الزيارة بالإيميل صار إرسالًا آليًا عبر النظام مع إرفاق PDF في الاستمارة والسجل وبعد الحفظ ونافذة المشاركة، مع تأكيد قبل الإرسال وعرض النتيجة، وحذف ملاحظة الإرفاق اليدوي."],
