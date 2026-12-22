@@ -1423,3 +1423,16 @@ create policy visit_plan_items_insert on public.visit_plan_items for insert
 
 select column_name from information_schema.columns
 where table_schema='public' and table_name='visit_plan_items' and column_name='is_adhoc';
+
+-- صلاحية «الاطلاع على كامل خطة الزيارات» (view_full_plan): اطلاع فقط، منفصلة عن الإدارة/الاعتماد
+-- كل مشرف يرى خطته فقط ما لم يُمنح هذه الصلاحية (أو إدارة/اعتماد الخطة، أو مشرف أول لفريقه)
+create or replace function public.can_view_plan(owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (
+    owner = auth.uid()
+    or public.is_admin()
+    or public.has_perm('view_full_plan')
+    or public.has_perm('manage_visit_plan')
+    or public.has_perm('approve_visit_plan')
+    or (public.has_perm('viewTeam') and public.is_team_lead_of(owner)));
+$$;
