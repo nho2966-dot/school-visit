@@ -964,7 +964,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-15";
+const APP_VERSION="2026.12.22-16";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2420,7 +2420,7 @@ async function uploadPending(visitId){
   for(const f of pendingFiles){
     const path=visitId+"/"+Date.now()+"_"+f.name.replace(/[^\w.\-]+/g,"_");
     const {error}=await sb.storage.from("visit-evidence").upload(path,f,{contentType:f.type||undefined});
-    if(error){ toast("تعذّر رفع "+f.name+": "+error.message+" (تأكد من تشغيل ملف SQL الشامل لإنشاء مخزن الشواهد)",true); continue; }
+    if(error){ toast("تعذّر رفع "+f.name+": "+error.message,true); continue; }
     currentAttachments.push({path,name:f.name,size:f.size,type:f.type});
   }
   pendingFiles=[]; renderAttachments();
@@ -2526,6 +2526,15 @@ function visitSummaryText(v){
 }
 function currentVisitObject(){ if(currentVisit) return {...currentVisit,form_data:collectForm()};
   const d=collectForm(),s=score(); return {school_name:d.f_1_0,specialist_name:d.f_2_0,visit_date:d.f_0_2,total_score:s.tot,percentage:s.cnt?s.pct:null,rating:s.rating,form_data:d}; }
+function arabicDbError(msg){
+  const m=String(msg||"");
+  if(/only send.*own email|verify a domain|domain is not verified|onboarding@resend/i.test(m))
+    return "خدمة البريد التجريبية لا ترسل إلا لبريد صاحب الحساب؛ إرسال التقرير لبريد الأخصائي يحتاج توثيق نطاق في Resend من الأدمن";
+  if(/row-level security|permission denied/i.test(m))
+    return "لا تملك صلاحية تنفيذ هذا الإجراء على هذه الزيارة، أو انتهت فترة السماحية";
+  if(/Resend HTTP|api\.resend/i.test(m)) return "تعذّر الاتصال بخدمة البريد، حاول مرة أخرى بعد قليل";
+  return m;
+}
 async function emailVisit(v){ v=v||currentVisitObject();
   if(!(APP_CONFIG.settings.features.specialistEmail&&hasPerm("specialistEmail"))){
     toast("إرسال الزيارة بالإيميل غير مفعّل لحسابك.",true); return; }
@@ -2563,7 +2572,7 @@ async function emailVisit(v){ v=v||currentVisitObject();
   }catch(e){
     await loadVisits().catch(()=>{});
     if($("registryView")&&!$("registryView").classList.contains("hidden")) renderVisits();
-    await copyFallback("تعذّر الإرسال الآلي: "+e.message);
+    await copyFallback("تعذّر الإرسال الآلي: "+arabicDbError(e.message));
   }
 }
 async function copySummary(v){ v=v||currentVisitObject();
@@ -2950,7 +2959,7 @@ async function uploadVisitReportPdf(v,force,preBlob){
     if(error) throw error;
     Object.assign(v,data); return true;
   }catch(e){ console.error(e);
-    toast("حُفظت الزيارة، لكن تعذّر حفظ PDF للإرسال الآلي: "+e.message+" — تأكد من تشغيل step18-auto-email.sql في Supabase.",true);
+    toast("حُفظت الزيارة، لكن تعذّر حفظ PDF للإرسال الآلي: "+arabicDbError(e.message),true);
     return false; }
 }
 async function generateMissingReportPdfs(){
@@ -3249,7 +3258,7 @@ async function deleteVisit(id){
   const snapshot={visit_id:id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",visit_number:v.form_data?.f_0_1||"",owner_id:v.supervisor_id};
   await createVisitNotification("visit_delete",snapshot);
   const {error}=await sb.from("visits").update({deleted_at:new Date().toISOString(),deleted_by:currentUser.id}).eq("id",id);
-  if(error){ toast("تعذّر الحذف: "+error.message+" (تأكد من تشغيل step13-visit-updates.sql)",true); return; }
+  if(error){ toast("تعذّر الحذف: "+arabicDbError(error.message),true); return; }
   await logActivity("visit_delete",snapshot);
   toast("نُقلت الزيارة إلى سلة المحذوفات ✓ وسُجّل الإشعار في النظام.");
   if(currentVisit?.id===id){ currentVisit=null; show("registryView"); }
@@ -3259,7 +3268,7 @@ async function deleteVisit(id){
 async function approveVisit(v){ if(!v||!hasPerm("approve")) return;
   const comment=prompt("تعليق المدير على الاعتماد (اختياري):","")??null; if(comment===null) return;
   const {error}=await sb.from("visits").update({status:"approved",approved_by:currentUser.id,approved_at:new Date().toISOString(),admin_comment:comment}).eq("id",v.id);
-  if(error){ toast("تعذّر الاعتماد: "+error.message+" (تأكد من تشغيل ملف SQL الشامل)",true); return; }
+  if(error){ toast("تعذّر الاعتماد: "+error.message,true); return; }
   toast("اعتُمدت الزيارة وقُفلت ✓"); await logActivity("visit_approve",{visit_id:v.id,school:v.school_name,owner_id:v.supervisor_id});
   await createVisitNotification("visit_approve",{visit_id:v.id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",owner_id:v.supervisor_id});
   await loadVisits(); if(currentVisit?.id===v.id) openVisit(visits.find(x=>x.id===v.id)); }
@@ -3274,7 +3283,7 @@ async function unapproveVisit(v){ if(!v||!hasPerm("unapprove")||visitStatus(v)!=
   const patch={status:"submitted",approved_by:null,approved_at:null};
   if(grantUnlock) patch.unlock_until=new Date(Date.now()+APP_CONFIG.settings.unlockHours*3600000).toISOString();
   const {error}=await sb.from("visits").update(patch).eq("id",v.id);
-  if(error){ toast("تعذّر إلغاء الاعتماد: "+error.message+" (تأكد من تشغيل step13-visit-updates.sql)",true); return; }
+  if(error){ toast("تعذّر إلغاء الاعتماد: "+error.message,true); return; }
   const snapshot={visit_id:v.id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",visit_number:v.form_data?.f_0_1||"",owner_id:v.supervisor_id,reason:reason.trim(),unlock_granted:grantUnlock};
   await logActivity("visit_unapprove",snapshot);
   await createVisitNotification("visit_unapprove",snapshot);
@@ -3284,7 +3293,7 @@ async function unapproveVisit(v){ if(!v||!hasPerm("unapprove")||visitStatus(v)!=
 async function requestUnlock(v){ if(!v) return;
   const reason=prompt("سبب طلب فتح الزيارة المقفلة (سيصل للمدير):"); if(!reason?.trim()) return;
   const {error}=await sb.from("unlock_requests").insert({visit_id:v.id,requested_by:currentUser.id,reason:reason.trim()});
-  if(error){ toast("تعذّر إرسال الطلب: "+error.message+" (تأكد من تشغيل ملف SQL الشامل)",true); return; }
+  if(error){ toast("تعذّر إرسال الطلب: "+error.message,true); return; }
   toast("أُرسل طلب الفتح للمدير ✓"); logActivity("unlock_request",{visit_id:v.id}); }
 async function saveVisit(){
   if(readOnly) return;
@@ -3462,8 +3471,8 @@ async function saveSupervisorRow(id){
   let {error}=await sb.from("profiles").update(patch).eq("id",id);
   if(error&&/phone|column/i.test(error.message)){ delete patch.phone;
     ({error}=await sb.from("profiles").update(patch).eq("id",id));
-    if(!error) toast("حُفظت البيانات، لكن رقم الهاتف يحتاج تشغيل step11-credentials.sql في Supabase.",true); }
-  if(error){ toast("تعذّر الحفظ: "+error.message+" (تأكد من تشغيل ملف SQL الشامل)",true); return; }
+    if(!error) toast("حُفظت البيانات، لكن تعذّر حفظ رقم الهاتف.",true); }
+  if(error){ toast("تعذّر الحفظ: "+error.message,true); return; }
   const names=[...new Set($("schools_"+id).value.split(/[،,]/).map(s=>s.trim()).filter(Boolean))];
   try{
     await sb.from("supervisor_schools").delete().eq("supervisor_id",id);
@@ -3483,7 +3492,7 @@ async function loadUnlockRequests(){
   const box=$("unlockList"); if(!box) return;
   try{ const {data,error}=await sb.from("unlock_requests").select("*").eq("status","pending").order("created_at");
     if(error) throw error; unlockRequests=data||[];
-  }catch(_){ unlockRequests=[]; box.innerHTML='<p class="muted">طلبات الفتح غير متاحة بعد (شغّل ملف SQL الشامل).</p>'; return; }
+  }catch(_){ unlockRequests=[]; box.innerHTML='<p class="muted">طلبات الفتح غير متاحة حاليًا.</p>'; return; }
   box.innerHTML=unlockRequests.length?unlockRequests.map(r=>{
     const v=visits.find(x=>x.id===r.visit_id),p=profilesAll.find(x=>x.id===r.requested_by);
     return `<div class="row"><span style="flex:1">🔓 ${esc(v?.school_name||"زيارة")} — طلب من ${esc(p?displayName(p):"")} — السبب: ${esc(r.reason)}</span>
@@ -3503,7 +3512,7 @@ async function decideUnlock(id,approve){ const r=unlockRequests.find(x=>x.id===i
 async function loadActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; } const body=$("activityBody"); if(!body) return;
   $("activityStatus").textContent="جارٍ التحميل...";
   const {data,error}=await sb.from("activity_log").select("*").order("created_at",{ascending:false}).limit(200);
-  if(error){ $("activityStatus").textContent="سجل النشاط غير متاح بعد (شغّل ملف SQL الشامل): "+error.message; return; }
+  if(error){ $("activityStatus").textContent="سجل النشاط غير متاح حاليًا: "+arabicDbError(error.message); return; }
   const names={visit_create:"إنشاء زيارة",visit_update:"تعديل زيارة",visit_delete:"حذف زيارة",visit_approve:"اعتماد زيارة",visit_unapprove:"إلغاء اعتماد زيارة",
    supervisor_add:"إضافة مشرف",supervisor_enable:"تفعيل مشرف",supervisor_disable:"إيقاف مشرف",supervisor_update:"تحديث مشرف",
    import:"استيراد بيانات",email_visit:"إرسال إيميل",unlock_request:"طلب فتح",unlock_decide:"قرار فتح",
@@ -3936,7 +3945,7 @@ async function saveAppConfig(note){
   CONFIG_VERSION+=1;
   const payload={id:1,config:APP_CONFIG,version:CONFIG_VERSION,updated_by:currentUser.id,updated_at:new Date().toISOString()};
   const {error}=await sb.from("form_config").upsert(payload);
-  if(error){ toast("تعذّر حفظ الإعدادات: "+error.message+" (تأكد من تشغيل step13)",true); return false; }
+  if(error){ toast("تعذّر حفظ الإعدادات: "+error.message,true); return false; }
   try{ await sb.from("form_config_history").insert({config:APP_CONFIG,version:CONFIG_VERSION,note:note||"",updated_by:currentUser.id}); }catch(_){}
   try{ const rows=profilesAll.filter(p=>p.is_active&&p.id!==currentUser.id).map(p=>({user_id:p.id,actor_id:currentUser.id,
     actor_name:myDisplayName(),event_type:"config_update",details:{note:note||"",version:CONFIG_VERSION}}));
@@ -4017,7 +4026,7 @@ async function copyStructureNewYear(){ const y=prompt("العام الدراسي
   if(await saveAppConfig("نسخ بنية الاستمارة لعام "+y)){ EDIT_SECTIONS=null; renderAdmin(); } }
 async function showConfigHistory(){
   const {data,error}=await sb.from("form_config_history").select("*").order("created_at",{ascending:false}).limit(30);
-  $("adminExtra").innerHTML=error?'<p class="muted">سجل الإصدارات غير متاح (شغّل step13).</p>'
+  $("adminExtra").innerHTML=error?'<p class="muted">سجل الإصدارات غير متاح حاليًا.</p>'
     :'<div class="card"><b>سجل إصدارات البنية/الإعدادات</b>'+(data||[]).map(r=>'<div style="margin:6px 0">إصدار '+r.version+" — "+fmtDateTime(r.created_at)+" — "+esc(r.note||"")
       +' <button type="button" class="ghost" onclick="restoreConfigVersion(\''+r.id+'\')">استعادة</button></div>').join("")+"</div>";
   window._cfgHistory=data||[];
@@ -6019,6 +6028,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-16":["إصلاح حذف المشرف زيارته داخل السماحية ورسائل خطأ عربية واضحة عند تعذّر الحذف أو إرسال التقرير بالإيميل، دون رسائل تقنية إنجليزية."],
  "2026.12.22-15":["إصلاح عرض البيانات المكتوبة في PDF: الملاحظات والنصوص الطويلة صارت تلف أفقيًا بعرض الصفحة كاملًا بدل انضغاطها عموديًا في عمود ضيق."],
  "2026.12.22-14":["إصلاح عاجل لصلاحيات المشرفين: لوحة تحكم الأدمن وتبويباتها صارت مفلترة بصلاحية كل تبويب، فلا يرى المشرف ولا ينفّذ إلا ما مُنح صراحة (إدارة المستخدمين، الإعدادات، سلة المحذوفات، النسخ الاحتياطي، سجل النشاط، الربط)، والأدمن وحده له كل شيء."],
  "2026.12.22-13":["استيراد الخطة والربط صارا بزر ظاهر وقالب Excel عربي ومعاينة وأخطاء صفوف ودمج أو استبدال: قالب الخطة يدعم الأنواع الأربعة أسبوعية وشهرية وفصلية وسنوية والزيارة المستحدثة والمشرف بالبريد أو الاسم والمدرسة بالرمز أو الاسم، واستيراد الربط يعاين روابط كل مشرف قبل تأكيد الحفظ."],

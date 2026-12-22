@@ -103,7 +103,13 @@ async function resendSend(payload: Record<string, unknown>) {
     body: JSON.stringify(payload),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data?.message || data?.name || `Resend HTTP ${r.status}`);
+  if (!r.ok) {
+    const raw = String(data?.message || data?.name || "");
+    if (/only send.*own email|verify a domain|domain is not verified/i.test(raw) || FROM === "onboarding@resend.dev") {
+      throw new Error("خدمة البريد التجريبية لا ترسل إلا لبريد صاحب الحساب؛ إرسال التقرير لبريد الأخصائي يحتاج توثيق نطاق في Resend من الأدمن");
+    }
+    throw new Error(raw ? "تعذّر الإرسال عبر خدمة البريد: " + raw : "تعذّر الاتصال بخدمة البريد، حاول مرة أخرى بعد قليل");
+  }
   return data;
 }
 async function notify(v: Visit, ok: boolean, error = "", db: any = admin, actorId: string | null = null) {

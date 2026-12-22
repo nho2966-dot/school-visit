@@ -1489,3 +1489,37 @@ create policy activity_select on public.activity_log for select using (
 select email, role, is_active, permissions
 from public.profiles
 order by role, email;
+-- step23: إصلاح حذف المشرف زيارته (حذف ناعم) + تأكيد مسار إرسال الإيميل
+-- آمن لإعادة التشغيل. شغّله مرة واحدة في Supabase SQL Editor.
+-- السبب: تحديث deleted_at يُخرج الصف من سياسة القراءة (deleted_at is null)
+-- فيرفض Postgres التحديث برسالة new row violates row-level security policy.
+
+-- 1) صاحب الزيارة يقرأ زياراته المحذوفة ناعمًا أيضًا (الواجهة تفلترها من السجل،
+--    وسلة المحذوفات محجوبة بصلاحية trash)، حتى لا يصطدم الحذف الناعم بالقراءة.
+drop policy if exists visits_owner_deleted_select on public.visits;
+create policy visits_owner_deleted_select on public.visits for select using (
+  supervisor_id = auth.uid() and deleted_at is not null and public.is_active_user());
+
+-- 2) سياسة حذف ناعم صريحة: صاحب الزيارة صاحب صلاحية deleteOwn داخل
+--    السماحية أو الفتح الاستثنائي، وغير المعتمدة.
+drop policy if exists visits_owner_soft_delete on public.visits;
+create policy visits_owner_soft_delete on public.visits for update
+  using (supervisor_id = auth.uid() and deleted_at is null and public.is_active_user()
+    and public.has_perm('deleteOwn')
+    and ((status <> 'approved' and created_at > now() - public.grace_interval())
+      or (unlock_until is not null and unlock_until > now())))
+  with check (supervisor_id = auth.uid() and public.is_active_user());
+
+-- 3) تأكيد سياسة تحديث حالة إرسال الإيميل لصاحب الزيارة صاحب الصلاحية
+drop policy if exists visits_report_email_update on public.visits;
+create policy visits_report_email_update on public.visits for update
+  using (supervisor_id = auth.uid() and deleted_at is null and public.is_active_user()
+    and public.has_perm('specialistEmail'))
+  with check (supervisor_id = auth.uid() and deleted_at is null and public.is_active_user()
+    and public.has_perm('specialistEmail'));
+
+-- تحقق: السياسات الثلاث موجودة
+select policyname, cmd from pg_policies
+where schemaname = 'public' and tablename = 'visits'
+  and policyname in ('visits_owner_deleted_select','visits_owner_soft_delete','visits_report_email_update')
+order by policyname;
