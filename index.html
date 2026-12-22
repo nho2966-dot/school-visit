@@ -964,7 +964,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-14";
+const APP_VERSION="2026.12.22-15";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2643,7 +2643,10 @@ async function generateVisitPdfCanvas(v,filter,withPages){
     ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H);
     ctx.textBaseline="top"; y=M-14; pages.push(cv); }
   function ensure(h){ if(y+h>BOTTOM){ newPage(); return true; } return false; }
-  function wrap(text,maxW,font){ ctx.font=font; const words=String(text??"").split(/\s+/).filter(Boolean);
+  function wrap(text,maxW,font){ ctx.font=font;
+    const paras=String(text??"").split(/\n+/);
+    if(paras.length>1){ const out=[]; paras.forEach(par=>{ out.push(...wrap(par,maxW,font)); }); return out.length?out:[""]; }
+    const words=String(text??"").split(/\s+/).filter(Boolean);
     if(!words.length)return [""];
     const lines=[]; let line="";
     for(const w of words){ const t=line?line+" "+w:w;
@@ -2668,6 +2671,26 @@ async function generateVisitPdfCanvas(v,filter,withPages){
         const main=wrap(typeof cell==="object"?cell.t:cell,maxW,(c.bold?"700 ":"")+fs+"px "+FONT);
         const sub=(typeof cell==="object"&&cell.sub)?wrap(cell.sub,maxW,"700 "+(fs-3)+"px "+FONT):[];
         return {main,sub}; });
+      /* نص طويل في عمود ضيق كان يلف كلمة كلمة عموديًا؛ يُعرض مكدّسًا بعرض الصفحة كاملًا أفقيًا */
+      const longIdx=cells.findIndex((c,ci)=>widths[ci]<CW*0.45&&c.main.length>4);
+      if(longIdx>=0&&row.length>1){
+        const stacked=row.map((cell,ci)=>{ const c=cols[ci];
+          return {c,main:wrap(typeof cell==="object"?cell.t:cell,CW-2*pad,(c.bold?"700 ":"")+fs+"px "+FONT),
+            sub:(typeof cell==="object"&&cell.sub)?wrap(cell.sub,CW-2*pad,"700 "+(fs-3)+"px "+FONT):[]}; });
+        const rh2=stacked.reduce((a,c)=>a+(c.main.length+c.sub.length)*lh,0)+pad*1.6;
+        if(rh2<BOTTOM-M)ensure(rh2);
+        ctx.strokeStyle="#c9c9c9"; ctx.lineWidth=1.5;
+        let ty=y+pad*0.7;
+        stacked.forEach((cell,ci)=>{
+          if(ci===0||cell.c.bg){ ctx.fillStyle=cell.c.bg||"#eef4f8";
+            ctx.fillRect(M,ty-pad*0.5,CW,(cell.main.length+cell.sub.length)*lh+pad); }
+          cell.main.forEach(ln=>{ if(ty+lh>BOTTOM){ newPage(); ty=y+pad*0.7; }
+            drawLine(ln,W-M-pad,ty,((cell.c.bold&&cell.main.length<=2)||ci===0?"700 ":"")+fs+"px "+FONT,"#111","right"); ty+=lh; });
+          cell.sub.forEach(ln=>{ if(ty+lh>BOTTOM){ newPage(); ty=y+pad*0.7; }
+            drawLine(ln,W-M-pad,ty,"700 "+(fs-3)+"px "+FONT,"#8a6100","right"); ty+=lh; }); });
+        ctx.strokeRect(M,y,CW,ty-y+pad*0.9);
+        y=ty+pad*0.9; continue;
+      }
       const rh=Math.max(...cells.map(c=>(c.main.length+c.sub.length)*lh))+pad*1.4;
       ensure(rh);
       let xRight=W-M;
@@ -2740,7 +2763,7 @@ async function generateVisitPdfCanvas(v,filter,withPages){
     if(ev){ ensure(90); y+=drawWrapped("الأدلة والشواهد: "+ev,W-M,CW,"27px "+FONT,"#111",42)+10; } });
   if(d.recommendations?.length&&(!filter||filter.has("recs"))){
     sectionHead("خطة المتابعة والتوصيات");
-    table([{w:.46},{w:.20},{w:.17,align:"center"},{w:.17,align:"center"}],
+    table([{w:.54},{w:.18},{w:.14,align:"center"},{w:.14,align:"center"}],
       d.recommendations.map(r=>[r.text||"",r.owner||"",r.due||"",r.status||""]),25); }
   if(!filter&&(d.final_recommendation||d.next_visit_date)){ ensure(100);
     y+=drawWrapped("التوصية الختامية: "+(d.final_recommendation||"")
@@ -5996,6 +6019,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-15":["إصلاح عرض البيانات المكتوبة في PDF: الملاحظات والنصوص الطويلة صارت تلف أفقيًا بعرض الصفحة كاملًا بدل انضغاطها عموديًا في عمود ضيق."],
  "2026.12.22-14":["إصلاح عاجل لصلاحيات المشرفين: لوحة تحكم الأدمن وتبويباتها صارت مفلترة بصلاحية كل تبويب، فلا يرى المشرف ولا ينفّذ إلا ما مُنح صراحة (إدارة المستخدمين، الإعدادات، سلة المحذوفات، النسخ الاحتياطي، سجل النشاط، الربط)، والأدمن وحده له كل شيء."],
  "2026.12.22-13":["استيراد الخطة والربط صارا بزر ظاهر وقالب Excel عربي ومعاينة وأخطاء صفوف ودمج أو استبدال: قالب الخطة يدعم الأنواع الأربعة أسبوعية وشهرية وفصلية وسنوية والزيارة المستحدثة والمشرف بالبريد أو الاسم والمدرسة بالرمز أو الاسم، واستيراد الربط يعاين روابط كل مشرف قبل تأكيد الحفظ."],
  "2026.12.22-12":["خيارات ربط المشرف بالمدارس وتوليد الخطة صارت أكثر مرونة: ربط سريع بنقرة لولاية كاملة أو تصنيف أو جنس طلبة، تحديد بالسحب وShift+نقر وعكس التحديد وفرز وتصفية بالحالة، نقل المدارس بين المشرفين ونسخ الربط وإلغاء جماعي، استيراد/تصدير الربط Excel مع قالب، وحفظ مجموعات مدارس مسماة وإعادة استخدامها. توليد الخطة: اختيار أيام العمل وعدد الزيارات باليوم وبداية التوزيع والترتيب حسب الولاية أو الأبجدية أو الأقل زيارة، واستثناء مدارس وتعديل/حذف/نقل أي بند في المعاينة، مع إعادة توليد فورية عند تغيير أي خيار. أنواع الخطة: أسبوعية وشهرية وفصلية وسنوية بتوزيع متوازن على أيام العمل وجولات لكل مدرسة، وزر «زيارة مستحدثة» لإضافة زيارة خارج الخطة في أي وقت حتى بعد اعتمادها. كل مشرف يرى خطة زياراته فقط، وصلاحية مستقلة «الاطلاع على كامل خطة الزيارات» يمنحها الأدمن لمن يختاره للاطلاع على خطط كل المشرفين دون إدارة أو اعتماد."],
