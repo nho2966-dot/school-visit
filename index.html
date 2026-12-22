@@ -964,12 +964,40 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-16";
+const APP_VERSION="2026.12.22-17";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
 window.openWhatsApp=function(phone,text){ const w=window.open(window.whatsappUrl(phone,text),"_blank");
   return !!w; };
+
+/* منع أدوات المطور لجميع المستخدمين: تعطيل F12 واختصارات الفحص/المصدر وقائمة السياق.
+   تنبيه: المتصفح لا يسمح بمنع مطلق (قائمة المتصفح نفسها خارج سيطرة الصفحة)،
+   والحماية الحقيقية هي صلاحيات قاعدة البيانات RLS. */
+(function(){
+  let lastNotice=0;
+  function notice(){
+    const now=Date.now(); if(now-lastNotice<2500) return; lastNotice=now;
+    let el=document.getElementById("devtoolsNotice");
+    if(!el){ el=document.createElement("div"); el.id="devtoolsNotice"; el.setAttribute("role","alert");
+      el.style.cssText="position:fixed;inset-inline:16px;bottom:16px;z-index:2147483647;background:#7f1d1d;color:#fff;padding:14px 18px;border-radius:12px;font:600 15px/1.7 inherit;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.35)";
+      el.textContent="⛔ أدوات المطور وعرض مصدر الصفحة معطّلة في هذا النظام لجميع المستخدمين.";
+      document.body.appendChild(el); }
+    el.style.display="block"; clearTimeout(el._t); el._t=setTimeout(()=>{el.style.display="none";},3000);
+  }
+  function block(e){ e.preventDefault(); e.stopPropagation(); notice(); return false; }
+  document.addEventListener("contextmenu",block,true);
+  document.addEventListener("keydown",function(e){
+    const k=String(e.key||"").toLowerCase();
+    const ctrl=e.ctrlKey||e.metaKey;
+    if(e.key==="F12"||e.keyCode===123) return block(e);
+    if(ctrl&&e.shiftKey&&["i","j","c","k"].includes(k)) return block(e); /* فحص/كونسول/عنصر */
+    if(ctrl&&k==="u"&&!e.shiftKey) return block(e); /* عرض المصدر */
+    if(e.altKey&&e.metaKey&&["i","j","c","u"].includes(k)) return block(e); /* macOS */
+  },true);
+  document.addEventListener("dragstart",function(e){ if(e.target&&e.target.tagName==="IMG") e.preventDefault(); },true);
+})();
+
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -6028,6 +6056,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-17":["تعطيل أدوات المطور لجميع المستخدمين: F12 واختصارات الفحص وعرض المصدر وقائمة السياق اليمنى معطّلة مع تنبيه عربي. الحماية الفعلية للبيانات تبقى بصلاحيات قاعدة البيانات."],
  "2026.12.22-16":["إصلاح حذف المشرف زيارته داخل السماحية ورسائل خطأ عربية واضحة عند تعذّر الحذف أو إرسال التقرير بالإيميل، دون رسائل تقنية إنجليزية."],
  "2026.12.22-15":["إصلاح عرض البيانات المكتوبة في PDF: الملاحظات والنصوص الطويلة صارت تلف أفقيًا بعرض الصفحة كاملًا بدل انضغاطها عموديًا في عمود ضيق."],
  "2026.12.22-14":["إصلاح عاجل لصلاحيات المشرفين: لوحة تحكم الأدمن وتبويباتها صارت مفلترة بصلاحية كل تبويب، فلا يرى المشرف ولا ينفّذ إلا ما مُنح صراحة (إدارة المستخدمين، الإعدادات، سلة المحذوفات، النسخ الاحتياطي، سجل النشاط، الربط)، والأدمن وحده له كل شيء."],
