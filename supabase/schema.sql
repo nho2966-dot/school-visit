@@ -1436,3 +1436,56 @@ language sql stable security definer set search_path = public as $$
     or public.has_perm('approve_visit_plan')
     or (public.has_perm('viewTeam') and public.is_team_lead_of(owner)));
 $$;
+-- step22: إنفاذ صلاحيات المشرفين في قاعدة البيانات (آمن لإعادة التشغيل)
+-- القاعدة: المشرف لا ينفّذ إلا ما مُنح صراحة في profiles.permissions
+-- أو قالب دوره الافتراضي؛ الأدمن وحده له كل شيء.
+
+-- 1) has_perm: قالب المشرف الأول يشمل اعتماد الخطة كما في الواجهة،
+--    وأي دور غير معروف لا يحصل على أي صلاحية افتراضية.
+create or replace function public.has_perm(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case
+      when pr.role = 'admin' then true
+      when not pr.is_active then false
+      when pr.permissions ? p then coalesce((pr.permissions->>p)::boolean, false)
+      when pr.role = 'senior' then p in ('createVisit','editOwn','deleteOwn','viewTeam',
+        'exportExcel','sharePdf','specialistEmail','activityLog','approve_visit_plan')
+      when pr.role = 'supervisor' then p in ('createVisit','editOwn','deleteOwn',
+        'exportExcel','sharePdf','specialistEmail')
+      else false
+    end
+    from public.profiles pr where pr.id = auth.uid()), false);
+$$;
+
+-- 2) قراءة الملفات: نفسه، الأدمن، مشرفه الأول، أو صاحب صلاحية إدارة
+--    المستخدمين / ربط المشرفين بالمدارس (يحتاجها لعمله فقط).
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select using (
+  id = auth.uid() or public.is_admin() or public.is_team_lead_of(id)
+  or public.has_perm('manageUsers') or public.has_perm('linkSupervisorSchools'));
+
+-- 3) تأكيد سياسات الكتابة بالصلاحية (كانت موجودة؛ إعادة إنشاء آمنة)
+drop policy if exists reference_admin_write on public.reference_records;
+create policy reference_admin_write on public.reference_records for all
+  using (public.is_admin() or public.has_perm('referenceEdit'))
+  with check (public.is_admin() or public.has_perm('referenceEdit'));
+
+drop policy if exists form_config_admin_write on public.form_config;
+create policy form_config_admin_write on public.form_config for all
+  using (public.is_admin() or public.has_perm('editConfig'))
+  with check (public.is_admin() or public.has_perm('editConfig'));
+
+drop policy if exists form_config_history_admin on public.form_config_history;
+create policy form_config_history_admin on public.form_config_history for all
+  using (public.is_admin() or public.has_perm('editConfig'))
+  with check (public.is_admin() or public.has_perm('editConfig'));
+
+drop policy if exists activity_select on public.activity_log;
+create policy activity_select on public.activity_log for select using (
+  public.is_admin() or public.has_perm('activityLog') or user_id = auth.uid());
+
+-- تحقق: قائمة المشرفين وصلاحياتهم الصريحة لمراجعة الأدمن
+select email, role, is_active, permissions
+from public.profiles
+order by role, email;

@@ -619,7 +619,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <button type="button" id="navImport" class="secondary hidden">📥 استيراد البيانات الأساسية</button>
 <button type="button" id="navSupervisors" class="secondary hidden">👥 إدارة المشرفين</button>
 <button type="button" id="navReference" class="secondary hidden">🏫 البيانات الأساسية</button>
-<button type="button" id="navActivity" class="secondary">🧾 سجل النشاط</button>
+<button type="button" id="navActivity" class="secondary hidden">🧾 سجل النشاط</button>
 <button type="button" id="navAdmin" class="hidden">🛠️ لوحة تحكم الأدمن</button>
 </div>
 </nav>
@@ -964,7 +964,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-13";
+const APP_VERSION="2026.12.22-14";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1740,7 +1740,7 @@ async function saveVisit(){
   $("saveStatus").textContent="تم الحفظ ✓ "+new Date().toLocaleTimeString("ar-OM");
   await loadVisits();
 }
-function exportCsv(){
+function exportCsv(){ if(!hasPerm("exportExcel")){ denyPerm(); return; }
   const list=visibleVisits();
   const head=["المدرسة","تصنيف المدرسة","نوع الزيارة","الولاية","الأخصائي/مسؤول الأنظمة","الرقم الوظيفي","هاتف الأخصائي/مسؤول الأنظمة","رقم الزيارة","العام الدراسي","تاريخ الزيارة","المشرف","مجموع النقاط","النسبة %","التقييم","آخر عملية","تاريخ الحفظ"];
   const rows=list.map(v=>[v.school_name,schoolTypeOfVisit(v),visitTypeLabel(visitTypeOf(v)),v.form_data?.f_1_3||"",v.specialist_name,v.form_data?.f_2_1||v.form_data?.employee_number||"",v.form_data?.specialist_phone||"",v.form_data?.f_0_1||"",v.form_data?.f_0_0||"",v.visit_date,v.form_data?.f_0_3||"",v.total_score??"",v.percentage??"",v.rating||"",lastOpText(v.id),v.created_at]);
@@ -2180,7 +2180,7 @@ async function activateProfileByEmail(email,fullName,phone){
 }
 async function addSupervisor(e){
   e.preventDefault();
-  if(currentProfile?.role!=="admin") return;
+  if(!hasPerm("manageUsers")){ denyPerm(); return; }
   const fullName=$("supName").value.trim();
   const email=$("supEmail").value.trim().toLowerCase();
   const password=$("supPassword").value;
@@ -2252,8 +2252,8 @@ $("loginForm").addEventListener("submit",async e=>{
 $("signOutBtn").onclick=async()=>{ await sb.auth.signOut(); afterLogout(); };
 $("navRegistry").onclick=()=>{ show("registryView"); loadVisits(); };
 $("navNew").onclick=newVisit;
-$("navImport").onclick=()=>show("importView");
-$("navSupervisors").onclick=()=>{ show("supervisorsView"); loadSupervisors(); };
+$("navImport").onclick=()=>{ if(!hasPerm("referenceEdit")){ denyPerm(); return; } show("importView"); };
+$("navSupervisors").onclick=()=>{ if(!hasPerm("manageUsers")){ denyPerm(); return; } show("supervisorsView"); loadSupervisors(); };
 $("refreshSupervisorsBtn").onclick=loadSupervisors;
 $("addSupervisorForm").addEventListener("submit",addSupervisor);
 $("backBtn").onclick=()=>{ show("registryView"); loadVisits(); };
@@ -2296,7 +2296,11 @@ function deadlineInfo(v){
   const d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),mn=Math.floor(ms%3600000/60000);
   return {locked:false,mine,warn:ms<86400000,text:"⏳ متبقٍ للتعديل/الحذف: "+(d?d+" يوم و":"")+h+" ساعة و"+mn+" دقيقة"};
 }
-function show(view){ ["registryView","importView","formView","supervisorsView","dashboardView","referenceView","activityView","reportView","adminView","planView"].forEach(v=>{const el=$(v); if(el) el.classList.toggle("hidden",v!==view);}); window.scrollTo({top:0}); }
+function show(view){
+  const need={importView:"referenceEdit",supervisorsView:"manageUsers",referenceView:"referenceEdit",activityView:"activityLog"};
+  if(need[view]&&typeof hasPerm==="function"&&!hasPerm(need[view])){ denyPerm(); view="registryView"; }
+  if(view==="adminView"&&typeof canAdminPanel==="function"&&!canAdminPanel()){ denyPerm(); view="registryView"; }
+  ["registryView","importView","formView","supervisorsView","dashboardView","referenceView","activityView","reportView","adminView","planView"].forEach(v=>{const el=$(v); if(el) el.classList.toggle("hidden",v!==view);}); window.scrollTo({top:0}); }
 
 /* ---- أقسام الاستمارة الإضافية ---- */
 function recRowHtml(r,i){ r=r||{};
@@ -3054,7 +3058,7 @@ async function loadReference(){
   refreshReferenceCombos();
   if(typeof renderReferenceAdmin==="function") renderReferenceAdmin();
 }
-function renderReferenceAdmin(){ const body=$("refBody"); if(!body) return;
+function renderReferenceAdmin(){ if(!hasPerm("referenceEdit")){ denyPerm(); return; } const body=$("refBody"); if(!body) return;
   const q=($("refSearch")?.value||"").trim();
   const wf=$("refWilayatFilter"),tf=$("refTypeFilter");
   if(wf&&wf.options.length<=1) WILAYATS.forEach(w=>{ const o=document.createElement("option"); o.value=w; o.textContent=w; wf.appendChild(o); });
@@ -3324,11 +3328,11 @@ function exportRows(){ return visibleVisits().map(v=>{ const d=v.form_data||{};
    "برامج التوعية":(d.awareness_programs||[]).join("، ")||d.f_7_2||"",
    "الأدلة والشواهد":Object.values(d.evidence||{}).join("؛ "),
    "ملاحظات المشرف":d[notesFieldId(visitSections(v))]||"","تاريخ الحفظ":v.created_at}; }); }
-function exportExcel(){ const rows=exportRows(); if(!rows.length){ toast("لا توجد زيارات للتصدير.",true); return; }
+function exportExcel(){ if(!hasPerm("exportExcel")){ denyPerm(); return; } const rows=exportRows(); if(!rows.length){ toast("لا توجد زيارات للتصدير.",true); return; }
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"الزيارات"); XLSX.writeFile(wb,"زيارات-المشرفين.xlsx");
   toast("صُدّر ملف Excel ✓"); logActivity("export_excel",{count:rows.length}); }
-async function backupJson(){ if(!isAdminUser()) return;
+async function backupJson(){ if(!hasPerm("backup")){ denyPerm(); return; }
   const [v,r,p]=await Promise.all([sb.from("visits").select("*"),sb.from("reference_records").select("*"),
     sb.from("profiles").select("id,email,full_name,role,is_active,team_lead_id,monthly_target,created_at")]);
   const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),visits:v.data||[],reference_records:r.data||[],supervisors:p.data||[]},null,1)],{type:"application/json"});
@@ -3397,7 +3401,7 @@ function renderDashboard(forReport){
 }
 /* ---- إدارة المشرفين الموسعة ---- */
 async function loadSupervisors(){
-  if(!isAdminUser()) return;
+  if(!hasPerm("manageUsers")) return;
   $("supervisorsListStatus").textContent="جارٍ التحميل...";
   const {data,error}=await sb.from("profiles").select("*").order("created_at",{ascending:true});
   if(error){ $("supervisorsListStatus").textContent="تعذّر تحميل الحسابات: "+error.message; return; }
@@ -3473,7 +3477,7 @@ async function decideUnlock(id,approve){ const r=unlockRequests.find(x=>x.id===i
   toast(approve?"فُتحت الزيارة 24 ساعة ✓":"رُفض الطلب."); logActivity("unlock_decide",{request:id,approve});
   await loadVisits(); await loadUnlockRequests(); }
 /* سجل النشاط */
-async function loadActivity(){ const body=$("activityBody"); if(!body) return;
+async function loadActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; } const body=$("activityBody"); if(!body) return;
   $("activityStatus").textContent="جارٍ التحميل...";
   const {data,error}=await sb.from("activity_log").select("*").order("created_at",{ascending:false}).limit(200);
   if(error){ $("activityStatus").textContent="سجل النشاط غير متاح بعد (شغّل ملف SQL الشامل): "+error.message; return; }
@@ -3496,13 +3500,14 @@ async function afterLogin(user){
     try{ await sb.auth.signOut(); }catch(_){} return; }
   ["navImport","navSupervisors","navReference","navAdmin"].forEach(id=>$(id).classList.toggle("hidden",!isAdmin));
   $("backupBtn").classList.toggle("hidden",!hasPerm("backup"));
-  $("navAdmin").classList.toggle("hidden",!(isAdmin||hasPerm("linkSupervisorSchools")||hasPerm("manageUsers")||hasPerm("editConfig")||hasPerm("trash")||hasPerm("backup")));
+  $("navAdmin").classList.toggle("hidden",!canAdminPanel());
   $("navImport").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navReference").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navSupervisors").classList.toggle("hidden",!hasPerm("manageUsers"));
   $("navActivity").classList.toggle("hidden",!hasPerm("activityLog"));
   $("navNew").classList.toggle("hidden",!hasPerm("createVisit"));
   $("exportExcelBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
+  $("exportCsvBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
   $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden");
   show("dashboardView");
   if(profile?.must_change_password) showPasswordModal(false);
@@ -3513,8 +3518,8 @@ async function afterLogin(user){
 
 /* ربط الحزمة الاحترافية */
 $("navDashboard").onclick=()=>{ show("dashboardView"); renderDashboard(); };
-$("navReference").onclick=()=>{ show("referenceView"); renderReferenceAdmin(); };
-$("navActivity").onclick=()=>{ show("activityView"); loadActivity(); };
+$("navReference").onclick=()=>{ if(!hasPerm("referenceEdit")){ denyPerm(); return; } show("referenceView"); renderReferenceAdmin(); };
+$("navActivity").onclick=()=>{ if(!hasPerm("activityLog")){ denyPerm(); return; } show("activityView"); loadActivity(); };
 $("exportExcelBtn").onclick=exportExcel;
 $("backupBtn").onclick=backupJson;
 $("summaryPrintBtn").onclick=printSummary;
@@ -3904,6 +3909,7 @@ async function loadAppConfig(){
   applyConfig();
 }
 async function saveAppConfig(note){
+  if(!hasPerm("editConfig")){ denyPerm(); return false; }
   CONFIG_VERSION+=1;
   const payload={id:1,config:APP_CONFIG,version:CONFIG_VERSION,updated_by:currentUser.id,updated_at:new Date().toISOString()};
   const {error}=await sb.from("form_config").upsert(payload);
@@ -3917,22 +3923,25 @@ async function saveAppConfig(note){
   applyConfig(); toast("حُفظت الإعدادات وطُبّقت على الجميع ✓ (إصدار "+CONFIG_VERSION+")");
   return true;
 }
-const ADMIN_TABS=[["schools","🏫 ربط المشرف بالمدارس"],["users","👥 المستخدمون والصلاحيات"],["structure","🧩 بنود الاستمارة"],["appearance","🎨 المظهر"],["settings","⚙️ الإعدادات والإلزامية"],
- ["trash","🗑️ سلة المحذوفات"],["reference","🏫 نقل/إيقاف البيانات"],["backup","💾 النسخ الاحتياطي"],
- ["stats","📈 إحصاءات"],["activity","🧾 سجل النشاط"],["lists","📋 القوائم"],["notifications","🔔 الإشعارات"]];
+const ADMIN_TABS=[["schools","🏫 ربط المشرف بالمدارس","linkSupervisorSchools"],["users","👥 المستخدمون والصلاحيات","manageUsers"],
+ ["structure","🧩 بنود الاستمارة","editConfig"],["appearance","🎨 المظهر","editConfig"],["settings","⚙️ الإعدادات والإلزامية","editConfig"],
+ ["trash","🗑️ سلة المحذوفات","trash"],["reference","🏫 نقل/إيقاف البيانات","referenceEdit"],["backup","💾 النسخ الاحتياطي","backup"],
+ ["stats","📈 إحصاءات",null],["activity","🧾 سجل النشاط","activityLog"],["lists","📋 القوائم","editConfig"],["notifications","🔔 الإشعارات",null]];
+function allowedAdminTabs(){ return ADMIN_TABS.filter(([k,l,perm])=>isAdminUser()||(perm&&hasPerm(perm))); }
 function renderAdmin(){
-  const tabs=ADMIN_TABS.filter(([k])=>k!=="schools"||isAdminUser()||hasPerm("linkSupervisorSchools"));
-  if(adminTab==="schools"&&!(isAdminUser()||hasPerm("linkSupervisorSchools"))) adminTab="users";
+  const tabs=allowedAdminTabs();
+  if(!tabs.length){ $("adminTabs").innerHTML=""; $("adminContent").innerHTML='<p class="error">ليست لديك أي صلاحية في لوحة تحكم الأدمن.</p>'; return; }
+  if(!tabs.some(([k])=>k===adminTab)) adminTab=tabs[0][0];
   $("adminTabs").innerHTML=tabs.map(([k,l])=>'<button type="button" class="'+(adminTab===k?"":"secondary")+'" onclick="adminTab=\''+k+'\';renderAdmin()">'+l+"</button>").join("");
   ({schools:renderSchoolLinks,users:renderUsers,structure:renderStructureEditor,appearance:renderAppearance,settings:renderSettings,trash:renderTrash,
     reference:renderRefManage,backup:renderBackup,stats:renderStats,activity:renderAdminActivity,
     lists:renderLists,notifications:renderNotifManage}[adminTab]||renderStructureEditor)();
 }
-$("navAdmin").onclick=()=>{ if(!(isAdminUser()||hasPerm("linkSupervisorSchools")||hasPerm("manageUsers")||hasPerm("editConfig")||hasPerm("trash")||hasPerm("backup"))) return; show("adminView"); renderAdmin(); };
+$("navAdmin").onclick=()=>{ if(!canAdminPanel()){ denyPerm(); return; } show("adminView"); renderAdmin(); };
 
 /* ---- محرر البنية ---- */
 function switchEditTarget(t){ EDIT_TARGET=t; EDIT_SECTIONS=JSON.parse(JSON.stringify(t==="school"?(APP_CONFIG.sectionsPrivate||DEFAULT_PRIVATE_SECTIONS):(APP_CONFIG.sections||DEFAULT_SECTIONS))); renderAdmin(); }
-function renderStructureEditor(){
+function renderStructureEditor(){ if(!hasPerm("editConfig")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير بنية الاستمارة.</p>'; return; }
   if(!EDIT_SECTIONS) EDIT_SECTIONS=JSON.parse(JSON.stringify(EDIT_TARGET==="school"?(APP_CONFIG.sectionsPrivate||DEFAULT_PRIVATE_SECTIONS):(APP_CONFIG.sections||DEFAULT_SECTIONS)));
   const typeOpts=t=>["duty","check","text","number","date","long"].map(x=>'<option value="'+x+'"'+(t===x?" selected":"")+">"+({duty:"واجب (نعم/جزئيًا/لا/لا ينطبق)",check:"فحص (نعم/لا)",text:"نص",number:"رقم",date:"تاريخ",long:"نص طويل"}[x])+"</option>").join("");
   let h='<div class="toolbar"><b>نوع الزيارة:</b><button type="button" class="'+(EDIT_TARGET==="specialist"?"":"secondary")+'" onclick="switchEditTarget(\'specialist\')">زيارة أخصائي أنظمة مدرسية (حكومية)</button>'
@@ -3975,7 +3984,7 @@ function previewStructure(){
     +EDIT_SECTIONS.flatMap(s=>s[1]).length+" بندًا ("+scored+" بندًا مُقيَّمًا، الحد الأقصى "+scored*2+" نقطة)<ul>"
     +EDIT_SECTIONS.map(s=>"<li>"+esc(s[0])+" — "+s[1].filter(i=>!i[2]?.disabled).length+" بندًا مفعّلًا</li>").join("")+"</ul></div>";
 }
-async function saveStructure(){ if(EDIT_TARGET==="school") APP_CONFIG.sectionsPrivate=JSON.parse(JSON.stringify(EDIT_SECTIONS));
+async function saveStructure(){ if(!hasPerm("editConfig")){ denyPerm(); return; } if(EDIT_TARGET==="school") APP_CONFIG.sectionsPrivate=JSON.parse(JSON.stringify(EDIT_SECTIONS));
   else APP_CONFIG.sections=JSON.parse(JSON.stringify(EDIT_SECTIONS));
   if(await saveAppConfig("تحديث بنية "+(EDIT_TARGET==="school"?"الزيارة المدرسية (خاصة)":"استمارة الأخصائي"))) EDIT_SECTIONS=null; renderAdmin(); }
 async function copyStructureNewYear(){ const y=prompt("العام الدراسي الجديد (مثال 2027/2028):"); if(!y) return;
@@ -3995,7 +4004,7 @@ async function restoreConfigVersion(id){ const r=(window._cfgHistory||[]).find(x
   APP_CONFIG=r.config; EDIT_SECTIONS=null; await saveAppConfig("استعادة إصدار "+r.version); renderAdmin(); }
 
 /* ---- المظهر ---- */
-function renderAppearance(){ const a=APP_CONFIG.appearance;
+function renderAppearance(){ if(!hasPerm("editConfig")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير المظهر.</p>'; return; } const a=APP_CONFIG.appearance;
   const fonts=["Tahoma","Segoe UI","Arial","Traditional Arabic","Simplified Arabic","Amiri","Cairo","Tajawal"];
   $("adminContent").innerHTML='<div class="card">'
   +'<label>الخط <select id="apFont">'+fonts.map(f=>'<option'+(a.font===f?" selected":"")+">"+f+"</option>").join("")+"</select></label> "
@@ -4008,12 +4017,12 @@ function renderAppearance(){ const a=APP_CONFIG.appearance;
   +'<label><input type="checkbox" id="apDark" '+(a.darkDefault?"checked":"")+'> الوضع الليلي افتراضيًا للجميع</label>'
   +'<div class="actions"><button type="button" onclick="saveAppearance()">💾 حفظ المظهر وتطبيقه على الجميع</button></div></div>';
 }
-async function saveAppearance(){ APP_CONFIG.appearance={font:$("apFont").value,primary:$("apPrimary").value,accent:$("apAccent").value,
+async function saveAppearance(){ if(!hasPerm("editConfig")){ denyPerm(); return; } APP_CONFIG.appearance={font:$("apFont").value,primary:$("apPrimary").value,accent:$("apAccent").value,
   bg:$("apBg").value,fontSize:Number($("apSize").value)||16,density:$("apDensity").value,showHeader:$("apHeader").checked,darkDefault:$("apDark").checked};
   await saveAppConfig("تحديث المظهر"); }
 
 /* ---- الإعدادات والإلزامية ---- */
-function renderSettings(){ const st=APP_CONFIG.settings,th=st.thresholds,f=st.features;
+function renderSettings(){ if(!hasPerm("editConfig")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير الإعدادات.</p>'; return; } const st=APP_CONFIG.settings,th=st.thresholds,f=st.features;
   const reqLabels={f_0_0:"العام الدراسي",f_0_2:"تاريخ الزيارة",f_0_3:"اسم المشرف",f_1_0:"اسم المدرسة",f_1_1:"رمز المدرسة",f_1_2:"جنس الطلبة",f_1_3:"ولاية المدرسة",f_2_0:"اسم الأخصائي",f_2_1:"الرقم الوظيفي",f_2_2:"المؤهل والتخصص",f_2_3:"سنوات الخبرة",f_2_4:"سنة التعيين",f_2_5:"الحالة الصحية"};
   $("adminContent").innerHTML='<div class="card"><h4>إعدادات النظام</h4>'
   +'<label>مدة السماحية للتعديل/الحذف (أيام) <input type="number" id="stGrace" min="1" max="60" value="'+st.graceDays+'" style="width:70px"></label> '
@@ -4035,7 +4044,7 @@ function renderSettings(){ const st=APP_CONFIG.settings,th=st.thresholds,f=st.fe
   +'<button type="button" class="secondary" onclick="generateMissingReportPdfs()">🗂️ توليد PDF للزيارات القديمة</button></div>'
   +'<div class="actions"><button type="button" onclick="saveSettings()">💾 حفظ الإعدادات</button></div></div>';
 }
-async function saveSettings(){
+async function saveSettings(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
   APP_CONFIG.settings.graceDays=Math.max(1,Number($("stGrace").value)||5);
   APP_CONFIG.settings.unlockHours=Math.max(1,Number($("stUnlock").value)||24);
   ["excellent","veryGood","good","acceptable"].forEach(k=>APP_CONFIG.settings.thresholds[k]=Number($("th_"+k).value)||0);
@@ -4049,7 +4058,7 @@ async function saveSettings(){
 }
 
 /* ---- سلة المحذوفات ---- */
-function renderTrash(){
+function renderTrash(){ if(!hasPerm("trash")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية سلة المحذوفات.</p>'; return; }
   $("adminContent").innerHTML='<p class="muted">الزيارات المحذوفة ناعمًا؛ الاستعادة تعيدها للسجل، والحذف النهائي لا يمكن التراجع عنه.</p>'
   +(trashVisits.length?'<div style="overflow-x:auto"><table><thead><tr><th>المدرسة</th><th>الأخصائي</th><th>المشرف</th><th>التاريخ</th><th>حُذفت بواسطة</th><th>إجراءات</th></tr></thead><tbody>'
     +trashVisits.map(v=>"<tr><td>"+esc(v.school_name||"")+"</td><td>"+esc(v.specialist_name||"")+"</td><td>"+esc(visitSupervisorName(v)||"—")+"</td><td>"+esc(v.visit_date||"")+"</td><td>"+esc(profileName(v.deleted_by,""))+" — "+fmtDateTime(v.deleted_at)+"</td>"
@@ -4057,13 +4066,13 @@ function renderTrash(){
       +'<button type="button" class="danger" onclick="purgeVisit(\''+v.id+'\')">حذف نهائي</button></td></tr>').join("")+"</tbody></table></div>"
     :'<p>السلة فارغة ✓</p>');
 }
-async function restoreVisit(id){ const v=trashVisits.find(x=>x.id===id);
+async function restoreVisit(id){ if(!hasPerm("trash")){ denyPerm(); return; } const v=trashVisits.find(x=>x.id===id);
   const {error}=await sb.from("visits").update({deleted_at:null,deleted_by:null}).eq("id",id);
   if(error){ toast("تعذّرت الاستعادة: "+error.message,true); return; }
   await logActivity("visit_restore",{visit_id:id,school:v?.school_name||""});
   await createVisitNotification("visit_restore",{visit_id:id,school:v?.school_name||"",specialist:v?.specialist_name||"",owner_id:v?.supervisor_id});
   toast("استُعيدت الزيارة ✓"); await loadVisits(); renderAdmin(); }
-async function purgeVisit(id){ const v=trashVisits.find(x=>x.id===id);
+async function purgeVisit(id){ if(!hasPerm("trash")){ denyPerm(); return; } const v=trashVisits.find(x=>x.id===id);
   if(!confirm("⚠️ حذف نهائي لا يمكن التراجع عنه:\nالمدرسة: "+(v?.school_name||"")+"\nالأخصائي: "+(v?.specialist_name||"")+"\nتاريخ الزيارة: "+(v?.visit_date||""))) return;
   const {error}=await sb.from("visits").delete().eq("id",id);
   if(error){ toast("تعذّر الحذف النهائي: "+error.message,true); return; }
@@ -4071,7 +4080,7 @@ async function purgeVisit(id){ const v=trashVisits.find(x=>x.id===id);
   toast("حُذفت نهائيًا ✓"); await loadVisits(); renderAdmin(); }
 
 /* ---- نقل/إيقاف البيانات الأساسية ---- */
-function renderRefManage(){
+function renderRefManage(){ if(!hasPerm("referenceEdit")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير البيانات الأساسية.</p>'; return; }
   $("adminContent").innerHTML='<p class="muted">نقل أخصائي بين المدارس، وإيقاف/تفعيل أخصائي أو مدرسة (الموقوف لا يظهر في قوائم الاختيار الجديدة وتبقى زياراته القديمة سليمة).</p>'
   +'<div style="overflow-x:auto"><table><thead><tr><th>النوع</th><th>الاسم</th><th>المدرسة/الولاية</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>'
   +[...referenceRecords].sort((a,b)=>(a.kind===b.kind?0:a.kind==="school"?-1:1)
@@ -4084,13 +4093,13 @@ function renderRefManage(){
     +'<button type="button" class="ghost" onclick="toggleRefActive(\''+r.id+'\')">'+(r.data.active===false?"تفعيل":"إيقاف")+"</button></td></tr>").join("")
   +"</tbody></table></div>";
 }
-async function toggleRefActive(id){ const r=referenceRecords.find(x=>x.id===id); if(!r) return;
+async function toggleRefActive(id){ if(!hasPerm("referenceEdit")){ denyPerm(); return; } const r=referenceRecords.find(x=>x.id===id); if(!r) return;
   const data={...r.data,active:r.data.active===false?true:false};
   const {error}=await sb.from("reference_records").update({data,updated_at:new Date().toISOString()}).eq("id",id);
   if(error){ toast("تعذّر: "+error.message,true); return; }
   logActivity("reference_"+(data.active?"enable":"disable"),{id,name:r.data.school_name||r.data.specialist_name||""});
   toast(data.active?"فُعّل السجل ✓":"أُوقف السجل ✓"); await loadReference(); renderAdmin(); }
-async function transferSpecialist(id){ const r=referenceRecords.find(x=>x.id===id); if(!r) return;
+async function transferSpecialist(id){ if(!hasPerm("referenceEdit")){ denyPerm(); return; } const r=referenceRecords.find(x=>x.id===id); if(!r) return;
   const schools=referenceRecords.filter(x=>x.kind==="school"&&x.data.active!==false).map(x=>x.data.school_name).filter(Boolean);
   const to=prompt("نقل الأخصائي "+(r.data.specialist_name||"")+" من «"+(r.data.school_name||"—")+"» إلى مدرسة:\n"+schools.join("، ")); if(!to?.trim()) return;
   const school=referenceRecords.find(x=>x.kind==="school"&&x.data.school_name===to.trim());
@@ -4103,7 +4112,7 @@ async function transferSpecialist(id){ const r=referenceRecords.find(x=>x.id===i
   toast("نُقل الأخصائي إلى "+to.trim()+" ✓ وسُجّل النقل."); await loadReference(); renderAdmin(); }
 
 /* ---- النسخ الاحتياطي ---- */
-function renderBackup(){
+function renderBackup(){ if(!hasPerm("backup")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية النسخ الاحتياطي.</p>'; return; }
   $("adminContent").innerHTML='<div class="card"><p>تصدير شامل: الزيارات (مع سلة المحذوفات)، البيانات الأساسية، بنية الاستمارة والإعدادات.</p>'
   +'<div class="actions"><button type="button" onclick="exportFullBackup()">💾 تصدير نسخة شاملة JSON</button>'
   +'<button type="button" class="secondary" onclick="exportReferenceExcel()">📗 Excel البيانات الأساسية</button>'
@@ -4112,7 +4121,7 @@ function renderBackup(){
   +'<input type="file" id="backupFile" accept=".json,application/json"> <button type="button" class="secondary" onclick="importFullBackup()">استيراد واستعادة</button>'
   +'<div id="backupExtra"></div></div>';
 }
-async function exportFullBackup(){
+async function exportFullBackup(){ if(!hasPerm("backup")){ denyPerm(); return; }
   const [v,r]=await Promise.all([sb.from("visits").select("*"),sb.from("reference_records").select("*")]);
   const payload={exported_at:new Date().toISOString(),app_version:APP_VERSION,config:APP_CONFIG,config_version:CONFIG_VERSION,
     visits:v.data||[],reference_records:r.data||[]};
@@ -4123,12 +4132,12 @@ async function exportFullBackup(){
   downloadBlob(new Blob([text],{type:"application/json"}),name);
   toast("نُزّلت النسخة الشاملة ✓"); logActivity("backup_json",{full:true});
 }
-function exportReferenceExcel(){
+function exportReferenceExcel(){ if(!hasPerm("referenceEdit")&&!hasPerm("backup")){ denyPerm(); return; }
   const rows=referenceRecords.map(r=>({النوع:r.kind==="school"?"مدرسة":"أخصائي","هاتف الأخصائي":phoneOf(r.data),...r.data}));
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"البيانات الأساسية"); XLSX.writeFile(wb,"البيانات-الأساسية.xlsx");
 }
-async function importFullBackup(){
+async function importFullBackup(){ if(!hasPerm("backup")){ denyPerm(); return; }
   const f=$("backupFile").files[0]; if(!f){ toast("اختر ملف النسخة أولًا.",true); return; }
   let data; try{ data=JSON.parse(await f.text()); }catch(_){ toast("ملف غير صالح.",true); return; }
   const refInfo=dedupeByKey((data.reference_records||[]).map(({id,...rest})=>
@@ -4151,7 +4160,7 @@ async function importFullBackup(){
 }
 
 /* ---- إحصاءات وبحث شامل ---- */
-function renderStats(){
+function renderStats(){ if(!isAdminUser()){ $("adminContent").innerHTML='<p class="error">الإحصاءات الشاملة للأدمن فقط.</p>'; return; }
   const group=(keyFn)=>{ const m={}; visits.forEach(v=>{ const k=keyFn(v)||"—"; m[k]=m[k]||{n:0,sum:0,c:0};
     m[k].n++; if(v.percentage!=null){m[k].sum+=v.percentage;m[k].c++;} }); return Object.entries(m).sort((a,b)=>b[1].n-a[1].n); };
   const table=(title,rows)=>"<h4>"+title+'</h4><table style="width:100%"><tbody>'
@@ -4167,7 +4176,7 @@ function renderStats(){
 }
 
 /* ---- سجل نشاط شامل ---- */
-function renderAdminActivity(){
+function renderAdminActivity(){ if(!hasPerm("activityLog")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية سجل النشاط.</p>'; return; }
   $("adminContent").innerHTML='<div class="toolbar"><input type="search" id="actSearch" placeholder="ابحث في النشاط..." style="flex:1;padding:9px">'
   +'<button type="button" class="secondary" onclick="exportActivity()">تصدير CSV</button></div><div id="actList"></div>';
   const draw=()=>{ const q=$("actSearch").value.trim();
@@ -4176,20 +4185,20 @@ function renderAdminActivity(){
       +" — <b>"+esc(actorName(a)||"")+"</b> — "+esc(a.action)+" — <span class='muted'>"+esc(JSON.stringify(a.details||{}).slice(0,160))+"</span></div>").join(""); };
   $("actSearch").addEventListener("input",draw); draw();
 }
-function exportActivity(){
+function exportActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; }
   const rows=[["الوقت","المستخدم","النشاط","التفاصيل"],...activityAll.map(a=>[a.created_at,actorName(a),a.action,JSON.stringify(a.details||{})])];
   downloadBlob(new Blob(["\ufeff"+rows.map(r=>r.map(c=>'"'+String(c??"").replace(/"/g,'""')+'"').join(",")).join("\r\n")],{type:"text/csv"}),"سجل-النشاط.csv");
 }
 
 /* ---- القوائم ---- */
-function renderLists(){
+function renderLists(){ if(!hasPerm("editConfig")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير القوائم.</p>'; return; }
   $("adminContent").innerHTML='<div class="card">'
   +'<label style="display:block">ولايات محافظة جنوب الباطنة (سطر لكل ولاية)<textarea id="lsWilayats" rows="6" style="width:100%">'+esc(WILAYATS.join("\n"))+"</textarea></label>"
   +'<label style="display:block">برامج التوعية المقترحة (سطر لكل برنامج)<textarea id="lsPrograms" rows="4" style="width:100%">'+esc((APP_CONFIG.lists.awarenessPrograms||[]).join("\n"))+"</textarea></label>"
   +'<label style="display:block">قوالب ملاحظات المشرف (سطر لكل قالب)<textarea id="lsNotes" rows="4" style="width:100%">'+esc((NOTE_TEMPLATES.f_10_0||[]).join("\n"))+"</textarea></label>"
   +'<div class="actions"><button type="button" onclick="saveLists()">💾 حفظ القوائم</button></div></div>';
 }
-async function saveLists(){
+async function saveLists(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
   APP_CONFIG.lists.wilayats=$("lsWilayats").value.split("\n").map(x=>x.trim()).filter(Boolean);
   APP_CONFIG.lists.awarenessPrograms=$("lsPrograms").value.split("\n").map(x=>x.trim()).filter(Boolean);
   APP_CONFIG.lists.noteTemplates={f_10_0:$("lsNotes").value.split("\n").map(x=>x.trim()).filter(Boolean)};
@@ -4197,7 +4206,7 @@ async function saveLists(){
 }
 
 /* ---- إدارة الإشعارات ---- */
-function renderNotifManage(){
+function renderNotifManage(){ if(!isAdminUser()){ $("adminContent").innerHTML='<p class="error">إدارة الإشعارات للأدمن فقط.</p>'; return; }
   $("adminContent").innerHTML='<div class="actions"><button type="button" class="secondary" onclick="markNotificationsRead().then(renderAdmin)">تعليم الكل كمقروء</button></div>'
   +(notificationsAll.length?notificationsAll.map(n=>"<div style='margin:5px 0'>"+esc(notificationText(n))+(n.is_read?"":" <b>(جديد)</b>")
     +' <button type="button" class="danger" onclick="deleteNotification(\''+n.id+'\')">حذف</button></div>').join(""):"<p>لا إشعارات.</p>");
@@ -5178,12 +5187,25 @@ const MAIN_ADMIN_EMAIL="nho2966@gmail.com";
 function isMainAdmin(pr){ return !!pr&&(pr.is_main_admin===true||String(pr.email||"").toLowerCase()===MAIN_ADMIN_EMAIL); }
 function mainAdminGuard(pr,action){ if(isMainAdmin(pr)&&pr.id!==currentUser.id){
   toast("👑 هذا هو الأدمن الرئيسي؛ لا يمكن "+action+" من أي مستخدم آخر.",true); return true; } return false; }
-function userPerms(pr){ return {...(PERM_TEMPLATES[pr?.role]||PERM_TEMPLATES.supervisor),...(pr?.permissions||{})}; }
-function hasPerm(key){ if(currentProfile?.role==="admin") return true; return !!userPerms(currentProfile)[key]; }
+function userPerms(pr){
+  if(!pr||!pr.is_active) return {};
+  const base=PERM_TEMPLATES[pr.role]||{};
+  const out={};
+  PERMS.forEach(([k])=>{ out[k]= pr.permissions&&Object.prototype.hasOwnProperty.call(pr.permissions,k)
+    ? pr.permissions[k]===true : base[k]===true; });
+  return out;
+}
+function hasPerm(key){
+  if(!currentProfile||!currentProfile.is_active) return false;
+  if(currentProfile.role==="admin") return true;
+  return userPerms(currentProfile)[key]===true;
+}
+function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","manageUsers","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
+function denyPerm(){ toast("ليست لديك صلاحية تنفيذ هذا الإجراء.",true); }
 function permSummary(pr){ const p=userPerms(pr); return PERMS.filter(([k])=>p[k]).map(([,l])=>l).join("، ")||"لا صلاحيات"; }
 
 let userFilter={q:"",role:"",status:""};
-async function renderUsers(){
+async function renderUsers(){ if(!hasPerm("manageUsers")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية إدارة المستخدمين.</p>'; return; }
   if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
     supervisors=data||[]; profilesAll=supervisors; }
   let schoolMap={};
@@ -5237,7 +5259,7 @@ async function renderUsers(){
 function applyPermTemplate(id,role){ const t=PERM_TEMPLATES[role];
   PERMS.forEach(([k])=>{ const el=$("perm_"+id+"_"+k); if(el) el.checked=!!t[k]; });
   toast("طُبّق قالب "+roleName(role)+" — اضغط حفظ لتثبيته."); }
-async function saveUserRow(id){ const pr=supervisors.find(x=>x.id===id); if(!pr||mainAdminGuard(pr,"تعديل بياناته أو صلاحياته")) return;
+async function saveUserRow(id){ if(!hasPerm("manageUsers")){ denyPerm(); return; } const pr=supervisors.find(x=>x.id===id); if(!pr||mainAdminGuard(pr,"تعديل بياناته أو صلاحياته")) return;
   const role=$("u_role_"+id).value;
   if(id===currentUser.id&&role!=="admin"){ toast("لا يمكنك تخفيض دورك بنفسك.",true); return; }
   if(pr.role==="admin"&&role!=="admin"&&supervisors.filter(p=>p.role==="admin"&&p.is_active).length<=1){
@@ -5257,7 +5279,7 @@ async function saveUserRow(id){ const pr=supervisors.find(x=>x.id===id); if(!pr|
   const {data}=await sb.from("profiles").select("*").order("created_at"); supervisors=data||[]; profilesAll=supervisors;
   if(id===currentUser.id){ const me=supervisors.find(x=>x.id===id); if(me){ currentProfile=me; refreshUserInfo(); } }
   renderAdmin(); }
-async function toggleUserActive(id){ const pr=supervisors.find(x=>x.id===id); if(!pr||mainAdminGuard(pr,"إيقاف حسابه")) return;
+async function toggleUserActive(id){ if(!hasPerm("manageUsers")){ denyPerm(); return; } const pr=supervisors.find(x=>x.id===id); if(!pr||mainAdminGuard(pr,"إيقاف حسابه")) return;
   if(id===currentUser.id){ toast("لا يمكنك إيقاف حسابك بنفسك.",true); return; }
   if(pr.is_active&&pr.role==="admin"&&supervisors.filter(p=>p.role==="admin"&&p.is_active).length<=1){
     toast("لا يمكن إيقاف آخر مدير نشط.",true); return; }
@@ -5291,7 +5313,7 @@ async function transferUserVisits(id){ const pr=supervisors.find(x=>x.id===id); 
     actor_name:myDisplayName(),event_type:"visits_transfer",
     details:{from:displayName(pr),to:displayName(target),count}}))); }catch(_){}
   toast("نُقلت الزيارات ✓"); await loadVisits(); renderAdmin(); }
-function exportUsersExcel(){
+function exportUsersExcel(){ if(!hasPerm("manageUsers")){ denyPerm(); return; }
   const rows=supervisors.map(pr=>({الاسم:pr.full_name||"",البريد:pr.email,الهاتف:pr.phone||"",الدور:roleLabel(pr),
     الحالة:pr.is_active?"نشط":"موقوف","الهدف الشهري":pr.monthly_target??"",
     الزيارات:visits.filter(v=>v.supervisor_id===pr.id).length,الصلاحيات:permSummary(pr)}));
@@ -5974,6 +5996,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-14":["إصلاح عاجل لصلاحيات المشرفين: لوحة تحكم الأدمن وتبويباتها صارت مفلترة بصلاحية كل تبويب، فلا يرى المشرف ولا ينفّذ إلا ما مُنح صراحة (إدارة المستخدمين، الإعدادات، سلة المحذوفات، النسخ الاحتياطي، سجل النشاط، الربط)، والأدمن وحده له كل شيء."],
  "2026.12.22-13":["استيراد الخطة والربط صارا بزر ظاهر وقالب Excel عربي ومعاينة وأخطاء صفوف ودمج أو استبدال: قالب الخطة يدعم الأنواع الأربعة أسبوعية وشهرية وفصلية وسنوية والزيارة المستحدثة والمشرف بالبريد أو الاسم والمدرسة بالرمز أو الاسم، واستيراد الربط يعاين روابط كل مشرف قبل تأكيد الحفظ."],
  "2026.12.22-12":["خيارات ربط المشرف بالمدارس وتوليد الخطة صارت أكثر مرونة: ربط سريع بنقرة لولاية كاملة أو تصنيف أو جنس طلبة، تحديد بالسحب وShift+نقر وعكس التحديد وفرز وتصفية بالحالة، نقل المدارس بين المشرفين ونسخ الربط وإلغاء جماعي، استيراد/تصدير الربط Excel مع قالب، وحفظ مجموعات مدارس مسماة وإعادة استخدامها. توليد الخطة: اختيار أيام العمل وعدد الزيارات باليوم وبداية التوزيع والترتيب حسب الولاية أو الأبجدية أو الأقل زيارة، واستثناء مدارس وتعديل/حذف/نقل أي بند في المعاينة، مع إعادة توليد فورية عند تغيير أي خيار. أنواع الخطة: أسبوعية وشهرية وفصلية وسنوية بتوزيع متوازن على أيام العمل وجولات لكل مدرسة، وزر «زيارة مستحدثة» لإضافة زيارة خارج الخطة في أي وقت حتى بعد اعتمادها. كل مشرف يرى خطة زياراته فقط، وصلاحية مستقلة «الاطلاع على كامل خطة الزيارات» يمنحها الأدمن لمن يختاره للاطلاع على خطط كل المشرفين دون إدارة أو اعتماد."],
  "2026.12.22-11":["ربط المشرف بالمدارس من لوحة تحكم الأدمن: اختيار مشرف وتحديد مدارسه ببحث وفرز ولاية/تصنيف، وعرض عدد مدارس كل مشرف والمدارس غير المرتبطة أو المرتبطة بأكثر من مشرف، وتوليد خطة أسبوعية/شهرية متوازنة من مدارسه المرتبطة بمعاينة قبل الحفظ، وقصر قوائم مدارس الزيارة الجديدة والخطة على المرتبطة بالمشرف (الأدمن يرى الكل، ومن لا ربط له يرى الكل مع تنبيه). عملية الربط للأدمن أو صاحب صلاحية «ربط المشرفين بالمدارس» فقط."],
