@@ -241,6 +241,14 @@ table thead th:first-child{z-index:3}
 td button,td .btn{white-space:nowrap}
 .modalOverlay{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 .modalBox{width:min(560px,100%);max-height:calc(100dvh - 24px);overscroll-behavior:contain}
+#genPlanModal{padding:10px}
+#genPlanModal .modalBox{width:min(1280px,98vw);max-width:1280px;max-height:calc(100dvh - 20px);padding:22px 26px}
+.genSchoolPick{border:1px solid var(--border);border-radius:12px;padding:12px;margin:10px 0}
+.genSchoolList{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px;max-height:300px;overflow:auto;padding:4px}
+.genSchoolList label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:8px 10px;cursor:pointer}
+.genSchoolList label:has(input:checked){outline:2px solid var(--accent,#2563eb)}
+.genSchoolList input{width:auto!important;margin:4px 0 0!important;flex:0 0 auto}
+@media(max-width:760px){#genPlanModal{padding:6px}#genPlanModal .modalBox{width:100%;max-height:calc(100dvh - 12px);padding:14px 12px}.genSchoolList{grid-template-columns:1fr;max-height:240px}}
 .comboList{max-height:min(320px,55dvh);width:min(100%,calc(100vw - 24px))}
 .toast{bottom:calc(22px + env(safe-area-inset-bottom));max-width:min(92vw,560px)}
 #sectionNav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px;scrollbar-width:thin}
@@ -778,7 +786,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 </div>
 </section>
 <!-- نافذة توليد خطة من المدارس المرتبطة -->
-<div id="genPlanModal" class="modalOverlay hidden"><div class="modalBox" style="max-width:900px">
+<div id="genPlanModal" class="modalOverlay hidden"><div class="modalBox">
 <h3>🗓️ توليد خطة من المدارس المرتبطة</h3>
 <p class="muted" id="genPlanInfo"></p>
 <div class="toolbar">
@@ -807,7 +815,17 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <label><input type="checkbox" class="genWorkDay" value="5" onchange="previewGeneratedPlan()"> الجمعة</label>
 <label><input type="checkbox" class="genWorkDay" value="6" onchange="previewGeneratedPlan()"> السبت</label>
 </div>
-<div id="genPlanPreview" style="max-height:50vh;overflow:auto"></div>
+<div class="genSchoolPick"><div class="toolbar"><b>🏫 تحديد المدارس المرغوب اختيارها يدويًا:</b>
+<input id="genPlanSchoolSearch" type="search" placeholder="بحث باسم المدرسة أو رمزها..." oninput="renderGenPlanSchoolPick()" style="flex:1;min-width:180px;padding:9px">
+<label>الولاية <select id="genPlanPickWilayat" onchange="renderGenPlanSchoolPick()"><option value="">كل الولايات</option></select></label>
+<label>التصنيف <select id="genPlanPickKind" onchange="renderGenPlanSchoolPick()"><option value="">الكل</option><option value="gov">حكومية</option><option value="private">خاصة</option></select></label>
+<button type="button" class="secondary" onclick="genPlanPickAll(true)">تحديد الكل (المفلتر)</button>
+<button type="button" class="ghost" onclick="genPlanPickAll(false)">إلغاء تحديد المفلتر</button>
+<button type="button" class="ghost" onclick="genPlanPickAuto()">عودة للاختيار التلقائي بالمستهدف</button>
+<span class="muted" id="genPlanPickInfo"></span></div>
+<div id="genPlanSchoolList" class="genSchoolList"></div>
+<p class="muted" style="margin:6px 0 0">التحديد اليدوي يتزامن مع المستهدف الحكومي/الخاصة أعلاه؛ وتعديل أعداد المستهدف يعيد الاختيار التلقائي حسب الترتيب.</p></div>
+<div id="genPlanPreview" style="max-height:55vh;overflow:auto"></div>
 <p id="genPlanStatus" class="muted"></p>
 <div class="actions"><button type="button" id="genPlanSaveBtn" onclick="saveGeneratedPlan()">💾 حفظ بنود الخطة</button>
 <button type="button" class="ghost" onclick="document.getElementById('genPlanModal').classList.add('hidden')">إلغاء</button></div>
@@ -975,7 +993,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-22";
+const APP_VERSION="2026.12.22-23";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5019,7 +5037,7 @@ $("piSchoolType")?.addEventListener("change",planFilterChanged);
 
 /* ================= ربط المشرف بالمدارس ================= */
 let linkState={sup:"",q:"",w:"",t:"",g:"",status:"",sort:"wilayat",selected:new Set(),loadedSup:"",lastIdx:-1,dragOn:null,groups:[],groupsLoaded:false};
-let genPlanState={sup:"",rows:[],excluded:new Set()};
+let genPlanState={sup:"",rows:[],excluded:new Set(),selected:null};
 function allSchoolRecords(){ return referenceRecords.filter(r=>r.kind==="school"&&r.data.active!==false)
   .sort((a,b)=>String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
     ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")); }
@@ -5376,6 +5394,7 @@ function genPlanTargetChanged(field){
     if(kind==="gov"){ priv=0; } total=gov+priv;
   }
   totEl.value=total; govEl.value=gov; privEl.value=priv;
+  genPlanState.selected=null; /* تعديل المستهدف يعيد الاختيار التلقائي */
   genPlanTargetSyncDisabled();
   clearTimeout(genPlanTargetSaveTimer);
   genPlanTargetSaveTimer=setTimeout(()=>saveGenPlanTarget(),600);
@@ -5418,9 +5437,70 @@ function genPlanSelectTarget(schools,o){
     availGov:gov.length,availPriv:priv.length,wantGov,wantPriv,
     shortGov:Math.max(0,wantGov-gov.length),shortPriv:Math.max(0,wantPriv-priv.length)};
 }
+/* تحديد المدارس يدويًا في مرحلة توليد الخطة */
+function genPlanPickFiltered(){
+  const q=($("genPlanSchoolSearch")?.value||"").trim().toLowerCase();
+  const w=$("genPlanPickWilayat")?.value||"",k=$("genPlanPickKind")?.value||"";
+  return linkedSchoolRecords(genPlanState.sup).filter(r=>{
+    const d=r.data,isGov=normSchoolType(d.school_type)==="حكومية";
+    if(w&&String(d.wilayat||"").trim()!==w) return false;
+    if(k==="gov"&&!isGov) return false;
+    if(k==="private"&&isGov) return false;
+    if(q&&!(String(d.school_name||"").toLowerCase().includes(q)||String(d.school_code||"").toLowerCase().includes(q))) return false;
+    return true; });
+}
+function genPlanEffectiveSelected(){
+  if(genPlanState.selected) return genPlanState.selected;
+  return new Set((genPlanState.targetSchools||[]).map(r=>r.external_key));
+}
+function renderGenPlanSchoolPick(){
+  const box=$("genPlanSchoolList"); if(!box) return;
+  const wSel=$("genPlanPickWilayat");
+  if(wSel&&wSel.options.length<=1) WILAYATS.forEach(w=>{const o=document.createElement("option");o.value=w;o.textContent=w;wSel.appendChild(o);});
+  const list=genPlanPickFiltered(),sel=genPlanEffectiveSelected();
+  box.innerHTML=list.length?list.map(r=>{const d=r.data;
+    return '<label><input type="checkbox" '+(sel.has(r.external_key)?"checked ":"")
+      +'onchange="genPlanPickToggle(this.dataset.k,this.checked)" data-k="'+esc(r.external_key)+'">'
+      +'<span><b>'+esc(d.school_name||r.external_key)+'</b><br><span class="muted">'
+      +esc(d.wilayat||"—")+" · "+esc(normSchoolType(d.school_type))+(d.school_code?" · رمز "+esc(d.school_code):"")
+      +'</span></span></label>';}).join("")
+    :'<p class="muted">لا مدارس مرتبطة مطابقة للبحث/الفرز.</p>';
+  const linked=linkedSchoolRecords(genPlanState.sup);
+  const gov=linked.filter(r=>sel.has(r.external_key)&&normSchoolType(r.data.school_type)==="حكومية").length;
+  const info=$("genPlanPickInfo");
+  if(info) info.textContent=(genPlanState.selected?"تحديد يدوي: ":"اختيار تلقائي بالمستهدف: ")
+    +sel.size+" مدرسة (حكومي "+gov+" + خاصة "+(sel.size-gov)+") من "+linked.length+" مرتبطة — المعروض "+list.length+".";
+}
+function genPlanSyncTargetFromPick(){
+  const linked=linkedSchoolRecords(genPlanState.sup),sel=genPlanState.selected||new Set();
+  const gov=linked.filter(r=>sel.has(r.external_key)&&normSchoolType(r.data.school_type)==="حكومية").length;
+  const priv=sel.size-gov;
+  $("genPlanTargetGov").value=gov; $("genPlanTargetPriv").value=priv;
+  $("genPlanTargetTotal").value=gov+priv;
+  $("genPlanSchoolKind").value=gov&&priv?"both":(priv?"private":"gov");
+  genPlanTargetSyncDisabled();
+  clearTimeout(genPlanTargetSaveTimer);
+  genPlanTargetSaveTimer=setTimeout(()=>saveGenPlanTarget(),600);
+}
+function genPlanPickToggle(key,on){
+  if(!genPlanState.selected) genPlanState.selected=genPlanEffectiveSelected();
+  if(on){ genPlanState.selected.add(key); genPlanState.excluded.delete(key); }
+  else genPlanState.selected.delete(key);
+  genPlanSyncTargetFromPick(); previewGeneratedPlan();
+}
+function genPlanPickAll(on){
+  if(!genPlanState.selected) genPlanState.selected=genPlanEffectiveSelected();
+  genPlanPickFiltered().forEach(r=>{ if(on){genPlanState.selected.add(r.external_key);genPlanState.excluded.delete(r.external_key);}
+    else genPlanState.selected.delete(r.external_key); });
+  genPlanSyncTargetFromPick(); previewGeneratedPlan();
+}
+function genPlanPickAuto(){ genPlanState.selected=null; previewGeneratedPlan(); }
 async function openGeneratePlan(supId){
   genPlanState.sup=supId||planTargetSup()||currentUser.id;
-  genPlanState.excluded=new Set();
+  genPlanState.excluded=new Set(); genPlanState.selected=null;
+  if($("genPlanSchoolSearch"))$("genPlanSchoolSearch").value="";
+  if($("genPlanPickWilayat"))$("genPlanPickWilayat").value="";
+  if($("genPlanPickKind"))$("genPlanPickKind").value="";
   $("genPlanType").value=planType||"weekly";
   $("genPlanDate").value=planAnchor||planDateStr(new Date());
   $("genPlanStatus").textContent="";
@@ -5494,7 +5574,13 @@ function previewGeneratedPlan(){
     : String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
         ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar"));
   const target=genPlanSelectTarget(schools,o);
-  schools=target.schools;
+  if(genPlanState.selected){
+    schools=schools.filter(r=>genPlanState.selected.has(r.external_key));
+    target.wantGov=schools.filter(r=>normSchoolType(r.data.school_type)==="حكومية").length;
+    target.wantPriv=schools.length-target.wantGov;
+    target.shortGov=0; target.shortPriv=0;
+  } else schools=target.schools;
+  genPlanState.targetSchools=schools;
   genPlanState.target=target;
   const tInfo=$("genPlanTargetInfo");
   if(tInfo) tInfo.textContent="المتاح من مدارسه المرتبطة: حكومي "+target.availGov
@@ -5549,6 +5635,7 @@ function previewGeneratedPlan(){
   else if(dist.unplaced) $("genPlanStatus").textContent="⚠️ تعذّر احترام الحدود لتوزيع كل البنود؛ زِد أيام التوزيع أو حد المشرفين باليوم.";
   else if(!$("genPlanStatus").textContent.startsWith("جارٍ")) $("genPlanStatus").textContent="";
   $("genPlanSaveBtn").disabled=!schools.length||conflicts.some(Boolean)||!!dist.unplaced;
+  renderGenPlanSchoolPick();
 }
 
 function genPlanCalendarHtml(otherByDate,o){
@@ -5610,7 +5697,9 @@ function genPlanMove(i,dir){ const j=i+dir,rows=genPlanState.rows;
   const d=rows[i].visit_date; rows[i].visit_date=rows[j].visit_date; rows[j].visit_date=d;
   [rows[i],rows[j]]=[rows[j],rows[i]]; previewGeneratedPlanKeepEdits(); }
 function genPlanExclude(i){ const r=genPlanState.rows[i]; if(!r) return;
-  genPlanState.excluded.add(r.school_key); previewGeneratedPlan(); }
+  genPlanState.excluded.add(r.school_key);
+  if(genPlanState.selected){ genPlanState.selected.delete(r.school_key); genPlanSyncTargetFromPick(); }
+  previewGeneratedPlan(); }
 function genPlanRestore(key){ genPlanState.excluded.delete(key); previewGeneratedPlan(); }
 async function saveGeneratedPlan(){
   const supId=genPlanState.sup,o=genPlanOptions();
@@ -6472,6 +6561,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-23":["في نافذة توليد الخطة صار بالإمكان تحديد المدارس المرغوب اختيارها يدويًا من مدارس المشرف المرتبطة، ببحث بالاسم أو الرمز وفرز بالولاية والتصنيف وتحديد متعدد وتحديد الكل أو إلغاء المفلتر، ويتزامن التحديد مع المستهدف الحكومي/الخاصة، مع زر عودة للاختيار التلقائي بالمستهدف. وتوسّعت نافذة توليد الخطة المنبثقة لتناسب الشاشات الكبيرة دون كسر الجوال."],
  "2026.12.22-22":["حزمة مقترحات احترافية: تقويم خطة ملوّن لكل مشرف مع سحب البنود وإفلاتها بين الأيام، تنبيه تعارض عند زيارة مدرسة زارها مشرف آخر قريبًا أو في خطته، مؤشر إنجاز الخطة لكل مشرف (منفذ/متأخر/قادم/نسبة) في الخطة ولوحة المؤشرات، تقرير مقارنة بين المشرفين والولايات والحكومية/الخاصة، رمز QR في تقرير الزيارة يفتح الزيارة في النظام، وضع عدم الاتصال لحفظ الزيارة محليًا ومزامنتها تلقائيًا عند عودة الاتصال، ونسخ احتياطي مجدول أسبوعيًا داخل قاعدة البيانات مع إنشاء لقطة وتنزيل أحدثها من الإعدادات. تعديل الخطة بعد الاعتماد صار للأدمن أو من اعتمدها فقط، والمشرف لا يعدّلها بعد الاعتماد. إعداد بريد مرسل Resend بعد توثيق نطاقك صار من إعدادات النظام مع دليل خطوات، دون افتراض نطاق."],
  "2026.12.22-21":["الخطة لا تظهر للمشرف في سجل الزيارات إلا بعد اعتمادها من الأدمن أو صاحب صلاحية اعتماد الخطة: بنود الخطة غير المعتمدة محجوبة عن المشرف صاحبها في قسم الزيارات المخططة بالسجل وفي التنبيهات والشارة ولوحة المؤشرات، وتظهر فور الاعتماد. الأدمن وصاحب صلاحية الاعتماد يريانها قبل الاعتماد بحالة «غير معتمدة بعد». يبقى المشرف قادرًا على تحرير مسودة خطته وإرسالها للاعتماد من شاشة خطة الزيارات. رسالة حالة الخطة صارت واضحة في شاشة الخطة وسجل الزيارات للمشرف والأدمن: معتمدة مع تاريخ الاعتماد ومن اعتمدها إن توفر، أو ما زالت قيد الاعتماد مع من أرسلها وتاريخ الإرسال، أو مسودة لم تُعتمد بعد."],
  "2026.12.22-20":["استهداف المدارس في توليد الخطة صار لكل مشرف على حدة: تحديد نوع المدارس (حكومي، خاصة، حكومي وخاصة) وإجمالي المدارس المستهدفة وعدد الحكومي وعدد الخاصة بتزامن تلقائي بين الإجمالي والعددين، والاختيار من مدارس المشرف المرتبطة حسب الترتيب الحالي مع تنبيه إن تجاوز المطلوب المتاح ومعاينة فورية. تُحفظ إعدادات الاستهداف لكل مشرف وتُستدعى تلقائيًا عند توليد خطته."],
