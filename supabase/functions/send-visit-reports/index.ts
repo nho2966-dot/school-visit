@@ -3,12 +3,26 @@
 //   RESEND_API_KEY        مفتاح Resend
 //   REPORT_FROM_EMAIL     عنوان المرسل (اختياري؛ الافتراضي onboarding@resend.dev للتجربة)
 //   CRON_SECRET           سر مشترك لاستدعاء الجدولة (نفسه في Vault باسم auto_email_cron_secret)
-// SUPABASE_URL وSUPABASE_SERVICE_ROLE_KEY وSUPABASE_ANON_KEY تُحقن تلقائيًا.
+// SUPABASE_URL ومفاتيح Supabase تُحقن تلقائيًا: الجديدة SUPABASE_SECRET_KEYS/SUPABASE_PUBLISHABLE_KEYS
+// (قاموس JSON) أو المفردة SUPABASE_SECRET_KEY/SUPABASE_PUBLISHABLE_KEY، والقديمة SERVICE_ROLE/ANON بديلًا.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+// المشاريع الجديدة تحقن المفاتيح قاموس JSON (SUPABASE_SECRET_KEYS / SUPABASE_PUBLISHABLE_KEYS)
+// أو مفردة (SUPABASE_SECRET_KEY / SUPABASE_PUBLISHABLE_KEY)، والقديمة SERVICE_ROLE/ANON.
+function envKey(plural: string, singular: string, legacy: string): string {
+  const raw = Deno.env.get(plural) || "";
+  if (raw) {
+    try {
+      const dict = JSON.parse(raw);
+      const v = dict?.default || Object.values(dict || {})[0];
+      if (typeof v === "string" && v) return v;
+    } catch (_) { if (!raw.trim().startsWith("{")) return raw; }
+  }
+  return Deno.env.get(singular) || Deno.env.get(legacy) || "";
+}
+const SERVICE_KEY = envKey("SUPABASE_SECRET_KEYS", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY");
+const ANON_KEY = envKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY");
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY") || "";
 const FROM = Deno.env.get("REPORT_FROM_EMAIL") || "onboarding@resend.dev";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
@@ -141,6 +155,9 @@ async function sendOne(v: Visit, settings: any): Promise<"sent" | "failed"> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (!SUPABASE_URL || !SERVICE_KEY || !ANON_KEY) {
+    return json({ ok: false, error: "إعداد مفاتيح Supabase في الدالة ناقص (URL/secret/publishable) — أعد نشر الدالة" }, 500);
+  }
   if (!RESEND_KEY) return json({ ok: false, error: "RESEND_API_KEY غير مضبوط في أسرار Edge Functions" }, 500);
   const body = await req.json().catch(() => ({}));
   const auth = req.headers.get("authorization") || "";
@@ -149,12 +166,21 @@ Deno.serve(async (req) => {
   let isAdminCall = false;
   if (!isCron) {
     // استدعاء من الواجهة: أدمن فقط (اختبار / إرسال الآن)
+    const token = auth.replace(/^Bearer\s+/i, "").trim();
+    if (!token) return json({ ok: false, error: "جلسة غير صالحة: لا يوجد رمز دخول — سجّل الدخول من جديد" }, 401);
     const userClient = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: auth } } });
-    const { data: { user } } = await userClient.auth.getUser();
-    if (!user) return json({ ok: false, error: "غير مصرّح" }, 401);
-    const { data: profile } = await admin.from("profiles").select("role,is_active").eq("id", user.id).maybeSingle();
-    isAdminCall = profile?.role === "admin" && profile?.is_active;
-    if (!isAdminCall) return json({ ok: false, error: "للأدمن فقط" }, 403);
+    const { data: { user }, error: authErr } = await userClient.auth.getUser(token);
+    if (authErr || !user) {
+      return json({ ok: false, error: "جلسة غير صالحة أو منتهية — سجّل الخروج ثم الدخول من جديد" + (authErr?.message ? " (" + authErr.message + ")" : "") }, 401);
+    }
+    const { data: profile, error: profileErr } = await admin.from("profiles").select("role,is_active").eq("id", user.id).maybeSingle();
+    if (profileErr) return json({ ok: false, error: "تعذّر التحقق من صلاحية الأدمن: " + profileErr.message }, 500);
+    isAdminCall = profile?.role === "admin" && !!profile?.is_active;
+    if (!isAdminCall) {
+      return json({ ok: false, error: profile && !profile.is_active
+        ? "حسابك موقوف — الإرسال الآلي للأدمن النشط فقط"
+        : "ليست لديك صلاحية أدمن — الإرسال الآلي والاختبار للأدمن فقط" }, 403);
+    }
   }
 
   if (body?.test) {

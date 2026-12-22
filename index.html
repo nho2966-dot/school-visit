@@ -936,7 +936,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.21-32";
+const APP_VERSION="2026.12.22-1";
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -2613,7 +2613,8 @@ async function generateMissingReportPdfs(){
   await loadVisits(); renderSettings(); }
 async function invokeAutoEmail(payload){
   const {data,error}=await sb.functions.invoke("hyper-responder",{body:payload||{}});
-  if(error) throw new Error(error.message||"تعذّر استدعاء دالة الإرسال — تأكد من نشر Edge Function");
+  if(error){ let msg=""; try{ const b=await error.context?.clone?.().json(); msg=b?.error||""; }catch(_){}
+    throw new Error(msg||error.message||"تعذّر استدعاء دالة الإرسال — تأكد من نشر Edge Function"); }
   return data; }
 async function testAutoEmail(){ const to=prompt("بريد الاختبار (يُرسل إليه بريد تجريبي بلا مرفق):",currentUser?.email||"");
   if(!to) return;
@@ -5139,6 +5140,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-1":["إصلاح اختبار الإرسال الآلي: دعم مفاتيح Supabase الجديدة في Edge Function ورسائل خطأ واضحة للجلسة والصلاحية."],
  "2026.12.21-32":["رابط مختصر للنظام: https://nho2966-dot.github.io/school-visit/ مع بقاء الرابط القديم يعمل، وتحديث روابط بيانات الدخول واستعادة كلمة المرور ورسائل المشاركة تلقائيًا حسب الرابط المستخدم."],
  "2026.12.21-29":["تثبيت شعار الوزارة في الجهة اليمنى من الشريط الأبيض أعلى كل صفحة في الطباعة وPDF وتقارير الأقسام والملخص والاستمارة والموقع وشاشة الدخول، والشعار الأيسر الاختياري في الجهة اليسرى، بغض النظر عن اتجاه الصفحة أو المحاذاة المحفوظة."],
  "2026.12.21-28":["توحيد أبعاد البطاقات والأزرار على الجوال: ارتفاع وخط وأيقونة موحدة لكل الأزرار، أزرار الإجراءات والفلاتر شبكة عمودين متساويين، التنقل زرّان متساويان بالصف بلا قص، وبطاقات الإحصاء بارتفاع موحد لكل الصفوف، مع بقاء الشريط الأبيض وشعار الوزارة."],
