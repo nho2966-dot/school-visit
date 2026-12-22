@@ -1681,3 +1681,69 @@ select policyname, cmd from pg_policies
 where schemaname = 'public' and tablename = 'supervisor_plan_targets'
 order by policyname;
 select count(*) as saved_targets from public.supervisor_plan_targets;
+
+-- step26: الخطة لا تظهر للمشرف في سجل الزيارات ولا تنبيهاتها إلا بعد اعتمادها
+-- من الأدمن أو صاحب صلاحية اعتماد الخطة (approve_visit_plan).
+-- إنفاذ قاعدة بيانات: إشعارات تنبيه الخطة (plan_reminder) لا تُنشأ للمشرف
+-- صاحب خطة غير معتمدة، إلا إن كان أدمن أو صاحب صلاحية الاعتماد.
+-- (يبقى المشرف قادرًا على تحرير مسودة خطته من شاشة خطة الزيارات.)
+-- آمن لإعادة التشغيل.
+
+create or replace function public.plan_item_approved(p_item_id uuid)
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from public.visit_plan_items i
+    join public.visit_plans p on p.id = i.plan_id
+    where i.id = p_item_id and p.status = 'approved');
+$$;
+grant execute on function public.plan_item_approved(uuid) to authenticated;
+
+create or replace function public.guard_plan_reminder_notification()
+returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_item uuid;
+  v_approved boolean;
+  v_privileged boolean;
+begin
+  if new.event_type <> 'plan_reminder' then
+    return new;
+  end if;
+  begin
+    v_item := nullif(new.details ->> 'plan_item_id', '')::uuid;
+  exception when others then
+    v_item := null;
+  end;
+  if v_item is null then
+    return new;
+  end if;
+  v_approved := public.plan_item_approved(v_item);
+  select exists (
+    select 1 from public.profiles
+    where id = new.user_id and is_active
+      and (role = 'admin'
+           or coalesce((permissions ->> 'approve_visit_plan')::boolean, false)))
+  into v_privileged;
+  if not v_approved and not v_privileged then
+    -- خطة غير معتمدة: لا تنبيه للمشرف صاحبها قبل الاعتماد
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists notifications_plan_reminder_guard on public.notifications;
+create trigger notifications_plan_reminder_guard
+  before insert on public.notifications
+  for each row execute function public.guard_plan_reminder_notification();
+
+-- تحقق: الدالة والمشغّل موجودان
+select proname from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('plan_item_approved', 'guard_plan_reminder_notification')
+order by proname;
+select tgname from pg_trigger
+where tgrelid = 'public.notifications'::regclass
+  and tgname = 'notifications_plan_reminder_guard';

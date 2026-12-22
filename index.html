@@ -671,6 +671,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <label class="muted">من <input type="date" id="filterFrom"></label><label class="muted">إلى <input type="date" id="filterTo"></label>
 <button type="button" id="clearFiltersBtn" class="ghost">🧹 مسح الفلاتر</button><select id="sortBy"><option value="new">الأحدث حفظًا</option><option value="dateAsc">تاريخ الزيارة ↑</option><option value="pctDesc">النسبة الأعلى</option><option value="pctAsc">النسبة الأدنى</option><option value="school">اسم المدرسة</option></select>
 </div>
+<div id="registryPlanBox"></div>
 <div class="card">
 <p id="registryStatus" class="muted">جارٍ التحميل...</p>
 <div style="overflow-x:auto"><table id="visitsTable" class="hidden">
@@ -973,7 +974,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-20";
+const APP_VERSION="2026.12.22-21";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1729,6 +1730,7 @@ function visibleVisits(){
   return visits.filter(v=>[v.school_name,v.specialist_name,v.rating,v.form_data?.f_0_3].join(" ").includes(q));
 }
 function renderVisits(){
+  if(typeof renderRegistryPlan==="function") renderRegistryPlan();
   const list=visibleVisits();
   $("registryStatus").textContent=list.length? ("عدد الزيارات الظاهرة: "+list.length) : "لا توجد زيارات مطابقة.";
   $("visitsTable").classList.toggle("hidden",!list.length);
@@ -4340,13 +4342,66 @@ async function loadPlanData(){
     visitPlans=error?[]:(data||[]); if(error) console.warn("visit_plans:",error.message); }catch(_){ visitPlans=[]; }
   try{ const {data,error}=await sb.from("visit_plan_items").select("*").order("visit_date").limit(2000);
     planItems=error?[]:(data||[]); if(error) console.warn("visit_plan_items:",error.message); }catch(_){ planItems=[]; }
-  renderPlanReminders(); if(!$("planView")?.classList.contains("hidden")) renderPlan();
+  renderPlanReminders(); renderRegistryPlan();
+  if(!$("planView")?.classList.contains("hidden")) renderPlan();
 }
 function workdaysUntil(dateStr){ const today=planParseDate(planDateStr(new Date())),target=planParseDate(dateStr);
   if(!target||target<today) return -1; let n=0; const d=new Date(today);
   while(d<target){ d.setDate(d.getDate()+1); if(d.getDay()<=4) n++; } return n; }
+function planItemApproved(it){ const p=visitPlans.find(x=>x.id===it.plan_id);
+  return !!p&&p.status==="approved"; }
+function planItemRegistryVisible(it){
+  // الخطة لا تظهر للمشرف في سجل الزيارات ولا تنبيهاتها إلا بعد اعتمادها؛
+  // الأدمن وصاحب صلاحية اعتماد الخطة يريانها قبل الاعتماد.
+  return planItemApproved(it)||isAdminUser()||hasPerm("approve_visit_plan"); }
+function planStatusMessage(plan,ownerName){
+  const who=ownerName?("خطة "+ownerName):"الخطة";
+  if(!plan) return "ℹ️ لا توجد "+who+" بعد لهذه الفترة.";
+  if(plan.status==="approved")
+    return "✅ "+who+" معتمدة"+(plan.approved_by?" — اعتمدها "+profileName(plan.approved_by,""):"")
+      +(plan.approved_at?" بتاريخ "+fmtDateTime(plan.approved_at):"")+".";
+  if(plan.status==="pending")
+    return "⏳ "+who+" ما زالت قيد الاعتماد — بانتظار اعتماد الأدمن أو صاحب صلاحية اعتماد الخطة"
+      +(plan.submitted_by?"، أرسلها "+profileName(plan.submitted_by,""):"")
+      +(plan.submitted_at?" بتاريخ "+fmtDateTime(plan.submitted_at):"")+".";
+  return "📝 "+who+" مسودة ولم تُعتمد بعد — لم تُرسل للاعتماد بعد، ولا تظهر بنودها للمشرف في سجل الزيارات ولا التنبيهات حتى تُعتمد.";
+}
+function renderRegistryPlan(){
+  const box=$("registryPlanBox"); if(!box) return;
+  if(typeof planItems==="undefined"||!currentUser){ box.innerHTML=""; return; }
+  const today=planDateStr(new Date());
+  const items=planItems.filter(it=>planItemRegistryVisible(it)
+      &&["planned","postponed"].includes(it.status||"planned")&&it.visit_date>=today
+      &&(isAdminUser()||hasPerm("approve_visit_plan")||hasPerm("view_full_plan")
+         ||hasPerm("manage_visit_plan")||it.supervisor_id===currentUser.id))
+    .sort((a,b)=>(a.visit_date+(a.visit_time||"")).localeCompare(b.visit_date+(b.visit_time||"")));
+  const privileged=isAdminUser()||hasPerm("approve_visit_plan");
+  const statusPlans=visitPlans.filter(pl=>{
+      const hasUpcoming=planItems.some(it=>it.plan_id===pl.id
+        &&["planned","postponed"].includes(it.status||"planned")&&it.visit_date>=today);
+      return hasUpcoming&&(privileged||pl.supervisor_id===currentUser.id); })
+    .sort((a,b)=>String(b.period_start).localeCompare(String(a.period_start)));
+  const statusHtml=statusPlans.length
+    ?'<div class="alerts" style="margin:8px 0"><b>حالة الخطة:</b><ul style="margin:6px 0;padding-inline-start:18px">'
+      +statusPlans.map(pl=>"<li>"+esc(planStatusMessage(pl,privileged?profileName(pl.supervisor_id,""):""))
+        +" <span class='muted'>("+esc(PLAN_TYPE_LABEL[pl.period_type]||pl.period_type)
+        +" "+esc(pl.period_start)+" إلى "+esc(pl.period_end)+")</span></li>").join("")
+      +"</ul></div>":"";
+  if(!items.length&&!statusHtml){ box.innerHTML=""; return; }
+  box.innerHTML='<div class="card"><h3>📅 زيارات مخططة '+(privileged?"(المعتمدة وغير المعتمدة)":"معتمدة")+' ('+items.length+')</h3>'
+    +statusHtml
+    +(items.length?"":'<p class="muted">لا بنود ظاهرة هنا بعد؛ تظهر بنود الخطة في سجل الزيارات فور اعتمادها.</p>')
+    +(items.length?'<div style="overflow-x:auto"><table><thead><tr><th>التاريخ</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>المشرف</th><th>الهدف</th><th>حالة الخطة</th></tr></thead><tbody>'
+    +items.map(it=>"<tr><td>"+esc(it.visit_date)+(it.visit_time?"<br>"+esc(String(it.visit_time).slice(0,5)):"")
+      +"</td><td>"+esc(it.school_name)+"</td><td>"+esc(it.wilayat||"—")+"</td><td>"+esc(it.specialist_name||"—")
+      +"</td><td>"+esc(profileName(it.supervisor_id,""))+"</td><td>"+(it.is_adhoc?"<span class='badge'>⚡ مستحدثة</span> ":"")
+      +esc(it.goal||"—")+"</td><td>"+esc(planStatusMessage(visitPlans.find(x=>x.id===it.plan_id),""))+"</td></tr>").join("")
+    +"</tbody></table></div>":"")
+    +'<p class="muted">بنود الخطة غير المعتمدة لا تظهر للمشرف هنا ولا في التنبيهات، وتظهر فور اعتماد الخطة من الأدمن أو صاحب صلاحية الاعتماد.</p></div>';
+}
 function planReminders(){ const today=planDateStr(new Date());
-  return planItems.filter(it=>it.supervisor_id===currentUser?.id&&["planned","postponed"].includes(it.status)
+  return planItems.filter(it=>it.supervisor_id===currentUser?.id&&planItemRegistryVisible(it)
+    &&["planned","postponed"].includes(it.status)
     &&it.visit_date>=today&&workdaysUntil(it.visit_date)<=2)
     .sort((a,b)=>a.visit_date.localeCompare(b.visit_date)); }
 async function renderPlanReminders(){
@@ -4394,16 +4449,17 @@ function renderPlan(){
       .map(p=>'<option value="'+p.id+'">'+esc(displayName(p))+" — "+esc(roleLabel(p))+"</option>").join("");
     supSel.value=cur||""; planSupFilter=supSel.value; }
   $("planTypeSel").value=planType; $("planStatusFilter").value=planStatusFilter; if($("planSchoolTypeFilter")) $("planSchoolTypeFilter").value=planSchoolTypeFilter;
-  const statusTxt=!sup?"اختر مشرفًا لعرض حالة خطته واعتمادها"
-    :!plan?"لا توجد خطة بعد لهذه الفترة (ستُنشأ كمسودة عند إضافة أول بند)"
-    :plan.status==="approved"?"✅ خطة معتمدة — اعتمدها "+profileName(plan.approved_by,"")+" في "+fmtDateTime(plan.approved_at)+" (مقفلة على المشرف)"
-    :plan.status==="pending"?"⏳ بانتظار الاعتماد — أرسلها "+profileName(plan.submitted_by,"")+" في "+fmtDateTime(plan.submitted_at)
-    :"📝 مسودة — المشرف يستطيع الإضافة والتعديل والحذف";
+  const statusTxt=!sup?"ℹ️ اختر مشرفًا لعرض حالة خطته واعتمادها"
+    :!plan?"ℹ️ لا توجد خطة بعد لهذه الفترة (ستُنشأ كمسودة عند إضافة أول بند)"
+    :planStatusMessage(plan,sup===currentUser.id?"":profileName(sup,""))
+      +(plan.status==="approved"?" الخطة مقفلة على المشرف، وبنودها ظاهرة في سجل الزيارات والتنبيهات."
+        :plan.status==="pending"?" بنودها لا تظهر للمشرف في سجل الزيارات ولا التنبيهات حتى تُعتمد."
+        :" المشرف يستطيع الإضافة والتعديل والحذف ثم إرسالها للاعتماد.");
   const canApprove=hasPerm("approve_visit_plan")||isAdminUser();
   const isOwner=sup&&sup===currentUser.id;
   let h='<div class="card"><div class="toolbar"><b>📅 خطة الزيارات — '+esc(planPeriodLabel(per))+'</b><span style="flex:1"></span>'
     +'<span class="badge">'+esc(PLAN_TYPE_LABEL[planType]||planType)+"</span></div>"
-    +'<p class="muted">'+esc(statusTxt)+"</p>"
+    +'<div class="alerts" role="status"><b>حالة الخطة:</b> '+esc(statusTxt)+"</div>"
     +'<div class="toolbar no-print">'
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft")?'<button type="button" onclick="openPlanItem()">➕ إضافة بند</button>':"")
     +(!sup&&planManager()?'<button type="button" onclick="openPlanItem()">➕ إضافة بند</button>':"")
@@ -6266,6 +6322,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-21":["الخطة لا تظهر للمشرف في سجل الزيارات إلا بعد اعتمادها من الأدمن أو صاحب صلاحية اعتماد الخطة: بنود الخطة غير المعتمدة محجوبة عن المشرف صاحبها في قسم الزيارات المخططة بالسجل وفي التنبيهات والشارة ولوحة المؤشرات، وتظهر فور الاعتماد. الأدمن وصاحب صلاحية الاعتماد يريانها قبل الاعتماد بحالة «غير معتمدة بعد». يبقى المشرف قادرًا على تحرير مسودة خطته وإرسالها للاعتماد من شاشة خطة الزيارات. رسالة حالة الخطة صارت واضحة في شاشة الخطة وسجل الزيارات للمشرف والأدمن: معتمدة مع تاريخ الاعتماد ومن اعتمدها إن توفر، أو ما زالت قيد الاعتماد مع من أرسلها وتاريخ الإرسال، أو مسودة لم تُعتمد بعد."],
  "2026.12.22-20":["استهداف المدارس في توليد الخطة صار لكل مشرف على حدة: تحديد نوع المدارس (حكومي، خاصة، حكومي وخاصة) وإجمالي المدارس المستهدفة وعدد الحكومي وعدد الخاصة بتزامن تلقائي بين الإجمالي والعددين، والاختيار من مدارس المشرف المرتبطة حسب الترتيب الحالي مع تنبيه إن تجاوز المطلوب المتاح ومعاينة فورية. تُحفظ إعدادات الاستهداف لكل مشرف وتُستدعى تلقائيًا عند توليد خطته."],
  "2026.12.22-19":["خيارات توزيع الخطة صارت أدق: حقل أيام التوزيع بالأسبوع يحدد كم يومًا من أيام العمل المختارة تُوزع عليه الزيارات، وحقل مرن لحد المشرفين المسموح خروجهم في اليوم الواحد يراعي خطط المشرفين الآخرين الموجودة في نفس التواريخ فلا يتجاوز الحد ويمتد التوزيع عند الحاجة مع تنبيه. معاينة التوزيع قبل الاعتماد صارت بملخص تقويمي مجمع بالأيام مع أسماء المشرفين الآخرين، ويمكن تحريك أي بند بالسحب والإفلات على يوم أو بند آخر أو بأزرار اليوم السابق/التالي أو تعديل تاريخه، ويُمنع الحفظ عند مخالفة الحدود."],
  "2026.12.22-18":["صلاحية مستقلة جديدة «استيراد ملف ربط مشرف بمدرسة» للأدمن أو من يُمنحها فقط، منفصلة عن صلاحية ربط المشرفين بالمدارس: زر استيراد الربط وقالب Excel محجوبان عمن لا يملكها، وحفظ الربط المستورد مرفوض في الواجهة وقاعدة البيانات، وصاحب صلاحية الاستيراد وحده يرى شاشة الاستيراد دون الربط اليدوي."],
