@@ -297,12 +297,17 @@ create table if not exists public.supervisor_schools (
   primary key (supervisor_id, school_key)
 );
 alter table public.supervisor_schools enable row level security;
+-- ربط المشرف بالمدارس: للأدمن أو صاحب صلاحية linkSupervisorSchools فقط (step20)
+create or replace function public.can_link_supervisor_schools()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and is_active
+    and (role = 'admin' or coalesce((permissions ->> 'linkSupervisorSchools')::boolean, false))); $$;
 drop policy if exists sup_schools_select on public.supervisor_schools;
 create policy sup_schools_select on public.supervisor_schools for select using (
-  public.is_admin() or supervisor_id = auth.uid() or public.is_team_lead_of(supervisor_id));
+  public.can_link_supervisor_schools() or supervisor_id = auth.uid() or public.is_team_lead_of(supervisor_id));
 drop policy if exists sup_schools_admin_write on public.supervisor_schools;
 create policy sup_schools_admin_write on public.supervisor_schools for all
-  using (public.is_admin()) with check (public.is_admin());
+  using (public.can_link_supervisor_schools()) with check (public.can_link_supervisor_schools());
 grant select, insert, update, delete on public.supervisor_schools to authenticated;
 
 -- ========== 4) طلبات فتح الزيارات المقفلة ==========

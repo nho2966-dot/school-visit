@@ -776,6 +776,17 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p id="saveStatus" class="muted" style="text-align:center"></p>
 </div>
 </section>
+<!-- نافذة توليد خطة من المدارس المرتبطة -->
+<div id="genPlanModal" class="modalOverlay hidden"><div class="modalBox" style="max-width:760px">
+<h3>🗓️ توليد خطة من المدارس المرتبطة</h3>
+<p class="muted" id="genPlanInfo"></p>
+<div class="row" style="border-top:none;padding-inline:0"><label for="genPlanType">نوع الخطة</label><select id="genPlanType" onchange="previewGeneratedPlan()"><option value="weekly">أسبوعية</option><option value="monthly">شهرية</option></select></div>
+<div class="row" style="padding-inline:0"><label for="genPlanDate">تاريخ داخل الفترة</label><input id="genPlanDate" type="date" onchange="previewGeneratedPlan()"></div>
+<div id="genPlanPreview" style="max-height:45vh;overflow:auto"></div>
+<p id="genPlanStatus" class="muted"></p>
+<div class="actions"><button type="button" id="genPlanSaveBtn" onclick="saveGeneratedPlan()">💾 حفظ بنود الخطة</button>
+<button type="button" class="ghost" onclick="document.getElementById('genPlanModal').classList.add('hidden')">إلغاء</button></div>
+</div></div>
 <!-- نافذة بند خطة الزيارات -->
 <div id="planItemModal" class="modalOverlay hidden"><div class="modalBox">
 <h3 id="planItemTitle">➕ إضافة بند خطة</h3>
@@ -938,7 +949,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-10";
+const APP_VERSION="2026.12.22-11";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1857,8 +1868,10 @@ function renderReferenceHints(){
     ? `<span class="error">تعذّر تحميل البيانات الأساسية: ${esc(referenceLoadState.error)}</span><button type="button" class="secondary refRetry" onclick="loadReference()">إعادة المحاولة</button>` : "";
   const loading=referenceLoadState.status==="loading"?"جارٍ تحميل البيانات الأساسية... ":"";
   const scopeTxt=t&&w?`مدارس ${esc(t)} في ${esc(w)}`:t?`مدارس ${esc(t)} (كل الولايات)`:w?`مدارس ولاية ${esc(w)} (كل التصنيفات)`:"";
+  const linkWarn=(typeof isAdminUser==="function"&&!isAdminUser()&&!(assignedSchools||[]).length)
+    ?" ⚠️ لم يربطك الأدمن بمدارس بعد، فتظهر كل المدارس مؤقتًا.":(typeof isAdminUser==="function"&&!isAdminUser()?" — مقصورة على مدارسك المرتبطة بك.":"");
   if(sh) sh.innerHTML=err||(loading+(scopeTxt?`${scopeTxt}: <b>${nSch}</b> من ${nAll}`:`المدارس المحمّلة (كل الولايات والتصنيفات): <b>${nSch}</b>`)
-    +` — البحث فوري مع كل حرف باسم المدرسة أو رمزها داخل المفلتر.`);
+    +` — البحث فوري مع كل حرف باسم المدرسة أو رمزها داخل المفلتر.`+linkWarn);
   if(ph) ph.innerHTML=err||(loading+`${currentVisitType==="school"?"مسؤولو الأنظمة":"الأخصائيون"}: <b>${nSpec}</b>${scoped?" (في المدرسة المختارة)":scopeTxt?" ("+scopeTxt.replace(/^مدارس /,"")+")":""} — البحث فوري مع كل حرف بالاسم أو الرقم الوظيفي أو الهاتف.`);
 }
 function refreshReferenceCombos(){
@@ -2249,7 +2262,7 @@ document.addEventListener("input",e=>{
 });
 
 /* ================= الحزمة الاحترافية ================= */
-let profilesAll=[], assignedSchools=[], unlockRequests=[], regPage=1, formDirty=false, pendingFiles=[], currentAttachments=[], sigData={sig1:"",sig2:""};
+let profilesAll=[], assignedSchools=[], allAssignedSchools=[], unlockRequests=[], regPage=1, formDirty=false, pendingFiles=[], currentAttachments=[], sigData={sig1:"",sig2:""};
 let activityAll=[], notificationsAll=[], lastSmartNotes="", notesUserEdited=false;
 const PAGE_SIZE=20;
 HEADER_MAP["البريد الإلكتروني للأخصائي"]="specialist_email"; HEADER_MAP["بريد الأخصائي"]="specialist_email"; HEADER_MAP["الإيميل"]="specialist_email"; HEADER_MAP["البريد الإلكتروني"]="specialist_email";
@@ -3014,8 +3027,9 @@ async function loadReference(){
       if(!data||data.length<PAGE) break;
     }
     referenceRecords=collapseReferenceRecords(rows);
-    try{ const {data:as}=await sb.from("supervisor_schools").select("school_key,school_name").eq("supervisor_id",currentUser.id);
-      assignedSchools=as||[]; }catch(_){ assignedSchools=[]; }
+    try{ const {data:as}=await sb.from("supervisor_schools").select("supervisor_id,school_key,school_name");
+      allAssignedSchools=as||[]; assignedSchools=allAssignedSchools.filter(a=>a.supervisor_id===currentUser.id); }
+    catch(_){ allAssignedSchools=[]; assignedSchools=[]; }
     referenceLoadState={status:"ready",error:""};
   }catch(error){
     console.error(error);
@@ -3252,6 +3266,11 @@ async function saveVisit(){
     else data._profileClearConfirmed=true;
   }
   if(!data.f_1_0?.trim()){ toast("أدخل اسم المدرسة قبل الحفظ.",true); return; }
+  if(!currentVisit&&!isAdminUser()&&(assignedSchools||[]).length){
+    const keys=new Set(assignedSchools.flatMap(a=>[a.school_key,a.school_name]));
+    const sch=referenceRecords.find(r=>r.kind==="school"&&r.data.school_name===data.f_1_0.trim());
+    if(!keys.has(data.f_1_0.trim())&&!(sch&&keys.has(sch.external_key))){
+      toast("هذه المدرسة غير مرتبطة بك؛ اختر من مدارسك المرتبطة.",true); return; } }
   const row={form_data:data,school_name:data.f_1_0.trim(),specialist_name:(data.f_2_0||"").trim(),
     visit_date:data.f_0_2||null,total_score:s.tot,percentage:s.cnt?s.pct:null,rating:s.rating};
   $("saveBtn").disabled=true; $("saveStatus").textContent="جارٍ الحفظ...";
@@ -3462,7 +3481,7 @@ async function afterLogin(user){
     try{ await sb.auth.signOut(); }catch(_){} return; }
   ["navImport","navSupervisors","navReference","navAdmin"].forEach(id=>$(id).classList.toggle("hidden",!isAdmin));
   $("backupBtn").classList.toggle("hidden",!hasPerm("backup"));
-  $("navAdmin").classList.toggle("hidden",!(isAdmin||hasPerm("manageUsers")||hasPerm("editConfig")||hasPerm("trash")||hasPerm("backup")));
+  $("navAdmin").classList.toggle("hidden",!(isAdmin||hasPerm("linkSupervisorSchools")||hasPerm("manageUsers")||hasPerm("editConfig")||hasPerm("trash")||hasPerm("backup")));
   $("navImport").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navReference").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navSupervisors").classList.toggle("hidden",!hasPerm("manageUsers"));
@@ -3883,16 +3902,18 @@ async function saveAppConfig(note){
   applyConfig(); toast("حُفظت الإعدادات وطُبّقت على الجميع ✓ (إصدار "+CONFIG_VERSION+")");
   return true;
 }
-const ADMIN_TABS=[["users","👥 المستخدمون والصلاحيات"],["structure","🧩 بنود الاستمارة"],["appearance","🎨 المظهر"],["settings","⚙️ الإعدادات والإلزامية"],
+const ADMIN_TABS=[["schools","🏫 ربط المشرف بالمدارس"],["users","👥 المستخدمون والصلاحيات"],["structure","🧩 بنود الاستمارة"],["appearance","🎨 المظهر"],["settings","⚙️ الإعدادات والإلزامية"],
  ["trash","🗑️ سلة المحذوفات"],["reference","🏫 نقل/إيقاف البيانات"],["backup","💾 النسخ الاحتياطي"],
  ["stats","📈 إحصاءات"],["activity","🧾 سجل النشاط"],["lists","📋 القوائم"],["notifications","🔔 الإشعارات"]];
 function renderAdmin(){
-  $("adminTabs").innerHTML=ADMIN_TABS.map(([k,l])=>'<button type="button" class="'+(adminTab===k?"":"secondary")+'" onclick="adminTab=\''+k+'\';renderAdmin()">'+l+"</button>").join("");
-  ({users:renderUsers,structure:renderStructureEditor,appearance:renderAppearance,settings:renderSettings,trash:renderTrash,
+  const tabs=ADMIN_TABS.filter(([k])=>k!=="schools"||isAdminUser()||hasPerm("linkSupervisorSchools"));
+  if(adminTab==="schools"&&!(isAdminUser()||hasPerm("linkSupervisorSchools"))) adminTab="users";
+  $("adminTabs").innerHTML=tabs.map(([k,l])=>'<button type="button" class="'+(adminTab===k?"":"secondary")+'" onclick="adminTab=\''+k+'\';renderAdmin()">'+l+"</button>").join("");
+  ({schools:renderSchoolLinks,users:renderUsers,structure:renderStructureEditor,appearance:renderAppearance,settings:renderSettings,trash:renderTrash,
     reference:renderRefManage,backup:renderBackup,stats:renderStats,activity:renderAdminActivity,
     lists:renderLists,notifications:renderNotifManage}[adminTab]||renderStructureEditor)();
 }
-$("navAdmin").onclick=()=>{ if(!(isAdminUser()||hasPerm("manageUsers")||hasPerm("editConfig")||hasPerm("trash")||hasPerm("backup"))) return; show("adminView"); renderAdmin(); };
+$("navAdmin").onclick=()=>{ if(!(isAdminUser()||hasPerm("linkSupervisorSchools")||hasPerm("manageUsers")||hasPerm("editConfig")||hasPerm("trash")||hasPerm("backup"))) return; show("adminView"); renderAdmin(); };
 
 /* ---- محرر البنية ---- */
 function switchEditTarget(t){ EDIT_TARGET=t; EDIT_SECTIONS=JSON.parse(JSON.stringify(t==="school"?(APP_CONFIG.sectionsPrivate||DEFAULT_PRIVATE_SECTIONS):(APP_CONFIG.sections||DEFAULT_SECTIONS))); renderAdmin(); }
@@ -4286,6 +4307,7 @@ function renderPlan(){
     +(plan&&plan.status==="approved"&&canApprove?'<button type="button" class="ghost" onclick="unapprovePlan()">↩️ إلغاء الاعتماد</button>':"")
     +(plan&&plan.status==="pending"&&canApprove?'<button type="button" class="ghost" onclick="withdrawPlan()">↩️ إرجاع لمسودة</button>':"")
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft"||planManager())?'<button type="button" class="secondary" onclick="copyPrevPlan()">📋 نسخ خطة الفترة السابقة</button>':"")
+    +((sup&&(isOwner||planManager()))?'<button type="button" onclick="openGeneratePlan(\''+sup+'\')">🗓️ توليد من المدارس المرتبطة</button>':"")
     +'</div></div>';
   // تقويم الفترة
   const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
@@ -4341,11 +4363,16 @@ function planSchoolInfo(name){
 }
 function refreshPlanSchoolLists(){
   const w=$("piWilayat")?.value||"",t=$("piSchoolType")?.value||"";
-  const schools=visibleSchools(true).filter(r=>(!w||String(r.data.wilayat||"").trim()===w)&&(!t||normSchoolType(r.data.school_type)===t));
+  const supId=$("piSupervisor")?.value||currentUser?.id;
+  const linked=assignedForSupervisor(supId);
+  const base=linked.length?allSchoolRecords().filter(r=>linkedKeys(linked).has(r.external_key)||linkedKeys(linked).has(r.data.school_name)):visibleSchools(true);
+  const schools=base.filter(r=>(!w||String(r.data.wilayat||"").trim()===w)&&(!t||normSchoolType(r.data.school_type)===t));
   if($("planSchoolList")) $("planSchoolList").innerHTML=schools
     .map(r=>'<option value="'+esc(r.data.school_name||"")+'" label="'+esc([r.data.school_code?"رمز "+r.data.school_code:"",r.data.wilayat,normSchoolType(r.data.school_type)].filter(Boolean).join(" — "))+'">').join("");
-  if($("piSchoolCount")) $("piSchoolCount").textContent=(t&&w?`مدارس ${t} في ${w}`:t?`مدارس ${t}`:w?`مدارس ولاية ${w}`:"كل المدارس")+`: ${schools.length} من ${visibleSchools(true).length}`;
+  if($("piSchoolCount")) $("piSchoolCount").textContent=(t&&w?`مدارس ${t} في ${w}`:t?`مدارس ${t}`:w?`مدارس ولاية ${w}`:"كل المدارس")+`: ${schools.length} من ${base.length}`
+    +(linked.length?" — مقصورة على مدارس المشرف المرتبطة":" ⚠️ لا ربط لهذا المشرف بعد، فتظهر كل المدارس مؤقتًا");
   const specs=referenceRecords.filter(r=>r.kind==="specialist"&&r.data.active!==false
+    &&(!linked.length||linkedKeys(linked).has(r.data.school_name)||linkedKeys(linked).has(r.data.school_code))
     &&(!w||specialistWilayat(r.data)===w)&&(!t||specialistSchoolType(r.data)===t));
   if($("planSpecList")) $("planSpecList").innerHTML=specs
     .map(r=>'<option value="'+esc(r.data.specialist_name||r.data.coordinator_name||"")+'" label="'+esc([r.data.school_name,r.data.employee_number?"رقم وظيفي "+r.data.employee_number:"",phoneOf(r.data)?"هاتف "+phoneOf(r.data):""].filter(Boolean).join(" — "))+'">').join("");
@@ -4397,6 +4424,11 @@ async function savePlanItem(){
   const supId=$("piSupervisor").value,school=$("piSchool").value.trim(),date=$("piDate").value;
   if(!supId||!school||!date){ $("planItemStatus").textContent="المشرف والمدرسة وتاريخ الزيارة حقول لازمة."; return; }
   if(supId!==currentUser.id&&!planManager()){ $("planItemStatus").textContent="لا يمكنك إضافة بنود لخطة مشرف آخر."; return; }
+  const linked=assignedForSupervisor(supId);
+  if(linked.length&&!linkedKeys(linked).has(school)){
+    const sch=referenceRecords.find(r=>r.kind==="school"&&(r.data.school_name===school||String(r.data.school_code||"")===school));
+    if(!(sch&&linkedKeys(linked).has(sch.external_key))){
+      $("planItemStatus").textContent="هذه المدرسة غير مرتبطة بهذا المشرف؛ اختر من مدارسه المرتبطة."; return; } }
   const row={supervisor_id:supId,school_name:school,wilayat:$("piWilayat").value.trim(),
     specialist_name:$("piSpecialist").value.trim(),visit_date:date,
     visit_time:$("piTime").value||null,goal:$("piGoal").value.trim(),notes:$("piNotes").value.trim(),
@@ -4627,10 +4659,178 @@ $("planStatusFilter").addEventListener("change",e=>{ planStatusFilter=e.target.v
 $("planSchoolTypeFilter")?.addEventListener("change",e=>{ planSchoolTypeFilter=e.target.value; renderPlan(); });
 $("planImportFile").addEventListener("change",e=>{ if(e.target.files[0]) handlePlanImport(e.target.files[0]); e.target.value=""; });
 $("planItemSaveBtn").onclick=savePlanItem;
+$("piSupervisor")?.addEventListener("change",()=>{ refreshPlanSchoolLists(); });
 $("piSchool").addEventListener("change",planItemSchoolChanged);
 $("piSchool").addEventListener("input",planItemSchoolChanged);
 $("piWilayat")?.addEventListener("change",planFilterChanged);
 $("piSchoolType")?.addEventListener("change",planFilterChanged);
+
+
+/* ================= ربط المشرف بالمدارس ================= */
+let linkState={sup:"",q:"",w:"",t:"",selected:new Set(),loadedSup:""};
+let genPlanState={sup:"",rows:[]};
+function allSchoolRecords(){ return referenceRecords.filter(r=>r.kind==="school"&&r.data.active!==false)
+  .sort((a,b)=>String(a.data.wilayat||"").localeCompare(String(b.data.wilayat||""),"ar")
+    ||String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar")); }
+function assignedForSupervisor(id){ return (allAssignedSchools||[]).filter(a=>a.supervisor_id===id); }
+function linkedKeys(list){ return new Set((list||[]).flatMap(a=>[a.school_key,a.school_name])); }
+function canLinkSchools(){ return isAdminUser()||hasPerm("linkSupervisorSchools"); }
+async function loadAllAssignedSchools(){
+  try{ const {data,error}=await sb.from("supervisor_schools").select("supervisor_id,school_key,school_name");
+    if(error) throw error; allAssignedSchools=data||[];
+    assignedSchools=allAssignedSchools.filter(a=>a.supervisor_id===currentUser.id);
+  }catch(e){ console.warn("supervisor_schools:",e.message); }
+}
+function linkFilteredSchools(){
+  return allSchoolRecords().filter(r=>(!linkState.w||String(r.data.wilayat||"").trim()===linkState.w)
+    &&(!linkState.t||normSchoolType(r.data.school_type)===linkState.t)
+    &&(!linkState.q||matchesQuery(linkState.q,[r.data.school_name,r.data.school_code,r.data.wilayat].join(" "))));
+}
+async function renderSchoolLinks(){
+  const box=$("adminContent"); if(!box) return;
+  if(!canLinkSchools()){ box.innerHTML='<p class="error">ليست لديك صلاحية ربط المشرفين بالمدارس.</p>'; return; }
+  box.innerHTML='<p class="muted">جارٍ تحميل المشرفين والمدارس والروابط...</p>';
+  if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
+    supervisors=data||[]; profilesAll=supervisors; }
+  if(!referenceRecords.length) await loadReference();
+  await loadAllAssignedSchools();
+  const people=supervisors.filter(p=>p.is_active);
+  if(!linkState.sup||!people.some(p=>p.id===linkState.sup)) linkState.sup=people[0]?.id||"";
+  if(linkState.loadedSup!==linkState.sup){
+    linkState.selected=new Set(assignedForSupervisor(linkState.sup).map(a=>a.school_key));
+    // روابط قديمة بمفتاح اسم المدرسة: طابِقها بسجلات المدارس
+    const names=new Set(assignedForSupervisor(linkState.sup).map(a=>a.school_name));
+    allSchoolRecords().forEach(r=>{ if(names.has(r.data.school_name)) linkState.selected.add(r.external_key); });
+    linkState.loadedSup=linkState.sup;
+  }
+  const schools=allSchoolRecords(), filtered=linkFilteredSchools();
+  const bySchool={}; allAssignedSchools.forEach(a=>{ const k=a.school_name||a.school_key;
+    (bySchool[k]=bySchool[k]||new Set()).add(a.supervisor_id); });
+  const unlinked=schools.filter(r=>!bySchool[r.data.school_name]&&!allAssignedSchools.some(a=>a.school_key===r.external_key));
+  const multi=schools.filter(r=>(bySchool[r.data.school_name]?.size||0)>1);
+  const wilayats=[...new Set(schools.map(r=>String(r.data.wilayat||"").trim()).filter(Boolean))];
+  box.innerHTML=
+   '<h3>🏫 ربط المشرف بالمدارس</h3>'
+  +'<p class="muted">اختر مشرفًا وحدّد مدارسه ثم احفظ. بناءً على الربط تُقصر قوائم مدارس الزيارة الجديدة وخطة الزيارات على مدارسه، ويمكن توليد خطته منها. من لا ربط له تظهر له كل المدارس مع تنبيه حتى لا يتعطل.</p>'
+  +'<div class="toolbar"><label>المشرف <select id="linkSupSel" onchange="linkState.sup=this.value;linkState.loadedSup=\'\';renderSchoolLinks()">'
+  +people.map(p=>'<option value="'+p.id+'"'+(p.id===linkState.sup?" selected":"")+'>'+esc(displayName(p))+" — "+esc(roleLabel(p))+" ("+assignedForSupervisor(p.id).length+" مدرسة)</option>").join("")
+  +'</select></label>'
+  +'<input type="search" placeholder="بحث باسم المدرسة أو رمزها..." value="'+esc(linkState.q)+'" oninput="linkState.q=this.value;renderSchoolLinksList()">'
+  +'<select onchange="linkState.w=this.value;renderSchoolLinksList()"><option value="">كل الولايات</option>'
+  +wilayats.map(w=>'<option'+(w===linkState.w?" selected":"")+'>'+esc(w)+"</option>").join("")+"</select>"
+  +'<select onchange="linkState.t=this.value;renderSchoolLinksList()"><option value="">كل التصنيفات</option>'
+  +["حكومية","خاصة"].map(t=>'<option'+(t===linkState.t?" selected":"")+'>'+t+"</option>").join("")+"</select></div>"
+  +'<div class="toolbar"><button type="button" class="secondary" onclick="linkSelectFiltered(true)">☑️ تحديد الكل (المفلتر)</button>'
+  +'<button type="button" class="ghost" onclick="linkSelectFiltered(false)">إلغاء تحديد المفلتر</button>'
+  +'<button type="button" class="ghost" onclick="linkState.selected.clear();renderSchoolLinksList()">إلغاء الكل</button>'
+  +'<button type="button" onclick="saveSchoolLinks()">💾 حفظ الربط</button>'
+  +'<button type="button" class="secondary" onclick="openGeneratePlan(linkState.sup)">🗓️ توليد خطة من مدارسه المرتبطة</button></div>'
+  +'<p id="linkStatus" class="muted"></p><div id="linkList"></div>'
+  +'<div class="card"><h3>📊 ملخص الربط</h3>'
+  +'<p>'+people.map(p=>esc(displayName(p))+": <b>"+assignedForSupervisor(p.id).length+"</b>").join("، ")+"</p>"
+  +'<p><b>مدارس غير مرتبطة ('+unlinked.length+"):</b> "+(unlinked.map(r=>esc(r.data.school_name)).join("، ")||"لا يوجد")+"</p>"
+  +'<p><b>مدارس مرتبطة بأكثر من مشرف ('+multi.length+"):</b> "
+  +(multi.map(r=>esc(r.data.school_name)+" ("+[...bySchool[r.data.school_name]].map(id=>esc(profileName(id,""))).join("، ")+")").join("؛ ")||"لا يوجد")+"</p></div>";
+  renderSchoolLinksList();
+}
+function renderSchoolLinksList(){
+  const el=$("linkList"); if(!el) return;
+  const filtered=linkFilteredSchools();
+  el.innerHTML='<p class="muted">المحدد: <b>'+linkState.selected.size+'</b> — المعروض بعد الفرز: <b>'+filtered.length+'</b> من '+allSchoolRecords().length+'</p>'
+   +'<div style="max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px">'
+   +(filtered.map(r=>'<label style="display:flex;gap:8px;align-items:center;padding:7px;border-bottom:1px solid var(--border)">'
+     +'<input type="checkbox" '+(linkState.selected.has(r.external_key)?"checked":"")
+     +' onchange="toggleLinkSchool(this.dataset.k,this.checked)" data-k="'+esc(r.external_key)+'">'
+     +'<span style="flex:1"><b>'+esc(r.data.school_name||r.external_key)+'</b><br><span class="muted">'
+     +esc([r.data.wilayat,r.data.school_code?"رمز "+r.data.school_code:"",normSchoolType(r.data.school_type)].filter(Boolean).join(" — "))
+     +"</span></span></label>").join("")||'<p class="muted">لا مدارس مطابقة للفرز.</p>')+"</div>";
+}
+function toggleLinkSchool(key,on){ on?linkState.selected.add(key):linkState.selected.delete(key);
+  const st=$("linkStatus"); if(st) st.textContent="المحدد الآن: "+linkState.selected.size+" مدرسة — اضغط «حفظ الربط» لتثبيته."; }
+function linkSelectFiltered(on){ linkFilteredSchools().forEach(r=>on?linkState.selected.add(r.external_key):linkState.selected.delete(r.external_key));
+  renderSchoolLinksList(); }
+async function saveSchoolLinks(){
+  if(!canLinkSchools()){ toast("ليست لديك صلاحية ربط المشرفين بالمدارس.",true); return; }
+  const supId=linkState.sup; if(!supId) return;
+  const rows=allSchoolRecords().filter(r=>linkState.selected.has(r.external_key))
+    .map(r=>({supervisor_id:supId,school_key:r.external_key,school_name:r.data.school_name||r.external_key}));
+  const st=$("linkStatus"); if(st) st.textContent="جارٍ حفظ الربط...";
+  try{
+    const {error:delErr}=await sb.from("supervisor_schools").delete().eq("supervisor_id",supId);
+    if(delErr) throw delErr;
+    for(let i=0;i<rows.length;i+=200){
+      const {error}=await sb.from("supervisor_schools").insert(rows.slice(i,i+200));
+      if(error) throw error;
+    }
+    logActivity("supervisor_schools_link",{supervisor_id:supId,count:rows.length});
+    toast("حُفظ ربط "+profileName(supId,"المشرف")+" بـ"+rows.length+" مدرسة ✓");
+    linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
+  }catch(e){ if(st) st.textContent="تعذّر حفظ الربط: "+e.message+" (إن ظهرت رسالة صلاحية، شغّل step20-link-schools-perm.sql)"; }
+}
+/* توليد خطة متوازنة من المدارس المرتبطة */
+function linkedSchoolRecords(supId){
+  const linked=assignedForSupervisor(supId),keys=linkedKeys(linked);
+  return allSchoolRecords().filter(r=>keys.has(r.external_key)||keys.has(r.data.school_name));
+}
+function openGeneratePlan(supId){
+  genPlanState.sup=supId||planTargetSup()||currentUser.id;
+  $("genPlanType").value=planType||"weekly";
+  $("genPlanDate").value=planAnchor||planDateStr(new Date());
+  $("genPlanStatus").textContent="";
+  $("genPlanModal").classList.remove("hidden");
+  previewGeneratedPlan();
+}
+function previewGeneratedPlan(){
+  const supId=genPlanState.sup,type=$("genPlanType").value,anchor=$("genPlanDate").value||planDateStr(new Date());
+  const per=planPeriod(anchor,type);
+  const schools=linkedSchoolRecords(supId);
+  const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
+    while(d<=end){ if(d.getDay()<=4) days.push(planDateStr(d)); d.setDate(d.getDate()+1); } }
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  genPlanState.rows=schools.map((r,i)=>{ const date=days.length?days[i%days.length]:per.start;
+    const info=planSchoolInfo(r.data.school_name);
+    return {supervisor_id:supId,school_name:r.data.school_name||r.external_key,
+      wilayat:r.data.wilayat||info.wilayat||"",specialist_name:info.specialist||"",
+      visit_date:date,visit_time:null,goal:"زيارة إشرافية عامة",notes:"",status:"planned"}; })
+    .sort((a,b)=>a.visit_date.localeCompare(b.visit_date)||a.school_name.localeCompare(b.school_name,"ar"));
+  const perDay=days.length?Math.ceil(schools.length/days.length):0;
+  $("genPlanInfo").textContent="المشرف: "+profileName(supId,"")+" — مدارسه المرتبطة: "+schools.length
+    +" — الفترة: "+per.start+" إلى "+per.end+" — أيام العمل: "+days.length
+    +(schools.length?" — التوزيع المتوازن: حتى "+perDay+" زيارة في اليوم.":"");
+  $("genPlanPreview").innerHTML=schools.length
+    ? '<div style="overflow-x:auto"><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي/مسؤول الأنظمة</th></tr></thead><tbody>'
+      +genPlanState.rows.map(r=>"<tr><td>"+esc(r.visit_date)+"</td><td>"+dayNames[planParseDate(r.visit_date).getDay()]
+        +"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")+"</td><td>"+esc(r.specialist_name||"—")+"</td></tr>").join("")
+      +"</tbody></table></div><p class='muted'>معاينة فقط — لن يُحفظ شيء قبل ضغط «حفظ بنود الخطة». البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
+    : '<p class="error">لا مدارس مرتبطة بهذا المشرف بعد. اربطه بمدارسه أولًا من «ربط المشرف بالمدارس».</p>';
+  $("genPlanSaveBtn").disabled=!schools.length;
+}
+async function saveGeneratedPlan(){
+  const supId=genPlanState.sup,type=$("genPlanType").value,anchor=$("genPlanDate").value||planDateStr(new Date());
+  if(supId!==currentUser.id&&!planManager()){ toast("لا يمكنك توليد خطة لمشرف آخر.",true); return; }
+  if(!genPlanState.rows.length) return;
+  $("genPlanSaveBtn").disabled=true; $("genPlanStatus").textContent="جارٍ حفظ بنود الخطة...";
+  try{
+    const plan=await ensurePlan(supId,type,anchor);
+    if(plan.status!=="draft"&&!planManager()){
+      $("genPlanStatus").textContent="خطة هذه الفترة ليست مسودة ومقفلة على المشرف."; return; }
+    const fresh=genPlanState.rows.filter(r=>!planItems.some(it=>it.supervisor_id===supId
+      &&it.school_name===r.school_name&&it.visit_date===r.visit_date));
+    if(fresh.length){
+      const {data,error}=await sb.from("visit_plan_items")
+        .insert(fresh.map(r=>({...r,plan_id:plan.id,created_by:currentUser.id}))).select();
+      if(error) throw error; planItems.push(...(data||[]));
+    }
+    logActivity("plan_generate_linked",{supervisor_id:supId,period_type:type,
+      period_start:plan.period_start,count:fresh.length,skipped:genPlanState.rows.length-fresh.length});
+    toast("وُلّدت خطة "+profileName(supId,"")+" من مدارسه المرتبطة: "+fresh.length+" بندًا جديدًا"
+      +(genPlanState.rows.length-fresh.length?" (تخطّي "+(genPlanState.rows.length-fresh.length)+" موجودًا)":"")+" ✓");
+    $("genPlanModal").classList.add("hidden");
+    planType=type; planAnchor=anchor; if(planPrivileged()) planSupFilter=supId;
+    show("planView"); renderPlan(); renderPlanReminders();
+  }catch(e){ $("genPlanStatus").textContent="تعذّر حفظ الخطة: "+e.message; }
+  finally{ $("genPlanSaveBtn").disabled=false; }
+}
 
 /* ================= المستخدمون والصلاحيات ================= */
 const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زيارته"],["deleteOwn","حذف زيارته ضمن السماحية"],
@@ -4639,7 +4839,8 @@ const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زي
  ["exportExcel","تصدير Excel"],["sharePdf","مشاركة PDF"],["specialistEmail","إرسال إيميل للأخصائي"],
  ["manageUsers","إدارة المستخدمين"],["editConfig","تحرير بنية الاستمارة والإعدادات"],
  ["backup","النسخ الاحتياطي والاستعادة"],["trash","سلة المحذوفات"],["activityLog","سجل النشاط"],
- ["manage_visit_plan","إدارة خطط زيارات الجميع"],["approve_visit_plan","اعتماد خطط الزيارات"]];
+ ["manage_visit_plan","إدارة خطط زيارات الجميع"],["approve_visit_plan","اعتماد خطط الزيارات"],
+ ["linkSupervisorSchools","ربط المشرفين بالمدارس"]];
 const PERM_TEMPLATES={
  supervisor:{createVisit:true,editOwn:true,deleteOwn:true,exportExcel:true,sharePdf:true,specialistEmail:true},
  senior:{createVisit:true,editOwn:true,deleteOwn:true,viewTeam:true,exportExcel:true,sharePdf:true,specialistEmail:true,activityLog:true,approve_visit_plan:true},
@@ -5444,6 +5645,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-11":["ربط المشرف بالمدارس من لوحة تحكم الأدمن: اختيار مشرف وتحديد مدارسه ببحث وفرز ولاية/تصنيف، وعرض عدد مدارس كل مشرف والمدارس غير المرتبطة أو المرتبطة بأكثر من مشرف، وتوليد خطة أسبوعية/شهرية متوازنة من مدارسه المرتبطة بمعاينة قبل الحفظ، وقصر قوائم مدارس الزيارة الجديدة والخطة على المرتبطة بالمشرف (الأدمن يرى الكل، ومن لا ربط له يرى الكل مع تنبيه). عملية الربط للأدمن أو صاحب صلاحية «ربط المشرفين بالمدارس» فقط."],
  "2026.12.22-10":["رابط استعادة كلمة المرور صار داخل رسالة بيانات الدخول الجاهزة للنسخ وواتساب وإيميل: يفتح شاشة الاستعادة معبأة ببريد المشرف ليطلب الرابط الرسمي إلى بريده بنقرة واحدة."],
  "2026.12.22-9":["إصلاح روابط واتساب: صارت عبر api.whatsapp.com بدل wa.me الذي يتعذر فتحه على بعض الشبكات، في بيانات دخول المشرف واستعادة كلمة المرور ومشاركة الزيارة وبعد الحفظ، مع زر نسخ الرسالة بديلًا ظاهرًا إن تعذر فتح واتساب."],
  "2026.12.22-8":["تحديث النظام صار إلزاميًا: عند توفر إصدار جديد يُطبق تلقائيًا مرة واحدة، أو تُحجب الواجهة بنافذة لا تُغلق إلا بزر «تحديث الآن» دون زر تجاوز، مع إعادة محاولة عند تعذر التحديث وحماية من حلقة إعادة التحميل."],
