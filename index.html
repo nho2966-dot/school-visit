@@ -964,7 +964,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-17";
+const APP_VERSION="2026.12.22-18";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3983,11 +3983,11 @@ async function saveAppConfig(note){
   applyConfig(); toast("حُفظت الإعدادات وطُبّقت على الجميع ✓ (إصدار "+CONFIG_VERSION+")");
   return true;
 }
-const ADMIN_TABS=[["schools","🏫 ربط المشرف بالمدارس","linkSupervisorSchools"],["users","👥 المستخدمون والصلاحيات","manageUsers"],
+const ADMIN_TABS=[["schools","🏫 ربط المشرف بالمدارس",["linkSupervisorSchools","importSupervisorSchools"]],["users","👥 المستخدمون والصلاحيات","manageUsers"],
  ["structure","🧩 بنود الاستمارة","editConfig"],["appearance","🎨 المظهر","editConfig"],["settings","⚙️ الإعدادات والإلزامية","editConfig"],
  ["trash","🗑️ سلة المحذوفات","trash"],["reference","🏫 نقل/إيقاف البيانات","referenceEdit"],["backup","💾 النسخ الاحتياطي","backup"],
  ["stats","📈 إحصاءات",null],["activity","🧾 سجل النشاط","activityLog"],["lists","📋 القوائم","editConfig"],["notifications","🔔 الإشعارات",null]];
-function allowedAdminTabs(){ return ADMIN_TABS.filter(([k,l,perm])=>isAdminUser()||(perm&&hasPerm(perm))); }
+function allowedAdminTabs(){ return ADMIN_TABS.filter(([k,l,perm])=>isAdminUser()||(Array.isArray(perm)?perm.some(x=>hasPerm(x)):(perm&&hasPerm(perm)))); }
 function renderAdmin(){
   const tabs=allowedAdminTabs();
   if(!tabs.length){ $("adminTabs").innerHTML=""; $("adminContent").innerHTML='<p class="error">ليست لديك أي صلاحية في لوحة تحكم الأدمن.</p>'; return; }
@@ -4813,6 +4813,7 @@ function allSchoolRecords(){ return referenceRecords.filter(r=>r.kind==="school"
 function assignedForSupervisor(id){ return (allAssignedSchools||[]).filter(a=>a.supervisor_id===id); }
 function linkedKeys(list){ return new Set((list||[]).flatMap(a=>[a.school_key,a.school_name])); }
 function canLinkSchools(){ return isAdminUser()||hasPerm("linkSupervisorSchools"); }
+function canImportLinks(){ return isAdminUser()||hasPerm("importSupervisorSchools"); }
 async function loadAllAssignedSchools(){
   try{ const {data,error}=await sb.from("supervisor_schools").select("supervisor_id,school_key,school_name");
     if(error) throw error; allAssignedSchools=data||[];
@@ -4853,7 +4854,7 @@ function linkQuickAdd(kind,value){
 }
 async function renderSchoolLinks(){
   const box=$("adminContent"); if(!box) return;
-  if(!canLinkSchools()){ box.innerHTML='<p class="error">ليست لديك صلاحية ربط المشرفين بالمدارس.</p>'; return; }
+  if(!canLinkSchools()&&!canImportLinks()){ box.innerHTML='<p class="error">ليست لديك صلاحية ربط المشرفين بالمدارس ولا استيراد ملف الربط.</p>'; return; }
   box.innerHTML='<p class="muted">جارٍ تحميل المشرفين والمدارس والروابط...</p>';
   if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
     supervisors=data||[]; profilesAll=supervisors; }
@@ -4867,6 +4868,15 @@ async function renderSchoolLinks(){
     allSchoolRecords().forEach(r=>{ if(names.has(r.data.school_name)) linkState.selected.add(r.external_key); });
     linkState.loadedSup=linkState.sup; linkState.lastIdx=-1;
   }
+  if(!canLinkSchools()){ // صاحب صلاحية الاستيراد فقط: الاستيراد دون الربط اليدوي
+    box.innerHTML='<h3>📥 استيراد ملف ربط مشرف بمدرسة</h3>'
+    +'<p class="muted">لديك صلاحية استيراد ملف الربط فقط. نزّل القالب، عبّئه، ثم استورده وراجع المعاينة قبل تأكيد الحفظ.</p>'
+    +'<div class="toolbar"><button type="button" class="ghost" onclick="downloadLinksTemplate()">📄 تنزيل قالب ربط Excel</button>'
+    +'<button type="button" class="secondary" onclick="document.getElementById(\'linkImportFile\').click()">📥 استيراد الربط</button><input type="file" id="linkImportFile" accept=".xlsx,.xls,.csv" class="hidden">'
+    +'<select id="linkImportMode"><option value="merge">دمج مع الحالي</option><option value="replace">استبدال ربط المشرفين الواردين</option></select></div>'
+    +'<p id="linkStatus" class="muted"></p><div id="linkImportPreview"></div>';
+    const imp0=$("linkImportFile"); if(imp0) imp0.addEventListener("change",e=>{ if(e.target.files[0]) importLinksExcel(e.target.files[0]); e.target.value=""; });
+    return; }
   const schools=allSchoolRecords();
   const bySchool={}; allAssignedSchools.forEach(a=>{ const k=a.school_name||a.school_key;
     (bySchool[k]=bySchool[k]||new Set()).add(a.supervisor_id); });
@@ -4919,9 +4929,9 @@ async function renderSchoolLinks(){
   +'<button type="button" class="danger" onclick="deleteSchoolGroup()">حذف المجموعة</button></div>'
   +(linkState.groupsLoaded?"":'<p class="muted">⚠️ المجموعات المسماة تحتاج تشغيل step21-school-groups.sql مرة واحدة في SQL Editor.</p>')
   +'<div class="toolbar"><button type="button" class="secondary" onclick="exportLinksExcel()">📗 تصدير الربط Excel</button>'
-  +'<button type="button" class="ghost" onclick="downloadLinksTemplate()">📄 تنزيل قالب ربط Excel</button>'
+  +(canImportLinks()?'<button type="button" class="ghost" onclick="downloadLinksTemplate()">📄 تنزيل قالب ربط Excel</button>'
   +'<button type="button" class="secondary" onclick="document.getElementById(\'linkImportFile\').click()">📥 استيراد الربط</button><input type="file" id="linkImportFile" accept=".xlsx,.xls,.csv" class="hidden">'
-  +'<select id="linkImportMode"><option value="merge">دمج مع الحالي</option><option value="replace">استبدال ربط المشرفين الواردين</option></select></div>'
+  +'<select id="linkImportMode"><option value="merge">دمج مع الحالي</option><option value="replace">استبدال ربط المشرفين الواردين</option></select>':"")+'</div>'
   +'<p id="linkStatus" class="muted"></p><div id="linkImportPreview"></div><div id="linkList"></div>'
   +'<div class="card"><h3>📊 ملخص الربط</h3>'
   +'<p>'+people.map(p=>esc(displayName(p))+": <b>"+assignedForSupervisor(p.id).length+"</b>").join("، ")+"</p>"
@@ -5048,14 +5058,14 @@ function exportLinksExcel(){
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"ربط المشرفين بالمدارس");
   XLSX.writeFile(wb,"ربط-المشرفين-بالمدارس.xlsx"); }
-function downloadLinksTemplate(){
+function downloadLinksTemplate(){ if(!canImportLinks()){ toast("ليست لديك صلاحية استيراد ملف ربط مشرف بمدرسة.",true); return; }
   const rows=[{"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال","رمز المدرسة":"1234"},{"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال ثانية","رمز المدرسة":"5678"}];
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"ربط المشرفين بالمدارس");
   XLSX.writeFile(wb,"قالب-ربط-المشرفين-بالمدارس.xlsx"); }
 let linkImportState=null;
 async function importLinksExcel(file){
-  if(!canLinkSchools()){ toast("ليست لديك صلاحية ربط المشرفين بالمدارس.",true); return; }
+  if(!canImportLinks()){ toast("ليست لديك صلاحية استيراد ملف ربط مشرف بمدرسة.",true); return; }
   const st=$("linkStatus"),box=$("linkImportPreview");
   if(st) st.textContent="جارٍ قراءة ملف الربط...";
   try{
@@ -5091,12 +5101,16 @@ async function importLinksExcel(file){
   }catch(e){ if(st) st.textContent="تعذّرت قراءة ملف الربط: "+e.message; }
 }
 async function saveLinkImport(){
-  if(!canLinkSchools()||!linkImportState?.total) return;
+  if(!canImportLinks()){ toast("ليست لديك صلاحية استيراد ملف ربط مشرف بمدرسة.",true); return; }
+  if(!linkImportState?.total) return;
   const mode=$("linkImportModePreview")?.value||$("linkImportMode")?.value||"merge";
   if(mode==="replace"&&!confirm("استبدال ربط المشرفين الواردين في الملف بروابط الملف فقط؟")) return;
   const st=$("linkStatus"); if(st) st.textContent="جارٍ حفظ الربط المستورد...";
   try{ let total=0;
-    for(const [supId,keys] of linkImportState.bySup){ await writeLinks(supId,keys,mode==="replace"?"replace":"add"); total+=keys.size; }
+    const payload=[...linkImportState.bySup.entries()].flatMap(([supId,keys])=>linkRowsFor(supId,keys));
+    const {data:rpcCount,error:rpcErr}=await sb.rpc("import_supervisor_school_links",{p_rows:payload,p_mode:mode});
+    if(rpcErr) throw new Error(rpcErr.message+" — إن لم تُشغَّل خطوة قاعدة البيانات بعد، شغّل step24-import-links-perm.sql في SQL Editor ثم أعد المحاولة.");
+    total=typeof rpcCount==="number"?rpcCount:payload.length;
     logActivity("supervisor_schools_import",{supervisors:linkImportState.bySup.size,count:total,mode,errors:linkImportState.errors.length});
     toast("استُورد الربط: "+total+" مدرسة لـ"+linkImportState.bySup.size+" مشرفًا ✓");
     linkImportState=null; linkState.loadedSup=""; await renderSchoolLinks(); refreshReferenceCombos();
@@ -5238,7 +5252,7 @@ const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زي
  ["manageUsers","إدارة المستخدمين"],["editConfig","تحرير بنية الاستمارة والإعدادات"],
  ["backup","النسخ الاحتياطي والاستعادة"],["trash","سلة المحذوفات"],["activityLog","سجل النشاط"],
  ["view_full_plan","الاطلاع على كامل خطة الزيارات"],["manage_visit_plan","إدارة خطط زيارات الجميع"],["approve_visit_plan","اعتماد خطط الزيارات"],
- ["linkSupervisorSchools","ربط المشرفين بالمدارس"]];
+ ["linkSupervisorSchools","ربط المشرفين بالمدارس"],["importSupervisorSchools","استيراد ملف ربط مشرف بمدرسة"]];
 const PERM_TEMPLATES={
  supervisor:{createVisit:true,editOwn:true,deleteOwn:true,exportExcel:true,sharePdf:true,specialistEmail:true},
  senior:{createVisit:true,editOwn:true,deleteOwn:true,viewTeam:true,exportExcel:true,sharePdf:true,specialistEmail:true,activityLog:true,approve_visit_plan:true},
@@ -5260,7 +5274,7 @@ function hasPerm(key){
   if(currentProfile.role==="admin") return true;
   return userPerms(currentProfile)[key]===true;
 }
-function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","manageUsers","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
+function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","importSupervisorSchools","manageUsers","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
 function denyPerm(){ toast("ليست لديك صلاحية تنفيذ هذا الإجراء.",true); }
 function permSummary(pr){ const p=userPerms(pr); return PERMS.filter(([k])=>p[k]).map(([,l])=>l).join("، ")||"لا صلاحيات"; }
 
@@ -6056,6 +6070,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-18":["صلاحية مستقلة جديدة «استيراد ملف ربط مشرف بمدرسة» للأدمن أو من يُمنحها فقط، منفصلة عن صلاحية ربط المشرفين بالمدارس: زر استيراد الربط وقالب Excel محجوبان عمن لا يملكها، وحفظ الربط المستورد مرفوض في الواجهة وقاعدة البيانات، وصاحب صلاحية الاستيراد وحده يرى شاشة الاستيراد دون الربط اليدوي."],
  "2026.12.22-17":["تعطيل أدوات المطور لجميع المستخدمين: F12 واختصارات الفحص وعرض المصدر وقائمة السياق اليمنى معطّلة مع تنبيه عربي. الحماية الفعلية للبيانات تبقى بصلاحيات قاعدة البيانات."],
  "2026.12.22-16":["إصلاح حذف المشرف زيارته داخل السماحية ورسائل خطأ عربية واضحة عند تعذّر الحذف أو إرسال التقرير بالإيميل، دون رسائل تقنية إنجليزية."],
  "2026.12.22-15":["إصلاح عرض البيانات المكتوبة في PDF: الملاحظات والنصوص الطويلة صارت تلف أفقيًا بعرض الصفحة كاملًا بدل انضغاطها عموديًا في عمود ضيق."],

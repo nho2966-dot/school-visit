@@ -1523,3 +1523,109 @@ select policyname, cmd from pg_policies
 where schemaname = 'public' and tablename = 'visits'
   and policyname in ('visits_owner_deleted_select','visits_owner_soft_delete','visits_report_email_update')
 order by policyname;
+-- step24: صلاحية مستقلة «استيراد ملف ربط مشرف بمدرسة» (importSupervisorSchools)
+-- للأدمن أو من يُمنح الصلاحية فقط، منفصلة عن صلاحية ربط المشرفين بالمدارس.
+-- آمن لإعادة التشغيل. شغّله مرة واحدة في Supabase SQL Editor.
+
+-- 1) دالة الصلاحية
+create or replace function public.can_import_supervisor_school_links()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and is_active
+      and (role = 'admin'
+           or coalesce((permissions ->> 'importSupervisorSchools')::boolean, false))
+  );
+$$;
+
+-- 2) حفظ الربط المستورد عبر دالة واحدة تتحقق من الصلاحية داخل قاعدة البيانات،
+--    فلا يستطيع من لا يملكها الحفظ حتى لو تجاوز الواجهة.
+--    p_rows: [{"supervisor_id":"uuid","school_key":"...","school_name":"..."}]
+--    p_mode: 'merge' دمج مع الحالي | 'replace' استبدال ربط المشرفين الواردين
+create or replace function public.import_supervisor_school_links(p_rows jsonb, p_mode text default 'merge')
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer;
+begin
+  if not public.can_import_supervisor_school_links() then
+    raise exception 'ليست لديك صلاحية استيراد ملف ربط مشرف بمدرسة';
+  end if;
+  if p_mode not in ('merge', 'replace') then
+    raise exception 'طريقة استيراد غير صحيحة';
+  end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then
+    raise exception 'لا روابط صالحة في الملف';
+  end if;
+  if jsonb_array_length(p_rows) > 5000 then
+    raise exception 'الملف كبير جدًا: الحد الأقصى 5000 رابط في الاستيراد الواحد';
+  end if;
+
+  -- تحقق: كل مشرف وارد موجود ونشط، وكل مدرسة لها مفتاح
+  if exists (
+    select 1
+    from jsonb_to_recordset(p_rows) as r(supervisor_id uuid, school_key text, school_name text)
+    left join public.profiles pr on pr.id = r.supervisor_id and pr.is_active
+    where pr.id is null or coalesce(trim(r.school_key), '') = ''
+  ) then
+    raise exception 'في الملف مشرف غير موجود/غير نشط أو مدرسة بلا مفتاح';
+  end if;
+
+  if p_mode = 'replace' then
+    delete from public.supervisor_schools ss
+    where ss.supervisor_id in (
+      select distinct r.supervisor_id
+      from jsonb_to_recordset(p_rows) as r(supervisor_id uuid, school_key text, school_name text)
+    );
+  end if;
+
+  insert into public.supervisor_schools (supervisor_id, school_key, school_name)
+  select distinct r.supervisor_id, trim(r.school_key), coalesce(r.school_name, '')
+  from jsonb_to_recordset(p_rows) as r(supervisor_id uuid, school_key text, school_name text)
+  on conflict (supervisor_id, school_key)
+  do update set school_name = excluded.school_name;
+
+  select count(*) into v_count
+  from (
+    select distinct r.supervisor_id, trim(r.school_key) as school_key
+    from jsonb_to_recordset(p_rows) as r(supervisor_id uuid, school_key text, school_name text)
+  ) d;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.import_supervisor_school_links(jsonb, text) from public;
+grant execute on function public.import_supervisor_school_links(jsonb, text) to authenticated;
+grant execute on function public.can_import_supervisor_school_links() to authenticated;
+
+-- 3) صاحب صلاحية الاستيراد يحتاج قراءة قائمة المشرفين والروابط الحالية لعمله فقط
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select using (
+  id = auth.uid() or public.is_admin() or public.is_team_lead_of(id)
+  or public.has_perm('manageUsers') or public.has_perm('linkSupervisorSchools')
+  or public.has_perm('importSupervisorSchools'));
+
+drop policy if exists sup_schools_select on public.supervisor_schools;
+create policy sup_schools_select on public.supervisor_schools for select using (
+  public.can_link_supervisor_schools()
+  or public.can_import_supervisor_school_links()
+  or supervisor_id = auth.uid()
+  or public.is_team_lead_of(supervisor_id));
+
+-- ملاحظة: كتابة supervisor_schools مباشرة تبقى لصاحب صلاحية الربط فقط (step20)،
+-- والاستيراد يمر حصرًا عبر الدالة أعلاه بصلاحية الاستيراد.
+
+-- تحقق: الدالتان موجودتان (false طبيعية في SQL Editor بلا جلسة مستخدم)
+select public.can_import_supervisor_school_links() as can_import_for_current_user;
+select proname from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('can_import_supervisor_school_links', 'import_supervisor_school_links')
+order by proname;
