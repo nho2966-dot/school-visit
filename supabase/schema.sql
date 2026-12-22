@@ -2031,3 +2031,98 @@ where table_schema='public' and table_name='visit_plans'
 order by column_name;
 select proname from pg_proc
 where pronamespace='public'::regnamespace and proname='supervisor_review_plan';
+-- step29: المشرف يعدّل بنود مسودة خطته المرسلة له، وسبب التعديل اختياري
+-- بعد موافقته تبقى مسودة بانتظار الاعتماد ولا تظهر في سجل الزيارات حتى تُعتمد.
+-- آمن لإعادة التشغيل. يعتمد على step28.
+alter table public.visit_plans add column if not exists review_status text not null default 'none';
+alter table public.visit_plans add column if not exists supervisor_note text not null default '';
+
+-- قرار المشرف: سبب التعديل اختياري في الموافقة وطلب التعديل
+create or replace function public.supervisor_review_plan(p_plan_id uuid, p_decision text, p_note text default '')
+returns public.visit_plans
+language plpgsql security definer set search_path = public as $$
+declare v_plan public.visit_plans;
+begin
+  if p_decision not in ('approved','changes_requested') then
+    raise exception 'قرار غير صالح';
+  end if;
+  update public.visit_plans
+     set review_status = p_decision,
+         supervisor_decision_at = now(),
+         supervisor_note = coalesce(trim(p_note),'')
+   where id = p_plan_id and supervisor_id = auth.uid()
+     and status <> 'approved' and review_status = 'awaiting'
+  returning * into v_plan;
+  if v_plan.id is null then
+    raise exception 'هذه الخطة ليست بانتظار موافقتك أو ليست خطتك';
+  end if;
+  return v_plan;
+end; $$;
+grant execute on function public.supervisor_review_plan(uuid,text,text) to authenticated;
+
+-- حارس بنود الخطة: صاحب المسودة يعدّلها أثناء انتظار موافقته أو بعد طلب تعديل،
+-- وبعد موافقته تُقفل عليه حتى الاعتماد (عدا حالة التنفيذ والربط)، والمعتمدة للأدمن/من اعتمدها.
+create or replace function public.guard_visit_plan_item() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_status text; v_review text; v_approved_by uuid; v_owner uuid; v_can_approved boolean;
+begin
+  if tg_op = 'DELETE' then
+    select status, review_status, approved_by, supervisor_id
+      into v_status, v_review, v_approved_by, v_owner
+      from public.visit_plans where id = old.plan_id;
+    if v_status = 'approved' and not (public.is_admin() or v_approved_by = auth.uid()) then
+      raise exception 'الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط';
+    end if;
+    if v_status = 'pending' and not public.is_plan_manager() then
+      raise exception 'الخطة قيد الاعتماد ومقفلة على المشرف';
+    end if;
+    if v_review = 'approved' and v_owner = auth.uid() and not public.is_plan_manager() then
+      raise exception 'وافقت على هذه المسودة وهي بانتظار الاعتماد؛ تعديلها للأدمن أو صاحب صلاحية الاعتماد';
+    end if;
+    return old;
+  end if;
+  select status, review_status, approved_by, supervisor_id
+    into v_status, v_review, v_approved_by, v_owner
+    from public.visit_plans where id = new.plan_id;
+  v_can_approved := public.is_admin() or v_approved_by = auth.uid();
+  if tg_op = 'INSERT' then
+    if v_status = 'approved' and not v_can_approved then
+      raise exception 'الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط';
+    end if;
+    if v_status = 'pending' and not public.is_plan_manager() then
+      raise exception 'الخطة قيد الاعتماد ومقفلة على المشرف';
+    end if;
+    if v_review = 'approved' and v_owner = auth.uid() and not public.is_plan_manager() then
+      raise exception 'وافقت على هذه المسودة وهي بانتظار الاعتماد؛ تعديلها للأدمن أو صاحب صلاحية الاعتماد';
+    end if;
+    new.created_by := coalesce(new.created_by, auth.uid());
+    return new;
+  end if;
+  new.plan_id := old.plan_id;
+  new.supervisor_id := old.supervisor_id;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  if (v_status = 'approved' and not v_can_approved)
+     or (v_status = 'pending' and not public.is_plan_manager())
+     or (v_review = 'approved' and v_owner = auth.uid() and not public.is_plan_manager()) then
+    new.school_name := old.school_name;
+    new.wilayat := old.wilayat;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.visit_time := old.visit_time;
+    new.goal := old.goal;
+    new.notes := old.notes;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visit_plan_items_guard on public.visit_plan_items;
+create trigger visit_plan_items_guard before insert or update or delete on public.visit_plan_items
+  for each row execute function public.guard_visit_plan_item();
+
+-- تحقق
+select proname from pg_proc
+where pronamespace='public'::regnamespace
+  and proname in ('supervisor_review_plan','guard_visit_plan_item')
+order by proname;

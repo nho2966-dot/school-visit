@@ -1026,7 +1026,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-29";
+const APP_VERSION="2026.12.22-30";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4482,7 +4482,10 @@ function planCanEditApproved(plan){ return !!plan&&plan.status==="approved"
 function planEditableItem(it){ const p=visitPlans.find(x=>x.id===it.plan_id);
   if(p&&p.status==="approved") return planCanEditApproved(p);
   if(p&&p.status==="pending") return planManager();
+  if(p&&p.review_status==="approved"&&it.supervisor_id===currentUser.id&&!planManager()) return false;
   return planManager()||it.supervisor_id===currentUser.id; }
+function planOwnerCanEditDraft(plan){ return !!plan&&plan.supervisor_id===currentUser.id
+  &&plan.status==="draft"&&["awaiting","changes_requested","none",undefined].includes(plan.review_status); }
 async function loadPlanData(){
   try{ const {data,error}=await sb.from("visit_plans").select("*").order("period_start",{ascending:false}).limit(500);
     visitPlans=error?[]:(data||[]); if(error) console.warn("visit_plans:",error.message); }catch(_){ visitPlans=[]; }
@@ -4519,10 +4522,11 @@ function planReviewMessage(plan){
   if(plan.status==="approved") return "";
   if(plan.review_status==="approved")
     return "✅ وافق المشرف على مسودة الخطة"+(plan.supervisor_decision_at?" بتاريخ "+fmtDateTime(plan.supervisor_decision_at):"")
-      +" — يستطيع الأدمن أو صاحب صلاحية الاعتماد اعتمادها الآن.";
+      +(plan.supervisor_note?" — سبب التعديل: «"+plan.supervisor_note+"»":"")
+      +" — تبقى مسودة ظاهرة للمشرف في خطة الزيارات بانتظار الاعتماد، ولا تظهر في سجل الزيارات حتى تُعتمد، ويستطيع الأدمن أو صاحب صلاحية الاعتماد اعتمادها الآن.";
   if(plan.review_status==="changes_requested")
     return "✏️ طلب المشرف تعديل الخطة"+(plan.supervisor_decision_at?" بتاريخ "+fmtDateTime(plan.supervisor_decision_at):"")
-      +(plan.supervisor_note?" — ملاحظته: «"+plan.supervisor_note+"»":"")
+      +(plan.supervisor_note?" — سبب التعديل: «"+plan.supervisor_note+"»":"")
       +" — عدّلها ثم أعد إرسالها لمراجعته قبل الاعتماد.";
   const left=reviewWorkdaysLeft(plan);
   if(left<0) return "⌛ انتهت مهلة موافقة المشرف (5 أيام عمل، آخر موعد "+plan.review_deadline
@@ -4532,10 +4536,9 @@ function planReviewMessage(plan){
     +")، ولا تُعتمد قبل موافقته أو انتهاء المهلة.";
 }
 async function supervisorReviewDecision(planId,decision,noteArg){
-  let note=String(noteArg||"").trim();
-  if(decision==="changes_requested"&&!note){
-    note=(prompt("اكتب ملاحظة التعديل المطلوب على الخطة:")||"").trim();
-    if(!note){ toast("اكتب ملاحظة التعديل أولًا.",true); return false; } }
+  let note=String(noteArg||sessionStorage.getItem("planReviewEditNote_"+planId)||"").trim();
+  if(decision==="changes_requested"&&noteArg===undefined)
+    note=(prompt("سبب التعديل (اختياري):")||"").trim();
   else if(decision==="approved"&&noteArg===undefined
     &&!confirm("الموافقة على مسودة خطتك كما هي؟ بعدها يستطيع الأدمن اعتمادها.")) return false;
   const {data,error}=await sb.rpc("supervisor_review_plan",
@@ -4543,10 +4546,11 @@ async function supervisorReviewDecision(planId,decision,noteArg){
   if(error){ toast("تعذّر تسجيل قرارك: "+error.message+" (تأكد من تشغيل step28)",true); return false; }
   const plan=Array.isArray(data)?data[0]:data;
   if(plan) visitPlans=visitPlans.map(x=>x.id===plan.id?plan:x);
+  sessionStorage.removeItem("planReviewEditNote_"+planId);
   logActivity(decision==="approved"?"plan_supervisor_approve":"plan_supervisor_changes",
     {plan_id:planId,note});
   await notifyPlan(decision==="approved"?"plan_supervisor_approved":"plan_supervisor_changes",plan||{id:planId,supervisor_id:currentUser.id},{note});
-  toast(decision==="approved"?"وافقت على الخطة وأُشعر الأدمن ✓":"أُرسل طلب التعديل وأُشعر الأدمن ✓");
+  toast(decision==="approved"?"وافقت على الخطة؛ تبقى مسودة ظاهرة لك في خطة الزيارات بانتظار الاعتماد ✓":"سُجّل طلب التعديل وأُشعر الأدمن ✓");
   renderPlan(); renderRegistryPlan(); renderBulkApprove();
   return true;
 }
@@ -4574,7 +4578,7 @@ function maybeShowPlanReviewPopup(){
     +' — الفترة: '+esc(plan.period_start)+' إلى '+esc(plan.period_end)
     +' — بنود الخطة: '+items.length
     +(pending.length>1?' — لديك '+pending.length+' مسودات بانتظار بتّك، تُعرض تباعًا.':"")
-    +'<br>هذه النافذة تظهر كلما فتحت الموقع، ولا تختفي إلا ببتّك: الموافقة أو طلب تعديل بملاحظة.</p>'
+    +'<br>هذه النافذة تظهر كلما فتحت الموقع، ولا تختفي إلا ببتّك: عدّل بنودها بنفسك إن رغبت ثم وافق، أو اطلب تعديلًا. سبب التعديل اختياري.</p>'
     +'<div style="max-height:42vh;overflow:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>الهدف</th></tr></thead><tbody>'
     +(items.length?items.map((it,i)=>"<tr><td>"+(i+1)+"</td><td>"+esc(it.visit_date)+"</td><td>"
       +dayNames[planParseDate(it.visit_date).getDay()]+"</td><td>"+esc(it.school_name)+"</td><td>"
@@ -4582,20 +4586,19 @@ function maybeShowPlanReviewPopup(){
       +(it.is_adhoc?"<span class='badge'>⚡ مستحدثة</span> ":"")+esc(it.goal||"—")+"</td></tr>").join("")
       :'<tr><td colspan="7" class="muted">لا بنود في هذه المسودة.</td></tr>')
     +'</tbody></table></div>'
-    +'<label style="display:block;margin-top:10px">ملاحظة التعديل المطلوب (لازمة عند طلب التعديل)'
-    +'<textarea id="planReviewNote" rows="3" style="width:100%" placeholder="اكتب ما تريد تعديله في الخطة..."></textarea></label>'
+    +'<label style="display:block;margin-top:10px">سبب التعديل (اختياري) — يظهر للأدمن عند الموافقة أو طلب التعديل'
+    +'<textarea id="planReviewNote" rows="3" style="width:100%" placeholder="مثال: نقلت زيارة لتعارضها مع اجتماع... (اختياري)"></textarea></label>'
     +'<p id="planReviewStatus" class="muted" role="status"></p>'
     +'<div class="actions">'
     +'<button type="button" id="planReviewApprove">✅ أوافق على الخطة</button>'
-    +'<button type="button" class="secondary" id="planReviewChanges">✏️ طلب تعديل بالملاحظة</button>'
+    +'<button type="button" class="secondary" id="planReviewEdit">✏️ تعديل بنود الخطة بنفسي</button>'
+    +'<button type="button" class="ghost" id="planReviewChanges">طلب تعديل من الأدمن</button>'
     +'</div></div>';
   document.body.appendChild(m);
   planReviewPopupShownFor.add(plan.id);
   const decide=async decision=>{
     const note=$("planReviewNote")?.value||"";
-    if(decision==="changes_requested"&&!note.trim()){
-      $("planReviewStatus").textContent="اكتب ملاحظة التعديل المطلوب أولًا.";
-      $("planReviewNote")?.focus(); return; }
+
     $("planReviewApprove").disabled=true; $("planReviewChanges").disabled=true;
     $("planReviewStatus").textContent="جارٍ تسجيل قرارك...";
     const ok=await supervisorReviewDecision(plan.id,decision,note);
@@ -4605,6 +4608,11 @@ function maybeShowPlanReviewPopup(){
   };
   $("planReviewApprove").onclick=()=>decide("approved");
   $("planReviewChanges").onclick=()=>decide("changes_requested");
+  $("planReviewEdit").onclick=()=>{ const note=$("planReviewNote")?.value||"";
+    sessionStorage.setItem("planReviewEditNote_"+plan.id,note); m.remove();
+    planType=plan.period_type; planAnchor=plan.period_start; planSupFilter="";
+    show("planView"); renderPlan();
+    toast("عدّل بنود مسودتك (تاريخ/مدرسة/حذف/إضافة) ثم وافق من أزرار الخطة؛ سبب التعديل اختياري ويظهر للأدمن."); };
   m.addEventListener("keydown",e=>{ if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); } },true);
   m.addEventListener("click",e=>{ if(e.target===m){ e.preventDefault(); e.stopPropagation(); } },true);
   setTimeout(()=>$("planReviewApprove")?.focus(),60);
@@ -4774,7 +4782,8 @@ function renderPlan(){
     :planStatusMessage(plan,sup===currentUser.id?"":profileName(sup,""))
       +(plan.status==="approved"?" الخطة مقفلة على المشرف، وبنودها ظاهرة في سجل الزيارات والتنبيهات."
         :plan.status==="pending"?" بنودها لا تظهر للمشرف في سجل الزيارات ولا التنبيهات حتى تُعتمد."
-        :" المشرف يستطيع الإضافة والتعديل والحذف ثم إرسالها للاعتماد.");
+        :plan.review_status==="approved"?" الخطة مسودة ظاهرة في بند خطة الزيارات بانتظار الاعتماد، ولا تظهر في سجل الزيارات حتى تُعتمد."
+        :" المشرف يستطيع تعديل بنود المسودة المرسلة له (تاريخ/مدرسة من مدارسه/حذف/إضافة) مع سبب تعديل اختياري يظهر للأدمن، ثم الموافقة عليها.");
   const canApprove=hasPerm("approve_visit_plan")||isAdminUser();
   const isOwner=sup&&sup===currentUser.id;
   let h='<div class="card"><div class="toolbar"><b>📅 خطة الزيارات — '+esc(planPeriodLabel(per))+'</b><span style="flex:1"></span>'
@@ -4787,7 +4796,7 @@ function renderPlan(){
     +(plan&&plan.status==="pending"&&(isOwner||planManager())?'<button type="button" class="ghost" onclick="withdrawPlan()">↩️ سحب الإرسال</button>':"")
     +(plan&&plan.status!=="approved"&&canApprove&&planCanApproveNow(plan)?'<button type="button" onclick="approvePlan()">✅ اعتماد الخطة</button>':"")
     +(plan&&planReviewAwaiting(plan)&&isOwner?'<button type="button" onclick="supervisorReviewDecision(\''+plan.id+'\',\'approved\')">✅ أوافق على الخطة</button>'
-      +'<button type="button" class="secondary" onclick="supervisorReviewDecision(\''+plan.id+'\',\'changes_requested\')">✏️ طلب تعديل بملاحظة</button>':"")
+      +'<button type="button" class="secondary" onclick="supervisorReviewDecision(\''+plan.id+'\',\'changes_requested\')">طلب تعديل من الأدمن (سبب اختياري)</button>':"")
     +(plan&&plan.status!=="approved"&&(plan.review_status==="changes_requested"||planReviewAwaiting(plan))&&planManager()
       ?'<button type="button" class="secondary" onclick="resendPlanForReview(\''+plan.id+'\')">📨 إعادة إرسال لمراجعة المشرف (مهلة 5 أيام عمل)</button>':"")
     +(plan&&planReviewAwaiting(plan)&&canApprove&&!planCanApproveNow(plan)
@@ -4929,7 +4938,7 @@ async function savePlanItem(){
   const conflict=recentSchoolConflict(school,supId,date,planEditingId);
   if(conflict&&!confirm(conflict+"\n\nحفظ البند رغم التعارض؟")) return;
   if(planEditingId){ const it0=planItems.find(x=>x.id===planEditingId);
-    if(it0&&!planEditableItem(it0)){ $("planItemStatus").textContent="الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط."; return; } }
+    if(it0&&!planEditableItem(it0)){ $("planItemStatus").textContent="هذه المسودة وافقتَ عليها وبانتظار الاعتماد، أو خطة معتمدة؛ التعديل للأدمن أو من اعتمدها فقط."; return; } }
   const row={supervisor_id:supId,school_name:school,wilayat:$("piWilayat").value.trim(),
     specialist_name:$("piSpecialist").value.trim(),visit_date:date,
     visit_time:$("piTime").value||null,goal:$("piGoal").value.trim(),notes:$("piNotes").value.trim(),
@@ -4964,7 +4973,7 @@ async function savePlanItem(){
   finally{ $("planItemSaveBtn").disabled=false; }
 }
 async function deletePlanItem(id){ const it=planItems.find(x=>x.id===id); if(!it) return;
-  if(!planEditableItem(it)){ toast("الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط.",true); return; }
+  if(!planEditableItem(it)){ toast("هذه المسودة وافقتَ عليها وبانتظار الاعتماد، أو خطة معتمدة؛ التعديل للأدمن أو من اعتمدها فقط.",true); return; }
   if(!confirm("حذف بند الخطة: "+it.school_name+" بتاريخ "+it.visit_date+"؟")) return;
   const {error}=await sb.from("visit_plan_items").delete().eq("id",id);
   if(error){ toast("تعذّر الحذف: "+error.message,true); return; }
@@ -7184,6 +7193,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-30":["بعد معاينة مسودة خطته يستطيع المشرف تعديل بنود الخطة المرسلة له بنفسه (تاريخ/مدرسة من مدارسه المرتبطة/حذف/إضافة) من نافذة الموافقة المنبثقة أو شاشة خطة الزيارات، مع سبب تعديل اختياري يُسجَّل ويظهر للأدمن عند الموافقة. وبعد موافقته وقبل الاعتماد تبقى الخطة مسودة ظاهرة له في بند خطة الزيارات بانتظار الاعتماد، ولا تظهر في سجل الزيارات حتى تُعتمد. يحتاج تشغيل step29-plan-supervisor-edit.sql مرة واحدة."],
  "2026.12.22-29":["في نافذة توليد الخطة صار زر «توليد الخطة» ظاهرًا وواضحًا قبل زر «حفظ بنود الخطة»، في توليد خطة مشرف واحد وتوليد خطة كل المشرفين: اضغطه لإعادة توليد المعاينة بالإعدادات الحالية ومراجعتها، ثم احفظ بنود الخطة."],
  "2026.12.22-28":["طلب موافقة المشرف على مسودة خطته صار يظهر كنافذة منبثقة أول ما يفتح الموقع أو يسجل الدخول، تعرض بنود المسودة وعدًا تنازليًا لمهلة 5 أيام عمل، ولا تختفي في المرات القادمة إلا بالبت: الموافقة على الخطة أو طلب تعديل بملاحظة."],
  "2026.12.22-27":["عند توليد خطة جماعية تظهر المسودة للمشرف لمراجعتها والموافقة عليها قبل الاعتماد، ويُمنح 5 أيام عمل للموافقة مع عد تنازلي ورسالة حالة واضحة. يستطيع الموافقة أو طلب تعديل بملاحظة، وبعد موافقته أو انتهاء المهلة يستطيع الأدمن أو صاحب صلاحية الاعتماد اعتماد الخطة، مع إشعارات للطرفين. يحتاج تشغيل step28-plan-supervisor-review.sql مرة واحدة."],
