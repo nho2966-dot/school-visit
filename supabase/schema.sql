@@ -1910,3 +1910,124 @@ where pronamespace = 'public'::regnamespace
 order by proname;
 select jobname, schedule, active from cron.job
 where jobname = 'weekly-backup-snapshot';
+-- step28: مراجعة المشرف لمسودة الخطة الجماعية وموافقته قبل الاعتماد
+-- مهلة 5 أيام عمل؛ بعد موافقته أو انتهاء المهلة يعتمدها الأدمن/صاحب صلاحية الاعتماد.
+-- آمن لإعادة التشغيل.
+alter table public.visit_plans add column if not exists review_status text not null default 'none';
+alter table public.visit_plans add column if not exists review_sent_at timestamptz;
+alter table public.visit_plans add column if not exists review_deadline date;
+alter table public.visit_plans add column if not exists supervisor_decision_at timestamptz;
+alter table public.visit_plans add column if not exists supervisor_note text not null default '';
+do $$ begin
+  alter table public.visit_plans drop constraint if exists visit_plans_review_status_check;
+  alter table public.visit_plans add constraint visit_plans_review_status_check
+    check (review_status in ('none','awaiting','approved','changes_requested'));
+exception when others then null; end $$;
+
+-- قرار المشرف صاحب الخطة فقط، أثناء انتظار موافقته
+create or replace function public.supervisor_review_plan(p_plan_id uuid, p_decision text, p_note text default '')
+returns public.visit_plans
+language plpgsql security definer set search_path = public as $$
+declare v_plan public.visit_plans;
+begin
+  if p_decision not in ('approved','changes_requested') then
+    raise exception 'قرار غير صالح';
+  end if;
+  if p_decision = 'changes_requested' and coalesce(trim(p_note),'') = '' then
+    raise exception 'اكتب ملاحظة التعديل المطلوب';
+  end if;
+  update public.visit_plans
+     set review_status = p_decision,
+         supervisor_decision_at = now(),
+         supervisor_note = coalesce(trim(p_note),'')
+   where id = p_plan_id and supervisor_id = auth.uid()
+     and status <> 'approved' and review_status = 'awaiting'
+  returning * into v_plan;
+  if v_plan.id is null then
+    raise exception 'هذه الخطة ليست بانتظار موافقتك أو ليست خطتك';
+  end if;
+  return v_plan;
+end; $$;
+grant execute on function public.supervisor_review_plan(uuid,text,text) to authenticated;
+
+-- حارس الخطة محدّث: الاعتماد بعد موافقة المشرف أو انتهاء مهلة 5 أيام عمل
+create or replace function public.guard_visit_plan_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.supervisor_id := old.supervisor_id;
+  new.period_type := old.period_type;
+  new.period_start := old.period_start;
+  new.period_end := old.period_end;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  -- حقول المراجعة: يغيّرها مدير الخطة (إرسال/إعادة إرسال) أو صاحبها (قراره عبر الدالة)
+  if (new.review_status, new.review_sent_at, new.review_deadline,
+      new.supervisor_decision_at, new.supervisor_note)
+     is distinct from
+     (old.review_status, old.review_sent_at, old.review_deadline,
+      old.supervisor_decision_at, old.supervisor_note) then
+    if not (public.is_plan_manager() or old.supervisor_id = auth.uid()) then
+      raise exception 'لا يمكنك تغيير حالة مراجعة هذه الخطة';
+    end if;
+  end if;
+  if new.status is distinct from old.status then
+    if old.status = 'draft' and new.status = 'pending' then
+      if not public.can_edit_plan(old.supervisor_id) then
+        raise exception 'لا يمكنك إرسال خطة مشرف آخر للاعتماد';
+      end if;
+      new.submitted_by := auth.uid();
+      new.submitted_at := now();
+      new.approved_by := null;
+      new.approved_at := null;
+    elsif new.status = 'approved' and old.status in ('draft','pending') then
+      if not (public.is_admin() or public.has_perm('approve_visit_plan')) then
+        raise exception 'ليست لديك صلاحية اعتماد خطة الزيارات';
+      end if;
+      if old.review_status = 'awaiting'
+         and not (old.review_deadline is not null and old.review_deadline < current_date) then
+        raise exception 'الخطة بانتظار موافقة المشرف؛ لا تُعتمد قبل موافقته أو انتهاء مهلة 5 أيام عمل';
+      end if;
+      if old.review_status = 'changes_requested' then
+        raise exception 'طلب المشرف تعديل الخطة؛ عدّلها وأعد إرسالها لمراجعته قبل الاعتماد';
+      end if;
+      new.approved_by := auth.uid();
+      new.approved_at := now();
+      new.submitted_by := old.submitted_by;
+      new.submitted_at := old.submitted_at;
+    elsif new.status = 'draft' and old.status in ('pending','approved') then
+      if old.status = 'approved'
+         and not (public.is_admin() or public.has_perm('approve_visit_plan')) then
+        raise exception 'الخطة معتمدة؛ إلغاء الاعتماد للأدمن أو صاحب صلاحية الاعتماد فقط';
+      end if;
+      if old.status = 'pending'
+         and not (public.can_edit_plan(old.supervisor_id)
+                  or public.is_admin() or public.has_perm('approve_visit_plan')) then
+        raise exception 'لا يمكنك إرجاع هذه الخطة إلى مسودة';
+      end if;
+      new.approved_by := null;
+      new.approved_at := null;
+      new.submitted_by := null;
+      new.submitted_at := null;
+    else
+      raise exception 'انتقال حالة غير مسموح لخطة الزيارات';
+    end if;
+  else
+    new.approved_by := old.approved_by;
+    new.approved_at := old.approved_at;
+    new.submitted_by := old.submitted_by;
+    new.submitted_at := old.submitted_at;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visit_plans_guard_update on public.visit_plans;
+create trigger visit_plans_guard_update before update on public.visit_plans
+  for each row execute function public.guard_visit_plan_update();
+
+-- تحقق: الأعمدة والدالة موجودة
+select column_name from information_schema.columns
+where table_schema='public' and table_name='visit_plans'
+  and column_name in ('review_status','review_deadline','supervisor_note')
+order by column_name;
+select proname from pg_proc
+where pronamespace='public'::regnamespace and proname='supervisor_review_plan';

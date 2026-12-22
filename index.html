@@ -1024,7 +1024,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-26";
+const APP_VERSION="2026.12.22-27";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4497,6 +4497,73 @@ function planItemRegistryVisible(it){
   // الخطة لا تظهر للمشرف في سجل الزيارات ولا تنبيهاتها إلا بعد اعتمادها؛
   // الأدمن وصاحب صلاحية اعتماد الخطة يريانها قبل الاعتماد.
   return planItemApproved(it)||isAdminUser()||hasPerm("approve_visit_plan"); }
+
+function addWorkdays(fromStr,n){ const d=planParseDate(fromStr); let added=0;
+  while(added<n){ d.setDate(d.getDate()+1); if(d.getDay()<=4)added++; }
+  return planDateStr(d); }
+function reviewWorkdaysLeft(plan){ if(!plan?.review_deadline) return null;
+  const today=planDateStr(new Date());
+  if(plan.review_deadline<today) return -1;
+  return workdaysUntil(plan.review_deadline); }
+function planReviewAwaiting(plan){ return !!plan&&plan.status!=="approved"&&plan.review_status==="awaiting"; }
+function planCanApproveNow(plan){ if(!plan||plan.status==="approved") return false;
+  if(plan.review_status==="changes_requested") return false;
+  if(plan.review_status==="awaiting") return reviewWorkdaysLeft(plan)<0;
+  return true; }
+function planReviewMessage(plan){
+  if(!plan||!plan.review_status||plan.review_status==="none") return "";
+  if(plan.status==="approved") return "";
+  if(plan.review_status==="approved")
+    return "✅ وافق المشرف على مسودة الخطة"+(plan.supervisor_decision_at?" بتاريخ "+fmtDateTime(plan.supervisor_decision_at):"")
+      +" — يستطيع الأدمن أو صاحب صلاحية الاعتماد اعتمادها الآن.";
+  if(plan.review_status==="changes_requested")
+    return "✏️ طلب المشرف تعديل الخطة"+(plan.supervisor_decision_at?" بتاريخ "+fmtDateTime(plan.supervisor_decision_at):"")
+      +(plan.supervisor_note?" — ملاحظته: «"+plan.supervisor_note+"»":"")
+      +" — عدّلها ثم أعد إرسالها لمراجعته قبل الاعتماد.";
+  const left=reviewWorkdaysLeft(plan);
+  if(left<0) return "⌛ انتهت مهلة موافقة المشرف (5 أيام عمل، آخر موعد "+plan.review_deadline
+    +") دون رد — يستطيع الأدمن أو صاحب صلاحية الاعتماد اعتماد الخطة الآن.";
+  return "👀 مسودة بانتظار موافقة المشرف — أُرسلت لمراجعته، ومهلته 5 أيام عمل حتى "+plan.review_deadline
+    +" (تبقّى "+(left===0?"اليوم آخر يوم":left===1?"يوم عمل واحد":left+" أيام عمل")
+    +")، ولا تُعتمد قبل موافقته أو انتهاء المهلة.";
+}
+async function supervisorReviewDecision(planId,decision){
+  let note="";
+  if(decision==="changes_requested"){
+    note=(prompt("اكتب ملاحظة التعديل المطلوب على الخطة:")||"").trim();
+    if(!note){ toast("اكتب ملاحظة التعديل أولًا.",true); return; } }
+  else if(!confirm("الموافقة على مسودة خطتك كما هي؟ بعدها يستطيع الأدمن اعتمادها.")) return;
+  const {data,error}=await sb.rpc("supervisor_review_plan",
+    {p_plan_id:planId,p_decision:decision,p_note:note});
+  if(error){ toast("تعذّر تسجيل قرارك: "+error.message+" (تأكد من تشغيل step28)",true); return; }
+  const plan=Array.isArray(data)?data[0]:data;
+  if(plan) visitPlans=visitPlans.map(x=>x.id===plan.id?plan:x);
+  logActivity(decision==="approved"?"plan_supervisor_approve":"plan_supervisor_changes",
+    {plan_id:planId,note});
+  await notifyPlan(decision==="approved"?"plan_supervisor_approved":"plan_supervisor_changes",plan||{id:planId,supervisor_id:currentUser.id},{note});
+  toast(decision==="approved"?"وافقت على الخطة وأُشعر الأدمن ✓":"أُرسل طلب التعديل وأُشعر الأدمن ✓");
+  renderPlan(); renderRegistryPlan(); renderBulkApprove();
+}
+async function sendPlanForSupervisorReview(plan){
+  const deadline=addWorkdays(planDateStr(new Date()),5);
+  const {data,error}=await sb.from("visit_plans").update({
+    review_status:"awaiting",review_sent_at:new Date().toISOString(),
+    review_deadline:deadline,supervisor_decision_at:null,supervisor_note:""})
+    .eq("id",plan.id).select().single();
+  if(error) throw new Error(error.message+" (تأكد من تشغيل step28)");
+  visitPlans=visitPlans.map(x=>x.id===data.id?data:x);
+  await notifyPlan("plan_review_requested",data,{review_deadline:deadline});
+  return data;
+}
+async function resendPlanForReview(planId){
+  const plan=visitPlans.find(x=>x.id===planId); if(!plan) return;
+  if(!planManager()){ toast("إعادة إرسال الخطة لمراجعة المشرف للأدمن أو صاحب صلاحية إدارة الخطة فقط.",true); return; }
+  try{ await sendPlanForSupervisorReview(plan);
+    logActivity("plan_review_resend",{plan_id:planId,supervisor_id:plan.supervisor_id});
+    toast("أُعيد إرسال الخطة لمراجعة المشرف بمهلة 5 أيام عمل وأُشعر ✓");
+    renderPlan(); renderRegistryPlan(); renderBulkApprove();
+  }catch(e){ toast("تعذّر الإرسال لمراجعة المشرف: "+e.message,true); }
+}
 function planStatusMessage(plan,ownerName){
   const who=ownerName?("خطة "+ownerName):"الخطة";
   if(!plan) return "ℹ️ لا توجد "+who+" بعد لهذه الفترة.";
@@ -4507,6 +4574,8 @@ function planStatusMessage(plan,ownerName){
     return "⏳ "+who+" ما زالت قيد الاعتماد — بانتظار اعتماد الأدمن أو صاحب صلاحية اعتماد الخطة"
       +(plan.submitted_by?"، أرسلها "+profileName(plan.submitted_by,""):"")
       +(plan.submitted_at?" بتاريخ "+fmtDateTime(plan.submitted_at):"")+".";
+  const review=planReviewMessage(plan);
+  if(review) return "📝 "+who+" مسودة قبل الاعتماد — "+review;
   return "📝 "+who+" مسودة ولم تُعتمد بعد — لم تُرسل للاعتماد بعد، ولا تظهر بنودها للمشرف في سجل الزيارات ولا التنبيهات حتى تُعتمد.";
 }
 function renderRegistryPlan(){
@@ -4651,7 +4720,13 @@ function renderPlan(){
     +(!sup&&planManager()?'<button type="button" onclick="openPlanItem()">➕ إضافة بند</button>':"")
     +(plan&&plan.status==="draft"&&(isOwner||planManager())?'<button type="button" class="secondary" onclick="submitPlan()">📨 إرسال للاعتماد</button>':"")
     +(plan&&plan.status==="pending"&&(isOwner||planManager())?'<button type="button" class="ghost" onclick="withdrawPlan()">↩️ سحب الإرسال</button>':"")
-    +(plan&&plan.status!=="approved"&&canApprove?'<button type="button" onclick="approvePlan()">✅ اعتماد الخطة</button>':"")
+    +(plan&&plan.status!=="approved"&&canApprove&&planCanApproveNow(plan)?'<button type="button" onclick="approvePlan()">✅ اعتماد الخطة</button>':"")
+    +(plan&&planReviewAwaiting(plan)&&isOwner?'<button type="button" onclick="supervisorReviewDecision(\''+plan.id+'\',\'approved\')">✅ أوافق على الخطة</button>'
+      +'<button type="button" class="secondary" onclick="supervisorReviewDecision(\''+plan.id+'\',\'changes_requested\')">✏️ طلب تعديل بملاحظة</button>':"")
+    +(plan&&plan.status!=="approved"&&(plan.review_status==="changes_requested"||planReviewAwaiting(plan))&&planManager()
+      ?'<button type="button" class="secondary" onclick="resendPlanForReview(\''+plan.id+'\')">📨 إعادة إرسال لمراجعة المشرف (مهلة 5 أيام عمل)</button>':"")
+    +(plan&&planReviewAwaiting(plan)&&canApprove&&!planCanApproveNow(plan)
+      ?'<span class="muted">⏳ الاعتماد متاح بعد موافقة المشرف أو انتهاء مهلته.</span>':"")
     +(plan&&plan.status==="approved"&&canApprove?'<button type="button" class="ghost" onclick="unapprovePlan()">↩️ إلغاء الاعتماد</button>':"")
     +(plan&&plan.status==="pending"&&canApprove?'<button type="button" class="ghost" onclick="withdrawPlan()">↩️ إرجاع لمسودة</button>':"")
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft"||planManager())?'<button type="button" class="secondary" onclick="copyPrevPlan()">📋 نسخ خطة الفترة السابقة</button>':"")
@@ -4889,8 +4964,8 @@ async function copyPrevPlan(){
 }
 async function notifyPlan(eventType,plan,extra){
   try{ const recipients=new Set();
-    if(eventType==="plan_submitted"){
-      profilesAll.filter(p=>p.is_active&&(p.role==="admin"||userPerms(p).approve_visit_plan)).forEach(p=>recipients.add(p.id));
+    if(eventType==="plan_submitted"||eventType==="plan_supervisor_approved"||eventType==="plan_supervisor_changes"){
+      profilesAll.filter(p=>p.is_active&&(p.role==="admin"||userPerms(p).approve_visit_plan||userPerms(p).manage_visit_plan)).forEach(p=>recipients.add(p.id));
     }else recipients.add(plan.supervisor_id);
     recipients.delete(currentUser.id);
     if(!recipients.size) return;
@@ -4902,6 +4977,8 @@ async function notifyPlan(eventType,plan,extra){
 }
 async function changePlanStatus(newStatus){
   const sup=planTargetSup(),per=planCurrentPeriod();
+  if(newStatus==="approved"){ const cur=sup?planOf(sup,planType,per.start):null;
+    if(cur&&!planCanApproveNow(cur)){ toast(planReviewMessage(cur),true); return; } }
   if(!sup){ toast("اختر مشرفًا أولًا.",true); return; }
   let plan=planOf(sup,planType,per.start);
   try{ if(!plan) plan=await ensurePlan(sup,planType,per.start);
@@ -6136,7 +6213,7 @@ async function saveBulkGeneratedPlans(){
   const o=bulkGenOptions();
   const groups=bulkGenState.groups.filter(g=>g.include&&g.rows.length);
   if(!groups.length) return;
-  if(!confirm("حفظ مسودات خطط "+groups.length+" مشرفًا ("+groups.reduce((n,g)=>n+g.rows.length,0)+" بندًا)؟ لن تظهر للمشرفين في سجل الزيارات حتى الاعتماد.")) return;
+  if(!confirm("حفظ مسودات خطط "+groups.length+" مشرفًا ("+groups.reduce((n,g)=>n+g.rows.length,0)+" بندًا) وإرسالها للمشرفين لمراجعتها والموافقة عليها خلال 5 أيام عمل؟ لن تظهر في سجل الزيارات حتى الاعتماد بعد موافقتهم أو انتهاء المهلة.")) return;
   $("bulkGenSaveBtn").disabled=true; $("bulkGenStatus").textContent="جارٍ حفظ مسودات خطط الجميع...";
   bulkGenState.saved=[]; let totalFresh=0,totalSkipped=0; const failures=[];
   for(const g of groups){
@@ -6152,12 +6229,16 @@ async function saveBulkGeneratedPlans(){
         if(error) throw error; planItems.push(...(data||[]));
       }
       totalFresh+=fresh.length; totalSkipped+=clean.length-fresh.length;
-      bulkGenState.saved.push({sup:g.sup,planId:plan.id,count:fresh.length,skipped:clean.length-fresh.length});
+      let reviewed=null;
+      try{ reviewed=await sendPlanForSupervisorReview(plan); }
+      catch(e){ failures.push(displayName(g.sup)+": حُفظت المسودة وتعذّر إرسالها لمراجعته — "+e.message); }
+      bulkGenState.saved.push({sup:g.sup,planId:plan.id,count:fresh.length,skipped:clean.length-fresh.length,
+        reviewDeadline:reviewed?.review_deadline||null});
     }catch(e){ failures.push(displayName(g.sup)+": "+e.message); }
   }
   logActivity("plan_generate_all",{period_type:o.type,start:o.start,supervisors:bulkGenState.saved.length,
     count:totalFresh,skipped:totalSkipped,days_per_week:o.daysPerWeek,max_supervisors_per_day:o.maxSupPerDay});
-  $("bulkGenStatus").textContent="حُفظت مسودات "+bulkGenState.saved.length+" مشرفًا: "+totalFresh+" بندًا جديدًا"
+  $("bulkGenStatus").textContent="حُفظت مسودات "+bulkGenState.saved.length+" مشرفًا وأُرسلت لمراجعتهم بمهلة 5 أيام عمل: "+totalFresh+" بندًا جديدًا"
     +(totalSkipped?" (تخطّي "+totalSkipped+" موجودًا)":"")
     +(failures.length?" — تعذّر: "+failures.join("؛ "):"")+".";
   toast("حُفظت مسودات خطط الجميع ✓");
@@ -6174,16 +6255,21 @@ function renderBulkApprove(){
       ?'<div class="toolbar"><button type="button" onclick="approveAllBulkPlans()">✅ اعتماد جماعي لكل الخطط المحفوظة</button></div>'
        +bulkGenState.saved.map(s=>{ const plan=visitPlans.find(p=>p.id===s.planId);
           return '<div class="toolbar"><span style="flex:1">'+esc(displayName(s.sup))+" — "+s.count+" بندًا جديدًا — الحالة: "
-            +esc(plan?({draft:"مسودة",pending:"قيد الاعتماد",approved:"معتمدة"}[plan.status]||plan.status):"")+'</span>'
-            +(plan&&plan.status!=="approved"
+            +esc(plan?planStatusMessage(plan,""):"")+'</span>'
+            +(plan&&plan.status!=="approved"&&planCanApproveNow(plan)
               ?'<button type="button" class="secondary" onclick="approveBulkPlan(this.dataset.id)" data-id="'+s.planId+'">✅ اعتماد خطته</button>'
-              :'<span class="badge">معتمدة</span>')+"</div>"; }).join("")
-      :'<p class="muted">حُفظت الخطط مسودات؛ الاعتماد للأدمن أو صاحب صلاحية اعتماد خطط الزيارات، ولن تظهر للمشرفين في سجل الزيارات حتى الاعتماد.</p>')
+              :plan&&plan.status==="approved"?'<span class="badge">معتمدة</span>'
+              :'<span class="muted">⏳ بانتظار موافقة المشرف أو انتهاء المهلة</span>')
+            +(plan&&plan.status!=="approved"&&(plan.review_status==="changes_requested"||planReviewAwaiting(plan))
+              ?'<button type="button" class="ghost" onclick="resendPlanForReview(this.dataset.id)" data-id="'+s.planId+'">📨 إعادة إرسال لمراجعته</button>':"")
+            +"</div>"; }).join("")
+      :'<p class="muted">حُفظت الخطط مسودات وأُرسلت للمشرفين لمراجعتها خلال 5 أيام عمل؛ الاعتماد بعد موافقتهم أو انتهاء المهلة للأدمن أو صاحب صلاحية الاعتماد، ولن تظهر في سجل الزيارات حتى الاعتماد.</p>')
     +"</div>";
 }
 async function approveBulkPlan(planId){
   if(!(hasPerm("approve_visit_plan")||isAdminUser())){ toast("اعتماد الخطة للأدمن أو صاحب صلاحية اعتماد خطط الزيارات فقط.",true); return; }
   const plan=visitPlans.find(p=>p.id===planId); if(!plan||plan.status==="approved") return;
+  if(!planCanApproveNow(plan)){ toast(planReviewMessage(plan),true); return; }
   const {data,error}=await sb.from("visit_plans")
     .update({status:"approved",approved_by:currentUser.id,approved_at:new Date().toISOString()})
     .eq("id",planId).select().single();
@@ -6197,8 +6283,8 @@ async function approveBulkPlan(planId){
 async function approveAllBulkPlans(){
   if(!(hasPerm("approve_visit_plan")||isAdminUser())){ toast("اعتماد الخطة للأدمن أو صاحب صلاحية اعتماد خطط الزيارات فقط.",true); return; }
   const ids=bulkGenState.saved.map(s=>s.planId)
-    .filter(id=>{ const p=visitPlans.find(x=>x.id===id); return p&&p.status!=="approved"; });
-  if(!ids.length){ toast("كل الخطط المحفوظة معتمدة أصلًا."); return; }
+    .filter(id=>{ const p=visitPlans.find(x=>x.id===id); return p&&planCanApproveNow(p); });
+  if(!ids.length){ toast("لا خطط جاهزة للاعتماد بعد؛ الاعتماد بعد موافقة المشرف أو انتهاء مهلة 5 أيام عمل."); return; }
   if(!confirm("اعتماد "+ids.length+" خطة دفعة واحدة؟ ستظهر فورًا للمشرفين في سجل الزيارات والتنبيهات.")) return;
   for(const id of ids) await approveBulkPlan(id);
   toast("اعتُمدت خطط الجميع وأُشعر المشرفون ✓");
@@ -7030,6 +7116,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-27":["عند توليد خطة جماعية تظهر المسودة للمشرف لمراجعتها والموافقة عليها قبل الاعتماد، ويُمنح 5 أيام عمل للموافقة مع عد تنازلي ورسالة حالة واضحة. يستطيع الموافقة أو طلب تعديل بملاحظة، وبعد موافقته أو انتهاء المهلة يستطيع الأدمن أو صاحب صلاحية الاعتماد اعتماد الخطة، مع إشعارات للطرفين. يحتاج تشغيل step28-plan-supervisor-review.sql مرة واحدة."],
  "2026.12.22-26":["في التوليد العام لخطة كل المشرفين صار تحديد عدد المدارس المستهدف زيارتها لكل مشرف قبل توليد الخطة من جدول واحد: الإجمالي والحكومي والخاصة ونوع المدارس لكل مشرف، تتزامن وتُحفظ وتُستخدم فورًا في المعاينة. وأضيفت معاينة PDF خطة كل مشرف وإرساله بالإيميل للمشرف أو مشاركته قبل اعتمادها، دون اعتماد تلقائي."],
  "2026.12.22-25":["ترشيح ذكي للمدارس المستهدفة في توليد خطة مشرف واحد وكل المشرفين: درجة أولوية 0–100 لكل مدرسة من زياراتها السابقة وتقييمها، فالمدارس التي لم تُزر أبدًا ومتدنية الزيارات أعلى أولوية، ثم قدم آخر زيارة وانخفاض آخر تقييم للأخصائي أو المدرسة الخاصة وتراجع اتجاهه والتوصيات المتأخرة وتجاوز موعد الزيارة القادمة. تظهر شارات بصرية وسبب الترشيح بمؤشراته بجانب كل مدرسة، والفرز الافتراضي بالأولوية مع مفاضلة عادلة بين الولايات واختيار الأعلى أولوية ضمن مستهدف كل مشرف حكومي/خاصة، وتنبيه بالمدارس المنسية منذ أكثر من 6 أشهر، وموازنة عبء المشرفين في التوليد الجماعي بتقديم الأقل عبئًا."],
  "2026.12.22-24":["صار بإمكان الأدمن أو صاحب صلاحية إدارة خطط الزيارات توليد خطة لكل المشرفين دفعة واحدة من زر «توليد خطة لكل المشرفين» في خطة الزيارات وشاشة ربط المشرف بالمدارس: إعدادات موحدة (نوع الخطة والفترة وأيام التوزيع بالأسبوع والزيارات باليوم والترتيب والجولات والهدف) مع احترام استهداف كل مشرف المحفوظ حكومي/خاصة ومدارسه المرتبطة، وحد المشرفين باليوم عبر خطط الجميع الموجودة والمولدة. معاينة مجمعة لكل مشرف قبل الحفظ مع استثناء أي مشرف، ثم حفظ مسودات الجميع واعتماد جماعي أو فردي، ولا تظهر للمشرفين في سجل الزيارات حتى الاعتماد."],
