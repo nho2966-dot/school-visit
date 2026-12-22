@@ -215,7 +215,9 @@ Deno.serve(async (req) => {
     canManualSend = !!profile?.is_active && (isAdminCall || emailPerm === true ||
       (emailPerm === undefined && ["supervisor", "senior"].includes(profile?.role || "")));
     const manualVisit = !!(body?.visit_id && body?.force);
-    if (!isAdminCall && !(manualVisit && canManualSend)) {
+    const planPerm = (profile?.permissions || {}).manage_visit_plan;
+    const canPlanPdf = !!profile?.is_active && (isAdminCall || planPerm === true);
+    if (!isAdminCall && !(manualVisit && canManualSend) && !(body?.plan_pdf && canPlanPdf)) {
       return json({ ok: false, error: profile && !profile.is_active
         ? "حسابك موقوف — لا يمكنك الإرسال الآلي"
         : manualVisit
@@ -237,6 +239,27 @@ Deno.serve(async (req) => {
         text: "هذا بريد اختبار من نظام استمارة المشرفين. إن وصلك، فإعداد Resend يعمل، وسيُرسل تقرير الزيارة PDF للأخصائي آليًا بعد انتهاء فترة السماحية.",
       });
       return json({ ok: true, id: r?.id || null, from: String(settings?.autoEmail?.fromEmail || "").trim() || FROM });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error)?.message || e) }, 502);
+    }
+  }
+
+  // إرسال PDF خطة مشرف قبل الاعتماد (أدمن أو صاحب صلاحية إدارة خطط الزيارات) — لا يعتمد الخطة
+  if (body?.plan_pdf) {
+    const pp = body.plan_pdf;
+    const to = String(pp.to || "").trim();
+    if (!to.includes("@")) return json({ ok: false, error: "بريد المشرف غير صالح" }, 400);
+    const b64 = String(pp.pdf_base64 || "");
+    if (!b64 || b64.length > 14_000_000) return json({ ok: false, error: "ملف PDF الخطة مفقود أو كبير جدًا" }, 400);
+    try {
+      const r = await resendSend({
+        from: String(settings?.autoEmail?.fromEmail || "").trim() || FROM,
+        to: [to],
+        subject: String(pp.subject || "خطة زياراتك قبل الاعتماد").slice(0, 200),
+        text: String(pp.text || "مرفق PDF خطة زياراتك قبل الاعتماد للاطلاع.").slice(0, 2000),
+        attachments: [{ filename: String(pp.filename || "خطة الزيارات.pdf").slice(0, 160), content: b64 }],
+      });
+      return json({ ok: true, id: r?.id || null });
     } catch (e) {
       return json({ ok: false, error: String((e as Error)?.message || e) }, 502);
     }

@@ -831,7 +831,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <button type="button" class="ghost" onclick="document.getElementById('genPlanModal').classList.add('hidden')">إلغاء</button></div>
 </div></div>
 <!-- نافذة توليد خطة لكل المشرفين -->
-<div id="bulkGenPlanModal" class="modalOverlay hidden"><div class="modalBox">
+<div id="bulkGenPlanModal" class="modalOverlay hidden"><div class="modalBox" style="width:min(1280px,98vw);max-width:98vw">
 <h3>🗓️ توليد خطة لكل المشرفين دفعة واحدة</h3>
 <p class="muted" id="bulkGenInfo"></p>
 <div class="toolbar">
@@ -854,6 +854,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <label><input type="checkbox" class="bulkGenWorkDay" value="6" onchange="previewBulkGeneratedPlans()"> السبت</label>
 </div>
 <p class="muted">إعدادات موحدة للجميع، مع احترام استهداف كل مشرف المحفوظ (حكومي/خاصة) ومدارسه المرتبطة، وحد المشرفين باليوم عبر خطط الجميع الموجودة والمولدة. استثنِ أي مشرف بإلغاء تحديده. تُحفظ الخطط مسودات أولًا، ثم اعتماد جماعي أو فردي.</p>
+<h4 style="margin:10px 0 4px">🎯 عدد المدارس المستهدف زيارتها لكل مشرف (قبل التوليد)</h4><div id="bulkGenTargets" style="overflow-x:auto"></div>
 <div id="bulkGenPreview" style="max-height:55vh;overflow:auto"></div>
 <p id="bulkGenStatus" class="muted"></p>
 <div id="bulkGenApprove"></div>
@@ -1023,7 +1024,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-25";
+const APP_VERSION="2026.12.22-26";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5882,7 +5883,161 @@ async function openBulkGeneratePlans(){
     const local=genPlanTargetLocal(p.id),avail=genPlanTargetCounts(p.id);
     bulkGenState.targets[p.id]=local||{schoolKind:"both",targetGov:avail.gov,targetPriv:avail.priv}; } });
   $("bulkGenPlanModal").classList.remove("hidden");
+  renderBulkTargets();
   previewBulkGeneratedPlans();
+}
+
+function bulkTargetAvail(id){ try{ return genPlanTargetCounts(id); }catch(_){ return {gov:0,priv:0}; } }
+function renderBulkTargets(){
+  const box=$("bulkGenTargets"); if(!box) return;
+  const people=bulkGenPeople();
+  box.innerHTML='<table><thead><tr><th>المشرف</th><th>نوع المدارس</th><th>الإجمالي المستهدف</th><th>من الحكومي</th><th>من الخاصة</th><th>المتاح من مدارسه المرتبطة</th></tr></thead><tbody>'
+    +people.map(p=>{ const t=bulkGenState.targets[p.id]||{schoolKind:"both",targetGov:0,targetPriv:0};
+      const av=bulkTargetAvail(p.id),tot=(t.targetGov||0)+(t.targetPriv||0);
+      const num=(field,val,dis)=>'<input type="number" min="0" max="500" value="'+val+'" style="width:76px" '+(dis?"disabled ":"")
+        +'onchange="bulkTargetChange(\''+p.id+'\',\''+field+'\',this.value)">';
+      return '<tr><td><b>'+esc(displayName(p))+'</b></td>'
+        +'<td><select onchange="bulkTargetChange(\''+p.id+'\',\'kind\',this.value)">'
+        +[["both","حكومي وخاصة"],["gov","حكومي فقط"],["private","خاصة فقط"]].map(([v,l])=>
+          '<option value="'+v+'"'+(t.schoolKind===v?" selected":"")+'>'+l+'</option>').join("")+'</select></td>'
+        +'<td>'+num("total",tot,false)+'</td>'
+        +'<td>'+num("gov",t.targetGov||0,t.schoolKind==="private")+'</td>'
+        +'<td>'+num("priv",t.targetPriv||0,t.schoolKind==="gov")+'</td>'
+        +'<td class="muted">حكومي '+av.gov+' + خاصة '+av.priv
+        +(((t.targetGov||0)>av.gov||(t.targetPriv||0)>av.priv)?' <span class="error">⚠️ المستهدف أكبر من المتاح</span>':"")+'</td></tr>'; }).join("")
+    +'</tbody></table><p class="muted">تعديل أي عدد يحفظ استهداف المشرف ويعيد معاينة خطته فورًا.</p>';
+}
+let bulkTargetSaveTimer=null;
+function bulkTargetChange(id,field,val){
+  const t=bulkGenState.targets[id]||(bulkGenState.targets[id]={schoolKind:"both",targetGov:0,targetPriv:0});
+  const av=bulkTargetAvail(id);
+  if(field==="kind"){ t.schoolKind=val;
+    if(val==="gov"){ t.targetPriv=0; if(!t.targetGov)t.targetGov=av.gov; }
+    if(val==="private"){ t.targetGov=0; if(!t.targetPriv)t.targetPriv=av.priv; }
+    if(val==="both"&&!t.targetGov&&!t.targetPriv){ t.targetGov=av.gov; t.targetPriv=av.priv; } }
+  else{ const n=Math.max(0,Number(val)||0);
+    if(field==="gov"){ t.targetGov=t.schoolKind==="private"?0:n; }
+    else if(field==="priv"){ t.targetPriv=t.schoolKind==="gov"?0:n; }
+    else if(field==="total"){
+      if(t.schoolKind==="gov"){ t.targetGov=n; t.targetPriv=0; }
+      else if(t.schoolKind==="private"){ t.targetPriv=n; t.targetGov=0; }
+      else if(n>=(t.targetGov||0)){ t.targetPriv=n-(t.targetGov||0); }
+      else { t.targetGov=n; t.targetPriv=0; } } }
+  try{ localStorage.setItem("planTarget:"+id,JSON.stringify(t)); }catch(_){}
+  clearTimeout(bulkTargetSaveTimer);
+  bulkTargetSaveTimer=setTimeout(async()=>{
+    try{ await sb.from("supervisor_plan_targets").upsert({supervisor_id:id,
+      school_kind:t.schoolKind,target_total:(t.targetGov||0)+(t.targetPriv||0),
+      gov_count:t.targetGov||0,private_count:t.targetPriv||0,
+      updated_by:currentUser.id,updated_at:new Date().toISOString()}); }catch(_){}
+  },500);
+  renderBulkTargets(); previewBulkGeneratedPlans();
+}
+/* PDF خطة مشرف واحد قبل الاعتماد: معاينة وإرسال بالإيميل أو مشاركة، دون اعتماد تلقائي */
+async function generatePlanPdf(group,o,per){
+  const JSPDF=window.jspdf?.jsPDF||window.jsPDF;
+  if(!JSPDF) throw new Error("مكتبة PDF غير محملة (تحقق من الاتصال بالإنترنت)");
+  const W=1240,H=1754,M=64,CW=W-2*M,BOTTOM=H-96,FONT="'Tahoma','Segoe UI',Arial,sans-serif";
+  const pages=[]; let cv,ctx,y;
+  const newPage=()=>{ cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+    ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H);
+    ctx.textBaseline="top"; y=M-14; pages.push(cv); };
+  const ensure=h=>{ if(y+h>BOTTOM)newPage(); };
+  const line=(text,x,yy,font,color,align)=>{ ctx.font=font; ctx.fillStyle=color||"#111";
+    ctx.direction="rtl"; ctx.textAlign=align||"right"; ctx.fillText(String(text??""),x,yy); };
+  const wrap=(text,maxW,font)=>{ ctx.font=font;
+    const words=String(text??"").split(/\s+/).filter(Boolean); if(!words.length)return [""];
+    const out=[]; let cur="";
+    for(const w of words){ const t=cur?cur+" "+w:w;
+      if(ctx.measureText(t).width<=maxW||!cur)cur=t; else{ out.push(cur); cur=w; } }
+    if(cur)out.push(cur); return out; };
+  newPage();
+  try{ const srcs=window.barLogoSrcs?window.barLogoSrcs():{oh:{},right:"",left:""};
+    const rImg=(srcs.oh.enabled!==false)?await pdfLoadImg(srcs.right):null;
+    const lImg=await pdfLoadImg(srcs.left);
+    if(rImg||lImg){ let usedH=0;
+      const draw=(img,side,maxW)=>{ if(!img)return;
+        const sc=Math.min(maxW/img.naturalWidth,118/img.naturalHeight,1.6);
+        const w=img.naturalWidth*sc,h=img.naturalHeight*sc;
+        ctx.drawImage(img,side==="right"?W-M-w:M,y,w,h); usedH=Math.max(usedH,h); };
+      draw(rImg,"right",560); draw(lImg,"left",420);
+      y+=usedH+16; ctx.strokeStyle="#d7e0e8"; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(M,y); ctx.lineTo(W-M,y); ctx.stroke(); y+=22; }
+  }catch(_){}
+  line("خطة زيارات المشرف — "+displayName(group.sup),W/2,y,"700 40px "+FONT,"#0b3d5c","center"); y+=62;
+  const plan=group.existingPlan;
+  const status=plan&&plan.status==="approved"?"معتمدة":"مسودة قبل الاعتماد — لم تُعتمد بعد";
+  line((PLAN_TYPE_LABEL[o.type]||o.type)+" — الفترة: "+per.start+" إلى "+per.end+" — الحالة: "+status,
+    W/2,y,"700 27px "+FONT,"#444","center"); y+=52;
+  const gov=group.rows.filter(r=>schoolTypeByName(r.school_name)==="حكومية").length;
+  line("إجمالي الزيارات: "+group.rows.length+" (حكومي "+gov+" + خاصة "+(group.rows.length-gov)+")",
+    W/2,y,"27px "+FONT,"#111","center"); y+=56;
+  const cols=[{w:.07,t:"#"},{w:.15,t:"التاريخ"},{w:.13,t:"اليوم"},{w:.34,t:"المدرسة"},
+    {w:.15,t:"الولاية"},{w:.16,t:"الأخصائي"}];
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const drawRow=(cells,bold,bg)=>{ const fs=25,lh=40,pad=12;
+    const widths=cols.map(c=>Math.round(CW*c.w));
+    const wrapped=cells.map((c,i)=>wrap(c,widths[i]-2*pad,(bold?"700 ":"")+fs+"px "+FONT));
+    const rh=Math.max(...wrapped.map(a=>a.length))*lh+pad*1.2;
+    ensure(rh); let xRight=W-M;
+    wrapped.forEach((lines,i)=>{ const w=widths[i],x=xRight-w;
+      if(bg){ ctx.fillStyle=bg; ctx.fillRect(x,y,w,rh); }
+      ctx.strokeStyle="#c9c9c9"; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,rh);
+      lines.forEach((ln,j)=>line(ln,xRight-pad,y+pad*0.6+j*lh,(bold?"700 ":"")+fs+"px "+FONT,"#111","right"));
+      xRight=x; });
+    y+=rh; };
+  drawRow(cols.map(c=>c.t),true,"#eef4f8");
+  group.rows.forEach((r,i)=>drawRow([String(i+1),r.visit_date,
+    dayNames[planParseDate(r.visit_date).getDay()],r.school_name,r.wilayat||"—",r.specialist_name||"—"],false,""));
+  y+=18; ensure(60);
+  line("الهدف: "+o.goal,W-M,y,"27px "+FONT,"#111","right"); y+=48;
+  pages.forEach((pg,i)=>{ const c=pg.getContext("2d"); c.font="24px "+FONT; c.fillStyle="#6e6e6e";
+    c.direction="ltr"; c.textAlign="center"; c.textBaseline="top";
+    c.fillText((i+1)+" / "+pages.length,W/2,H-62); });
+  const pdf=new JSPDF({unit:"mm",format:"a4",orientation:"portrait"});
+  const imgs=pages.map(pg=>pg.toDataURL("image/jpeg",0.92));
+  imgs.forEach((im,i)=>{ if(i)pdf.addPage(); pdf.addImage(im,"JPEG",0,0,210,297); });
+  return {blob:pdf.output("blob"),pages:imgs,
+    name:"خطة زيارات "+displayName(group.sup)+" — "+(PLAN_TYPE_LABEL[o.type]||o.type)+".pdf"};
+}
+function bulkGroupById(id){ return bulkGenState.groups.find(g=>g.sup.id===id); }
+async function bulkPlanPdfPreview(id,action){
+  const g=bulkGroupById(id); if(!g||!g.rows.length){ toast("لا بنود في خطة هذا المشرف للمعاينة.",true); return; }
+  const o=bulkGenOptions(),per=planPeriod(o.start,o.type);
+  let made;
+  try{ toast("⏳ جارٍ توليد PDF الخطة للمعاينة..."); made=await generatePlanPdf(g,o,per); }
+  catch(e){ toast("تعذّر توليد PDF الخطة: "+e.message,true); return; }
+  const label=action==="email"?"📧 تأكيد إرسال الخطة بالإيميل إلى "+(g.sup.email||"المشرف")
+    :action==="share"?"📤 تأكيد مشاركة PDF الخطة":"👁️ إغلاق المعاينة";
+  const ok=await previewPdf({blob:made.blob,pages:made.pages,name:made.name,confirmLabel:label,
+    note:"معاينة خطة "+displayName(g.sup)+" قبل الاعتماد — إرسالها أو مشاركتها لا يعتمدها تلقائيًا."});
+  if(!ok||action==="preview") return;
+  if(action==="share"){
+    const file=new File([made.blob],made.name,{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{ await navigator.share({files:[file],title:made.name,
+        text:"خطة زيارات "+displayName(g.sup)+" قبل الاعتماد"});
+        logActivity("plan_pdf_share",{supervisor_id:id,period_type:o.type,count:g.rows.length});
+        toast("تمت مشاركة PDF الخطة ✓"); return;
+      }catch(e){ if(e.name==="AbortError")return; }
+    }
+    downloadBlob(made.blob,made.name);
+    toast("نُزّل PDF الخطة في جهازك للمشاركة ✓"); return;
+  }
+  if(action==="email"){
+    const to=String(g.sup.email||"").trim();
+    if(!to.includes("@")){ toast("لا بريد إلكتروني لهذا المشرف في حسابه.",true); return; }
+    try{ toast("⏳ جارٍ إرسال PDF الخطة إلى "+to+"...");
+      const buf=new Uint8Array(await made.blob.arrayBuffer()); let bin="";
+      for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode(...buf.subarray(i,i+0x8000));
+      const r=await invokeAutoEmail({plan_pdf:{to,filename:made.name,pdf_base64:btoa(bin),
+        subject:"خطة زياراتك — "+(PLAN_TYPE_LABEL[o.type]||o.type)+" ("+per.start+" إلى "+per.end+")",
+        text:"الأستاذ "+displayName(g.sup)+"، مرفق PDF خطة زياراتك قبل الاعتماد للاطلاع. عدد الزيارات: "+g.rows.length+"."}});
+      if(!r?.ok) throw new Error(r?.error||"رد غير متوقع من خدمة البريد");
+      logActivity("plan_pdf_email",{supervisor_id:id,to,period_type:o.type,count:g.rows.length});
+      toast("أُرسل PDF الخطة إلى "+to+" قبل الاعتماد ✓");
+    }catch(e){ toast("تعذّر إرسال PDF الخطة: "+arabicDbError(e.message),true); }
+  }
 }
 function bulkGenToggleSup(id,on){
   if(on) bulkGenState.excludedSup.delete(id); else bulkGenState.excludedSup.add(id);
@@ -5963,6 +6118,10 @@ function previewBulkGeneratedPlans(){
       +'<span class="muted">عبؤه الحالي في الفترة: '+g.load+' بندًا — مدارسه المرتبطة: '+g.linked+' — مستهدفه: حكومي '+(g.target.wantGov??0)
       +' + خاصة '+(g.target.wantPriv??0)+' — بنود المعاينة: '+g.rows.length
       +(g.rows.length?' (حكومي '+gov+' + خاصة '+(g.rows.length-gov)+')':"")+'</span></div>'
+      +(g.rows.length?'<div class="toolbar">'
+      +'<button type="button" class="secondary" onclick="bulkPlanPdfPreview(this.dataset.id,\'preview\')" data-id="'+g.sup.id+'">👁️ معاينة PDF الخطة قبل الاعتماد</button>'
+      +'<button type="button" class="secondary" onclick="bulkPlanPdfPreview(this.dataset.id,\'email\')" data-id="'+g.sup.id+'">📧 إرسال PDF للمشرف بالإيميل</button>'
+      +'<button type="button" class="ghost" onclick="bulkPlanPdfPreview(this.dataset.id,\'share\')" data-id="'+g.sup.id+'">📤 مشاركة PDF الخطة</button></div>':"")
       +(g.note?'<p class="muted">'+esc(g.note)+'</p>':"")
       +(g.rows.length?'<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>🎯 الأولوية وسبب الترشيح</th></tr></thead><tbody>'
         +g.rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+r.visit_date+"</td><td>"+dayNames[planParseDate(r.visit_date).getDay()]
@@ -6871,6 +7030,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-26":["في التوليد العام لخطة كل المشرفين صار تحديد عدد المدارس المستهدف زيارتها لكل مشرف قبل توليد الخطة من جدول واحد: الإجمالي والحكومي والخاصة ونوع المدارس لكل مشرف، تتزامن وتُحفظ وتُستخدم فورًا في المعاينة. وأضيفت معاينة PDF خطة كل مشرف وإرساله بالإيميل للمشرف أو مشاركته قبل اعتمادها، دون اعتماد تلقائي."],
  "2026.12.22-25":["ترشيح ذكي للمدارس المستهدفة في توليد خطة مشرف واحد وكل المشرفين: درجة أولوية 0–100 لكل مدرسة من زياراتها السابقة وتقييمها، فالمدارس التي لم تُزر أبدًا ومتدنية الزيارات أعلى أولوية، ثم قدم آخر زيارة وانخفاض آخر تقييم للأخصائي أو المدرسة الخاصة وتراجع اتجاهه والتوصيات المتأخرة وتجاوز موعد الزيارة القادمة. تظهر شارات بصرية وسبب الترشيح بمؤشراته بجانب كل مدرسة، والفرز الافتراضي بالأولوية مع مفاضلة عادلة بين الولايات واختيار الأعلى أولوية ضمن مستهدف كل مشرف حكومي/خاصة، وتنبيه بالمدارس المنسية منذ أكثر من 6 أشهر، وموازنة عبء المشرفين في التوليد الجماعي بتقديم الأقل عبئًا."],
  "2026.12.22-24":["صار بإمكان الأدمن أو صاحب صلاحية إدارة خطط الزيارات توليد خطة لكل المشرفين دفعة واحدة من زر «توليد خطة لكل المشرفين» في خطة الزيارات وشاشة ربط المشرف بالمدارس: إعدادات موحدة (نوع الخطة والفترة وأيام التوزيع بالأسبوع والزيارات باليوم والترتيب والجولات والهدف) مع احترام استهداف كل مشرف المحفوظ حكومي/خاصة ومدارسه المرتبطة، وحد المشرفين باليوم عبر خطط الجميع الموجودة والمولدة. معاينة مجمعة لكل مشرف قبل الحفظ مع استثناء أي مشرف، ثم حفظ مسودات الجميع واعتماد جماعي أو فردي، ولا تظهر للمشرفين في سجل الزيارات حتى الاعتماد."],
  "2026.12.22-23":["في نافذة توليد الخطة صار بالإمكان تحديد المدارس المرغوب اختيارها يدويًا من مدارس المشرف المرتبطة، ببحث بالاسم أو الرمز وفرز بالولاية والتصنيف وتحديد متعدد وتحديد الكل أو إلغاء المفلتر، ويتزامن التحديد مع المستهدف الحكومي/الخاصة، مع زر عودة للاختيار التلقائي بالمستهدف. وتوسّعت نافذة توليد الخطة المنبثقة لتناسب الشاشات الكبيرة دون كسر الجوال."],
