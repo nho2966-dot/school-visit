@@ -937,7 +937,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.22-7";
+const APP_VERSION="2026.12.22-8";
 const DEFAULT_SECTIONS=JSON.parse(JSON.stringify(SECTIONS));
 const DEFAULT_PRIVATE_SECTIONS=JSON.parse(JSON.stringify(PRIVATE_SECTIONS));
 let currentVisitType="specialist";
@@ -5425,6 +5425,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.22-8":["تحديث النظام صار إلزاميًا: عند توفر إصدار جديد يُطبق تلقائيًا مرة واحدة، أو تُحجب الواجهة بنافذة لا تُغلق إلا بزر «تحديث الآن» دون زر تجاوز، مع إعادة محاولة عند تعذر التحديث وحماية من حلقة إعادة التحميل."],
  "2026.12.22-7":["معاينة PDF قبل الطباعة أو الإرسال: تظهر صفحات التقرير الفعلية في نافذة معاينة مع التكبير وتمرير الصفحات وحفظ نسخة، ولا تُطبع الزيارة ولا تُرسل بالإيميل ولا تُشارك ولا تُطبع تقارير الأقسام إلا بعد تأكيدك من المعاينة."],
  "2026.12.22-6":["إصلاح انعكاس النص العربي في PDF على الجوال: يُرسم التقرير الآن مباشرة بتشكيل عربي أصلي من المتصفح بدل html2canvas، بعرض A4 كامل وشعار الوزارة يمينًا والشعار الثاني يسارًا وفواصل صفحات سليمة. والشعار الأيسر يُحفظ تلقائيًا فور إرفاقه مع التحقق من حفظه، فيظهر في الموقع والتقارير وPDF دون انتظار زر الحفظ."],
  "2026.12.22-5":["إصلاح PDF الزيارة المرسل آليًا والمشارك: يُولَّد الآن داخل إطار معزول بعرض A4 ثابت بصرف النظر عن شاشة الجوال، باتجاه RTL صحيح وشعار وزارة يمينًا في الشريط الأبيض ونص كامل غير مقطوع وفواصل صفحات سليمة."],
@@ -5468,37 +5469,90 @@ const CHANGELOG={
  "2026.12.21-8":["خطة الزيارات الأسبوعية والشهرية مع الاعتماد وتنبيه قبل يومي عمل."],
  "2026.12.21-7":["إظهار الاسم بدل الإيميل والدور تحته، ودور مشرف + أدمن."]};
 let whatsNewShown=false;
-function showWhatsNew(extra){
-  if(whatsNewShown)return;
+let mandatoryUpdating=false;
+function markUpdateSeen(){ try{localStorage.setItem("seenWhatsNewVersion",APP_VERSION);
+  localStorage.setItem("seenConfigVersion",String(CONFIG_VERSION));}catch(_){} }
+async function applyMandatoryUpdate(btn,statusEl){
+  if(mandatoryUpdating)return; mandatoryUpdating=true;
+  if(btn){btn.disabled=true;btn.textContent="⏳ جارٍ التحديث…";}
+  if(statusEl)statusEl.textContent="جارٍ تطبيق الإصدار الجديد، لا تغلق الصفحة…";
+  markUpdateSeen();
+  try{
+    let reg=null;
+    if("serviceWorker" in navigator){
+      reg=await navigator.serviceWorker.getRegistration().catch(()=>null);
+      if(!reg)reg=await navigator.serviceWorker.register("sw.js").catch(()=>null);
+      if(reg){
+        await reg.update().catch(()=>{});
+        const w=reg.waiting||reg.installing;
+        if(w)w.postMessage({type:"SKIP_WAITING"});
+        await new Promise(res=>{ let done=false; const fin=()=>{if(!done){done=true;res();}};
+          navigator.serviceWorker.addEventListener("controllerchange",fin,{once:true});
+          setTimeout(fin,2500); });
+      }
+    }
+    const u=new URL(location.href); u.searchParams.set("_upd",String(Date.now()));
+    location.replace(u.toString());
+  }catch(e){
+    mandatoryUpdating=false;
+    if(btn){btn.disabled=false;btn.textContent="🔄 إعادة محاولة التحديث";}
+    if(statusEl)statusEl.textContent="تعذّر التحديث: "+(e&&e.message?e.message:e)+" — تحقق من الاتصال ثم أعد المحاولة.";
+  }
+}
+function showWhatsNew(extra,forceMandatory){
   const seenVer=localStorage.getItem("seenWhatsNewVersion");
   const seenCfg=Number(localStorage.getItem("seenConfigVersion")||0);
   const items=CHANGELOG[APP_VERSION]||[];
   const isNewVer=seenVer!==APP_VERSION;
   const isNewCfg=CONFIG_VERSION>seenCfg;
-  if(!isNewVer&&!isNewCfg&&!extra)return;
+  const mandatory=!!forceMandatory||!!extra||isNewVer;
+  if(whatsNewShown&&!mandatory)return;
+  if(!isNewVer&&!isNewCfg&&!extra&&!forceMandatory)return;
   whatsNewShown=true;
   const old=$("whatsNewModal"); if(old)old.remove();
   const m=document.createElement("div"); m.id="whatsNewModal"; m.className="modalOverlay no-print";
-  m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true"); m.setAttribute("aria-label","مستجدات النظام");
-  let h='<div class="modalBox"><h3 style="margin-top:0">🔔 مستجدات النظام</h3>';
+  if(mandatory)m.style.zIndex="100000";
+  m.setAttribute("role","alertdialog"); m.setAttribute("aria-modal","true");
+  m.setAttribute("aria-label",mandatory?"تحديث إلزامي للنظام":"مستجدات النظام");
+  let h='<div class="modalBox"><h3 style="margin-top:0">🔔 '+(mandatory?"تحديث إلزامي للنظام":"مستجدات النظام")+'</h3>';
   if(extra)h+="<p>"+esc(extra)+"</p>";
+  else if(mandatory)h+="<p>يتوفر إصدار جديد من النظام ويجب تطبيقه قبل المتابعة، ولا يمكن استخدام النسخة القديمة.</p>";
   if(isNewVer&&items.length)h+="<p><b>إصدار "+esc(APP_VERSION)+":</b></p><ul style='line-height:1.9;margin:6px 0'>"
     +items.map(i=>"<li>"+esc(i)+"</li>").join("")+"</ul>";
   if(isNewCfg)h+="<p>عدّل مدير النظام إعدادات أو بنية الاستمارة أو الثيم أو الشعارات (إصدار إعدادات "+CONFIG_VERSION+")، وطُبّق التعديل عليك تلقائيًا.</p>";
   const ann=APP_CONFIG?.settings?.announcement;
   if(ann)h+="<p>📢 "+esc(ann)+"</p>";
-  h+='<div class="actions"><button type="button" id="wnUpdate">🔄 تحديث الآن</button>'
-    +'<button type="button" class="secondary" id="wnOk">فهمت</button></div></div>';
+  h+='<p id="wnStatus" class="muted" role="status"></p><div class="actions">'
+    +'<button type="button" id="wnUpdate">🔄 تحديث الآن</button>'
+    +(mandatory?"":'<button type="button" class="secondary" id="wnOk">فهمت</button>')
+    +'</div></div>';
   m.innerHTML=h; document.body.appendChild(m);
-  const done=()=>{ try{localStorage.setItem("seenWhatsNewVersion",APP_VERSION);
-    localStorage.setItem("seenConfigVersion",String(CONFIG_VERSION));}catch(_){}
-    m.remove(); };
-  $("wnOk").onclick=done;
-  $("wnUpdate").onclick=async()=>{ done();
-    try{ const reg=await navigator.serviceWorker?.getRegistration();
-      if(reg){ await reg.update(); if(reg.waiting)reg.waiting.postMessage({type:"SKIP_WAITING"}); } }catch(_){}
-    location.reload(); };
-  setTimeout(()=>$("wnOk")?.focus(),60);
+  if(mandatory){
+    /* حجب كامل: لا إغلاق بالنقر خارجها ولا Escape، والتركيز محبوس في زر التحديث */
+    m.addEventListener("click",e=>{e.stopPropagation();},true);
+    m.addEventListener("keydown",e=>{
+      if(e.key==="Escape"){e.preventDefault();e.stopPropagation();}
+      if(e.key==="Tab"){e.preventDefault();$("wnUpdate")?.focus();}
+    },true);
+    document.addEventListener("keydown",e=>{
+      if(e.key==="Escape"&&document.body.contains(m)){e.preventDefault();e.stopPropagation();}
+    },true);
+  }
+  const ok=$("wnOk"); if(ok)ok.onclick=()=>{markUpdateSeen();m.remove();};
+  $("wnUpdate").onclick=()=>applyMandatoryUpdate($("wnUpdate"),$("wnStatus"));
+  setTimeout(()=>$("wnUpdate")?.focus(),60);
+  return m;
+}
+function triggerMandatoryUpdate(){
+  /* تحديث تلقائي مرة واحدة لكل نسخة قديمة في الجلسة، ثم حجب يدوي عند التعذر */
+  let tried=false;
+  try{ tried=sessionStorage.getItem("mandatoryAutoUpdateFrom")===APP_VERSION;
+    if(!tried)sessionStorage.setItem("mandatoryAutoUpdateFrom",APP_VERSION); }catch(_){}
+  whatsNewShown=false;
+  const m=showWhatsNew("يتوفر إصدار جديد من النظام، وسيُطبق الآن تلقائيًا.",true);
+  if(!tried&&m)setTimeout(()=>applyMandatoryUpdate($("wnUpdate"),$("wnStatus")),600);
+  else if(m){ const st=$("wnStatus");
+    if(st)st.textContent="لم يكتمل التحديث التلقائي، اضغط «تحديث الآن» لإعادة المحاولة."; }
 }
 const origApplyConfig=window.applyConfig;
 window.applyConfig=function(){ origApplyConfig();
@@ -5512,17 +5566,17 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
   navigator.serviceWorker.getRegistration().then(async reg=>{
     if(!reg)reg=await navigator.serviceWorker.register("sw.js").catch(()=>null);
     if(!reg)return;
-    reg.update().catch(()=>{});
+    const check=()=>reg.update().catch(()=>{});
+    check();
+    if(reg.waiting&&navigator.serviceWorker.controller)triggerMandatoryUpdate();
     reg.addEventListener("updatefound",()=>{ const w=reg.installing; if(!w)return;
       w.addEventListener("statechange",()=>{
-        if(w.state==="installed"&&navigator.serviceWorker.controller){
-          whatsNewShown=false;
-          showWhatsNew("يتوفر إصدار جديد من النظام، اضغط «تحديث الآن» لتطبيقه.");
-        } }); });
+        if(w.state==="installed"&&navigator.serviceWorker.controller)triggerMandatoryUpdate();
+      }); });
+    setInterval(check,5*60*1000);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)check();});
+    window.addEventListener("focus",check);
   }).catch(()=>{});
-  let refreshing=false;
-  navigator.serviceWorker.addEventListener("controllerchange",()=>{
-    if(refreshing)return; refreshing=true; });
 }
 ensureLogoContainers(); renderLogos();
 })();
