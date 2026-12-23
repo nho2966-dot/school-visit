@@ -1210,7 +1210,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-18";
+const APP_VERSION="2026.12.23-19";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5124,6 +5124,104 @@ function planShift(dir){ const per=planCurrentPeriod(),d=planParseDate(per.start
     planAnchor=planDateStr(e); renderPlan(); return; }
   else d.setDate(d.getDate()+7*dir);
   planAnchor=planDateStr(d); renderPlan(); }
+// تفاصيل تقويم الخطة: نقر اليوم أو البند يفتح التفاصيل، وإغلاقها يرجع لنفس
+// قائمة/تقويم الخطة وموضع التمرير والفلاتر والفترة دون إعادة تحميل أو إعادة رسم.
+let planDetailCtx=null;
+function planDetailSaveState(el){
+  return {scrollY:window.scrollY||document.documentElement.scrollTop||0,
+    planType,planAnchor,planSupFilter,planStatusFilter,planSchoolTypeFilter,
+    focusKey:el?.dataset?.planFocus||""};
+}
+function planDetailModalEl(){
+  let m=$("planDetailModal");
+  if(!m){ m=document.createElement("div"); m.id="planDetailModal";
+    m.className="modalOverlay hidden no-print";
+    m.addEventListener("click",e=>{ if(e.target===m) closePlanDetails(); });
+    document.body.appendChild(m); }
+  return m;
+}
+function planDetailKeydown(e){ if(e.key==="Escape") closePlanDetails(); }
+function openPlanDetails(html,ctx,el){
+  const saved=planDetailCtx?.saved||planDetailSaveState(el);
+  planDetailCtx={...ctx,saved};
+  const m=planDetailModalEl();
+  m.innerHTML='<div class="modalBox" role="dialog" aria-modal="true" aria-label="تفاصيل خطة الزيارات">'
+    +html
+    +'<div class="toolbar" style="margin-top:12px">'
+    +(ctx.kind==="item"&&ctx.fromDay?'<button type="button" class="secondary" onclick="openPlanDayDetails(\''+ctx.fromDay+'\')">↩️ رجوع لبنود اليوم</button>':"")
+    +'<button type="button" onclick="closePlanDetails()">إغلاق والرجوع للخطة</button></div></div>';
+  m.classList.remove("hidden");
+  document.addEventListener("keydown",planDetailKeydown);
+  m.querySelector(".modalBox button")?.focus();
+}
+function closePlanDetails(){
+  const saved=planDetailCtx?.saved; planDetailCtx=null;
+  $("planDetailModal")?.classList.add("hidden");
+  document.removeEventListener("keydown",planDetailKeydown);
+  if(!saved) return;
+  // استعادة الفترة والفلاتر كما كانت، دون إعادة رسم القائمة أو تحميل البيانات
+  planType=saved.planType; planAnchor=saved.planAnchor; planSupFilter=saved.planSupFilter;
+  planStatusFilter=saved.planStatusFilter; planSchoolTypeFilter=saved.planSchoolTypeFilter;
+  if($("planTypeSel")) $("planTypeSel").value=planType;
+  if($("planStatusFilter")) $("planStatusFilter").value=planStatusFilter;
+  if($("planSchoolTypeFilter")) $("planSchoolTypeFilter").value=planSchoolTypeFilter;
+  if($("planSupFilter")) $("planSupFilter").value=planSupFilter||"";
+  window.scrollTo(0,saved.scrollY);
+  if(saved.focusKey) document.querySelector('[data-plan-focus="'+saved.focusKey+'"]')?.focus({preventScroll:true});
+  window.scrollTo(0,saved.scrollY);
+}
+function planItemDetailRows(it){
+  const pl=(visitPlans||[]).find(x=>x.id===it.plan_id);
+  const linked=it.linked_visit_id?(visits||[]).find(v=>v.id===it.linked_visit_id):null;
+  const rows=[["المدرسة",it.school_name],["التاريخ",it.visit_date+(it.visit_time?" — "+String(it.visit_time).slice(0,5):"")],
+    ["المشرف",profileName(it.supervisor_id,"")],["الولاية",it.wilayat||"—"],
+    ["تصنيف المدرسة",schoolTypeByName(it.school_name)],
+    ["نوع الزيارة",visitTypeLabel(typeOfSchoolType(schoolTypeByName(it.school_name)))],
+    ["الأخصائي/مسؤول الأنظمة",it.specialist_name||"—"],
+    ["الهدف",(it.is_adhoc?"⚡ مستحدثة — ":"")+(it.goal||"—")],
+    ["ملاحظات",it.notes||"—"],["حالة البند",PLAN_STATUS[it.status]||it.status],
+    ["حالة الخطة",pl?planStatusMessage(pl,"")+" ("+(PLAN_TYPE_LABEL[pl.period_type]||pl.period_type)
+      +" "+pl.period_start+" إلى "+pl.period_end+")":"📝 سجلّ الخطة غير ظاهر في البيانات المحمّلة."],
+    ["الزيارة المرتبطة",linked?("منفذة بتاريخ "+(linked.visit_date||"")):"—"]];
+  return '<div style="overflow-x:auto"><table><tbody>'
+    +rows.map(([k,v])=>"<tr><th style='text-align:right;white-space:nowrap'>"+esc(k)+"</th><td>"+esc(v)+"</td></tr>").join("")
+    +"</tbody></table></div>";
+}
+function openPlanItemDetails(id,fromDay,el){
+  const it=(planItems||[]).find(x=>x.id===id); if(!it) return;
+  const mine=it.supervisor_id===currentUser.id;
+  const html='<h3 style="margin-top:0">📅 تفاصيل بند الخطة — '+esc(it.school_name)+"</h3>"
+    +planItemDetailRows(it)
+    +'<div class="toolbar" style="margin-top:10px">'
+    +(mine&&it.status!=="done"&&it.status!=="cancelled"
+      ?'<button type="button" onclick="closePlanDetails();startPlanVisit(\''+it.id+'\')">▶️ بدء الزيارة</button>':"")
+    +(planEditableItem(it)
+      ?'<button type="button" class="secondary" onclick="closePlanDetails();openPlanItem(\''+it.id+'\')">✏️ تعديل البند</button>':"")
+    +"</div>";
+  openPlanDetails(html,{kind:"item",itemId:id,fromDay:fromDay||""},el);
+}
+function openPlanDayDetails(ds,el){
+  const dayItems=planVisibleItems().filter(it=>it.visit_date===ds);
+  const d=planParseDate(ds);
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const html='<h3 style="margin-top:0">🗓️ بنود يوم '+esc(dayNames[d.getDay()]+" "+ds)+"</h3>"
+    +(dayItems.length
+      ?'<p class="muted">عدد البنود: '+dayItems.length+' — انقر أي بند لعرض تفاصيله.</p>'
+        +dayItems.map(it=>'<button type="button" class="ghost" style="display:block;width:100%;text-align:right;margin:6px 0;border-inline-start:5px solid '
+          +supervisorColor(it.supervisor_id)+'" onclick="openPlanItemDetails(\''+it.id+'\',\''+ds+'\')">'
+          +'<span class="badge">'+esc(PLAN_STATUS[it.status]||it.status)+"</span> "+esc(it.school_name)
+          +(it.visit_time?" — "+esc(String(it.visit_time).slice(0,5)):"")
+          +"<br><span class='muted'>"+esc(profileName(it.supervisor_id,""))
+          +(it.goal?" — "+esc(it.goal):"")+"</span></button>").join("")
+      :'<p class="muted">لا توجد بنود في هذا اليوم ضمن الفترة والفلاتر الحالية.</p>');
+  openPlanDetails(html,{kind:"day",ds},el);
+}
+function planCalKeydown(ev,action,arg){
+  if(ev.key!=="Enter"&&ev.key!==" ") return;
+  ev.preventDefault();
+  if(action==="day") openPlanDayDetails(arg,ev.currentTarget);
+  else openPlanItemDetails(arg,"",ev.currentTarget);
+}
 function renderPlan(){
   const box=$("planContent"); if(!box) return;
   const per=planCurrentPeriod(),sup=planTargetSup(),items=planVisibleItems();
@@ -5173,12 +5271,12 @@ function renderPlan(){
   const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
     while(d<=end){ days.push(planDateStr(d)); d.setDate(d.getDate()+1); } }
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  h+='<div class="card"><h3>🗓️ تقويم الفترة</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
+  h+='<div class="card"><h3>🗓️ تقويم الفترة</h3><p class="muted" style="margin:4px 0 8px">انقر اليوم أو البند لعرض التفاصيل، وإغلاقها يرجعك لنفس التقويم وموضعك وفلاترك.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
     +days.map(ds=>{ const d=planParseDate(ds),di=items.filter(it=>it.visit_date===ds);
       const isToday=ds===planDateStr(new Date());
-      return '<div ondragover="event.preventDefault()" ondrop="planCalDrop(event,\''+ds+'\')" style="border:1px solid var(--border);border-radius:10px;padding:8px;'+(isToday?"outline:2px solid var(--accent);":"")+(d.getDay()>4?"opacity:.65;":"")+'">'
+      return '<div role="button" tabindex="0" data-plan-focus="day-'+ds+'" title="انقر لعرض تفاصيل بنود اليوم" onclick="openPlanDayDetails(\''+ds+'\',this)" onkeydown="planCalKeydown(event,\'day\',\''+ds+'\')" ondragover="event.preventDefault()" ondrop="planCalDrop(event,\''+ds+'\')" style="border:1px solid var(--border);border-radius:10px;padding:8px;cursor:pointer;'+(isToday?"outline:2px solid var(--accent);":"")+(d.getDay()>4?"opacity:.65;":"")+'">'
         +"<b>"+dayNames[d.getDay()]+" "+d.getDate()+"/"+(d.getMonth()+1)+"</b>"
-        +(di.length?di.map(it=>'<div draggable="'+(planEditableItem(it)?"true":"false")+'" ondragstart="planCalDragStart(event,\''+it.id+'\')" title="اسحب لنقل البند ليوم آخر" style="margin-top:5px;border-inline-start:5px solid '+supervisorColor(it.supervisor_id)+';padding-inline-start:6px;cursor:grab"><span class="badge">'+esc(PLAN_STATUS[it.status]||it.status)+"</span> "+esc(it.school_name)
+        +(di.length?di.map(it=>'<div role="button" tabindex="0" data-plan-focus="item-'+it.id+'" draggable="'+(planEditableItem(it)?"true":"false")+'" ondragstart="planCalDragStart(event,\''+it.id+'\')" onclick="event.stopPropagation();openPlanItemDetails(\''+it.id+'\',\'\',this)" onkeydown="event.stopPropagation();planCalKeydown(event,\'item\',\''+it.id+'\')" title="انقر لعرض التفاصيل، واسحب لنقل البند ليوم آخر" style="margin-top:5px;border-inline-start:5px solid '+supervisorColor(it.supervisor_id)+';padding-inline-start:6px;cursor:pointer"><span class="badge">'+esc(PLAN_STATUS[it.status]||it.status)+"</span> "+esc(it.school_name)
           +(planPrivileged()&&!sup?"<br><span class='muted'>"+esc(profileName(it.supervisor_id,""))+"</span>":"")+"</div>").join("")
           :'<div class="muted" style="margin-top:5px">—</div>')+"</div>"; }).join("")+"</div></div>";
   h+=planAchievementHtml();
@@ -7908,6 +8006,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-19":["تفاصيل تقويم الخطة: نقر اليوم أو البند في تقويم الفترة يفتح تفاصيله (المدرسة والتاريخ والمشرف والهدف وحالة البند والخطة)، وإغلاق التفاصيل يرجع لنفس قائمة وتقويم الخطة وموضع التمرير والفلاتر والفترة دون إعادة تحميل أو فقدان موضع."],
   "2026.12.23-18":["إصلاح تناقض حالة الخطة مع تقويم الفترة: صارت حالة الخطة تُشتق من بنود الفترة نفسها التي يعرضها التقويم والقائمة، فتظهر الحالة الحقيقية وعدد البنود إن وُجدت بنود (ولو كانت لخطة شهرية أو فصلية تقع داخل الأسبوع المعروض)، ولا تظهر رسالة «لا توجد خطة بعد» إلا عند خلو الفترة فعلًا."],
  "2026.12.23-17":["صلاحية مستقلة جديدة «حذف أو إلغاء خطط الزيارات» للأدمن أو من تُمنح له: حذف أو إلغاء بند خطة، أو خطة مشرف كاملة، أو خطط عدة مشرفين دفعة واحدة من شاشة خطة الزيارات، مع تأكيد واضح يبيّن العدد والأسماء وسبب اختياري يظهر في سجل النشاط وإشعار للمشرف المعني. الإلغاء يحوّل البنود المخططة والمؤجلة إلى ملغاة دون حذف السجل، والحذف يزيل الخطة وبنودها نهائيًا. الإنفاذ في قاعدة البيانات بسياسات RLS وحارس البنود، ويحتاج تشغيل step36-delete-visit-plan.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
  "2026.12.23-16":["تثبيت شريط تنقل أقسام الاستمارة أعلى الشاشة أثناء التعبئة فلا يختفي مع التمرير: شريط لاصق مدمج في سطر واحد قابل للتمرير أفقيًا مع تمييز القسم الحالي تلقائيًا وعدّاد موضع وأزرار السابق/التالي للتنقل المتسلسل. وصارت أقسام الاستمارة متسلسلة بشكل متتابع في عمود واحد 1 ثم 2 ثم 3 بترتيب RTL دون تجاور أو قفز، شاملة خطة المتابعة والتوصية الختامية والمرفقات والتوقيعات مرقّمة بالتتابع، مع تجاوب جوال لا يحجب الحقول."],
