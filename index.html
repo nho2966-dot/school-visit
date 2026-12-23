@@ -716,7 +716,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <div id="dashboardView" class="hidden">
 <div class="toolbar no-print"><b>📊 لوحة المؤشرات</b><span style="flex:1"></span>
 <button type="button" id="summaryPrintBtn" class="secondary">🖨️ طباعة تقرير ملخص</button>
-<button type="button" id="backupBtn" class="ghost hidden">💾 نسخة احتياطية JSON</button></div>
+</div>
 <div id="dashboardContent"><p class="muted">جارٍ التحميل...</p></div>
 </div>
 <!-- مركز التميز: المقترحات العالمية العشرة -->
@@ -810,15 +810,8 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p id="supervisorStatus" class="muted"></p>
 </form>
 </div>
-<div class="card" id="presenceCard"><h3>🟢 المتصلون الآن</h3><div data-presence-summary><p class="muted">جارٍ تحميل حالة الاتصال...</p></div></div>
-<div class="card">
-<div class="toolbar"><b>الحسابات المسجلة</b><span style="flex:1"></span><button type="button" id="refreshSupervisorsBtn" class="ghost">تحديث</button></div>
-<p id="supervisorsListStatus" class="muted">جارٍ التحميل...</p>
-<div style="overflow-x:auto"><table id="supervisorsTable" class="hidden">
-<thead><tr><th>الاسم</th><th>البريد</th><th>الهاتف (واتساب)</th><th>الدور</th><th>الحالة</th><th>الاتصال وآخر دخول</th><th>المشرف الأول</th><th>هدف شهري</th><th>مدارس مسندة</th><th>إجراءات</th></tr></thead>
-<tbody id="supervisorsBody"></tbody>
-</table></div>
-</div>
+<div class="card" id="presenceCard"><h3>🟢 المتصلون الآن</h3><p class="muted">حالة الاتصال وآخر تسجيل دخول وآخر نشاط في موضعها الأساسي بتبويب «المتصلون الآن» في لوحة تحكم الأدمن، بتحديث لحظي.</p><button type="button" class="secondary" onclick="goAdminTab('presence')">🟢 فتح المتصلون الآن</button></div>
+<div class="card"><h3>👥 الحسابات والصلاحيات</h3><p class="muted" id="supervisorsListStatus">جارٍ التحميل...</p><p class="muted">بيانات الحسابات وأدوارها ومدارسها المسندة وصلاحياتها الدقيقة في موضعها الأساسي بتبويب «المستخدمون والصلاحيات» في لوحة تحكم الأدمن، حتى لا تتكرر في أكثر من نافذة. من هنا إضافة مشرف جديد وطلبات فتح الزيارات فقط.</p><button type="button" class="secondary" onclick="goAdminTab('users')">👥 فتح المستخدمون والصلاحيات</button></div>
 <div class="card"><h3>🔓 طلبات فتح الزيارات المقفلة</h3><div id="unlockList"><p class="muted">جارٍ التحميل...</p></div></div>
 </div>
 
@@ -1109,7 +1102,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-7";
+const APP_VERSION="2026.12.23-8";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3706,57 +3699,29 @@ function renderDashboard(forReport){
     <div class="stat"><b>${avg}%</b><span>متوسط النسبة</span></div>
     <div class="stat"><b>${monthList.length}</b><span>زيارات هذا الشهر</span></div>
     <div class="stat"><b>${list.filter(v=>visitStatus(v)==="approved").length}</b><span>زيارات معتمدة</span></div>
-    <div class="stat"><b>${list.filter(v=>schoolTypeOfVisit(v)==="حكومية").length}</b><span>زيارات مدارس حكومية</span></div>
-    <div class="stat"><b>${list.filter(v=>schoolTypeOfVisit(v)==="خاصة").length}</b><span>زيارات مدرسية (خاصة)</span></div>
     ${target?`<div class="stat"><b>${myMonth}/${target}</b><span>إنجازك الشهري مقابل الهدف</span></div>`:""}
     ${isAdminUser()&&totalTarget?`<div class="stat"><b>${monthList.length}/${totalTarget}</b><span>إنجاز الفريق مقابل الأهداف</span></div>`:""}
    </div>
-   ${notes.length?`<div class="alerts"><b>🔔 تنبيهات</b><ul style="margin:6px 0;padding-inline-start:18px">${notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>${notificationsAll.some(n=>!n.is_read)?'<button type="button" class="ghost no-print" onclick="markNotificationsRead()">تعليم إشعارات النظام كمقروءة</button>':""}</div>`:""}
+   ${notes.length?(forReport?`<div class="alerts"><b>🔔 تنبيهات</b><ul style="margin:6px 0;padding-inline-start:18px">${notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></div>`:`<div class="alerts no-print"><b>🔔 ${notes.length} تنبيهًا يحتاج انتباهك</b> <span class="muted">تفاصيلها في موضعها الأساسي بمركز الإشعارات.</span> <button type="button" class="secondary" onclick="openExcellence('notif')">فتح مركز الإشعارات</button></div>`):""}
    <div class="twoCol">
     <div class="card"><h3>توزيع التقييمات</h3>${ratings.map(r=>bar(r,list.filter(v=>v.rating===r).length,Math.max(1,list.length))).join("")}</div>
     <div class="card"><h3>أضعف المحاور (متوسط %)</h3>${weakest.length?weakest.map(s=>bar(s.name,s.avg,100,"%")).join(""):'<p class="muted">لا توجد بيانات كافية بعد.</p>'}</div>
    </div>
-   ${typeof planAchievementHtml==="function"?planAchievementHtml():""}
+   ${forReport?(typeof planAchievementHtml==="function"?planAchievementHtml():""):`<div class="card no-print"><h3>📊 إنجاز الخطة</h3><p class="muted">مؤشر إنجاز الخطة لكل مشرف يظهر في موضعه الأساسي بشاشة خطة الزيارات.</p><button type="button" class="secondary" onclick="show('planView');loadPlanData().then(()=>renderPlan())">فتح خطة الزيارات</button></div>`}
    ${comparisonHtml(list)}
-   <div class="card"><h3>آخر الزيارات</h3>${list.slice(0,6).map(v=>`<div class="row"><span style="flex:1">${esc(v.school_name||"—")} (${esc(schoolTypeOfVisit(v))} — ${esc(visitTypeLabel(visitTypeOf(v)))}) — ${esc(v.specialist_name||"")} — المشرف: ${esc(visitSupervisorName(v)||"—")}</span><span>${esc(v.visit_date||"")}</span><b>${v.percentage??"—"}% ${esc(v.rating||"")}</b></div>`).join("")||'<p class="muted">لا توجد زيارات بعد.</p>'}</div>`;
+   ${forReport?`<div class="card"><h3>آخر الزيارات</h3>${list.slice(0,6).map(v=>`<div class="row"><span style="flex:1">${esc(v.school_name||"—")} (${esc(schoolTypeOfVisit(v))} — ${esc(visitTypeLabel(visitTypeOf(v)))}) — ${esc(v.specialist_name||"")} — المشرف: ${esc(visitSupervisorName(v)||"—")}</span><span>${esc(v.visit_date||"")}</span><b>${v.percentage??"—"}% ${esc(v.rating||"")}</b></div>`).join("")||'<p class="muted">لا توجد زيارات بعد.</p>'}</div>`:`<div class="card no-print"><h3>🗂️ الزيارات</h3><p class="muted">قائمة الزيارات وتفاصيلها في موضعها الأساسي بسجل الزيارات.</p><button type="button" class="secondary" onclick="show('registryView');loadVisits()">فتح سجل الزيارات</button></div>`}`;
 }
-/* ---- إدارة المشرفين الموسعة ---- */
 async function loadSupervisors(){
   if(!(hasPerm("manageUsers")||hasPerm("viewPresence"))) return;
-  loadPresence();
-  $("supervisorsListStatus").textContent="جارٍ التحميل...";
+  const st=$("supervisorsListStatus"); if(st)st.textContent="جارٍ التحميل...";
   const {data,error}=await sb.from("profiles").select("*").order("created_at",{ascending:true});
-  if(error){ $("supervisorsListStatus").textContent="تعذّر تحميل الحسابات: "+error.message; return; }
+  if(error){ if(st)st.textContent="تعذّر تحميل الحسابات: "+error.message; return; }
   supervisors=data||[]; profilesAll=supervisors;
-  let schoolMap={};
-  try{ const {data:as}=await sb.from("supervisor_schools").select("*");
-    (as||[]).forEach(a=>{ (schoolMap[a.supervisor_id]=schoolMap[a.supervisor_id]||[]).push(a.school_name||a.school_key); }); }catch(_){}
-  $("supervisorsListStatus").textContent="عدد الحسابات: "+supervisors.length+" — الحسابات غير المفعّلة لا تستطيع استخدام النظام.";
-  $("supervisorsTable").classList.remove("hidden");
-  const seniors=supervisors.filter(p=>p.role==="senior"||p.role==="admin");
-  $("supervisorsBody").innerHTML=supervisors.map(pr=>{
-    const self=pr.id===currentUser.id;
-    return `<tr><td><span class="nameCell"><b>${esc(displayName(pr))}${self?" (أنت)":""}</b><span class="roleSub">${esc(roleLabel(pr))}</span></span></td><td dir="ltr" style="text-align:left;font-size:.85em;opacity:.75">${esc(pr.email)}</td>
-     <td><input id="phone_${pr.id}" type="tel" dir="ltr" style="min-width:120px" value="${esc(pr.phone||"")}" placeholder="9689xxxxxxx"></td>
-     <td><select id="role_${pr.id}" ${self?"disabled":""}>${["supervisor","senior","admin"].map(r=>`<option value="${r}" ${pr.role===r?"selected":""}>${roleName(r)}</option>`).join("")}</select></td>
-     <td>${pr.is_active?"✅ نشط":"⛔ موقوف/غير مفعّل"}</td>
-     <td><div class="presenceBox" data-presence-for="${pr.id}">${presenceHtml(pr.id)}</div></td>
-     <td><select id="lead_${pr.id}" ${self?"disabled":""}><option value="">— بلا مشرف أول —</option>
-       ${seniors.filter(s=>s.id!==pr.id).map(s=>`<option value="${s.id}" ${pr.team_lead_id===s.id?"selected":""}>${esc(displayName(s))}</option>`).join("")}</select></td>
-     <td><input id="target_${pr.id}" type="number" min="0" style="width:64px" value="${pr.monthly_target??""}" placeholder="هدف"></td>
-     <td><input id="schools_${pr.id}" style="min-width:150px" value="${esc((schoolMap[pr.id]||[]).join("، "))}" placeholder="مدارس مسندة (افصل بفاصلة)"></td>
-     <td><div style="display:flex;gap:5px;flex-wrap:wrap">
-       <button type="button" class="secondary" onclick="saveSupervisorRow('${pr.id}')">حفظ</button>
-       ${self?"":`<button type="button" class="ghost" onclick="toggleSupervisor('${pr.id}')">${pr.is_active?"إيقاف":"تفعيل"}</button>`}
-       <button type="button" class="ghost" onclick="sendCredentials('${pr.id}')">📨 بيانات الدخول / استعادة كلمة المرور</button>
-     </div></td></tr>`;
-  }).join("");
-  if(!hasPerm("manageUsers")){ /* صلاحية الحضور فقط: عرض دون تحرير */
+  if(st)st.textContent="عدد الحسابات: "+supervisors.length+" — الحسابات غير المفعّلة لا تستطيع استخدام النظام.";
+  if(!hasPerm("manageUsers")){ /* صلاحية الحضور فقط: لا إضافة ولا طلبات فتح */
     const addCard=$("addSupervisorForm")?.closest(".card"); if(addCard)addCard.style.display="none";
     const unlockCard=$("unlockList")?.closest(".card"); if(unlockCard)unlockCard.style.display="none";
-    document.querySelectorAll("#supervisorsBody input,#supervisorsBody select,#supervisorsBody button")
-      .forEach(el=>{ el.disabled=true; });
-  }
+    return; }
   await loadUnlockRequests();
 }
 async function saveSupervisorRow(id){
@@ -3828,7 +3793,6 @@ async function afterLogin(user){
   if(profile&&!profile.is_active){ document.body.innerHTML='<div style="padding:40px;text-align:center;font-family:Tahoma"><h2>⛔ الحساب موقوف</h2><p>حسابك موقوف أو غير مفعّل، ولا يمكنك استخدام النظام حاليًا. تواصل مع مدير النظام.</p></div>';
     try{ await sb.auth.signOut(); }catch(_){} return; }
   ["navImport","navSupervisors","navReference","navAdmin"].forEach(id=>$(id).classList.toggle("hidden",!isAdmin));
-  $("backupBtn").classList.toggle("hidden",!hasPerm("backup"));
   $("navAdmin").classList.toggle("hidden",!canAdminPanel());
   $("navImport").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navReference").classList.toggle("hidden",!hasPerm("referenceEdit"));
@@ -3856,7 +3820,6 @@ $("navDashboard").onclick=()=>{ show("dashboardView"); renderDashboard(); };
 $("navReference").onclick=()=>{ if(!hasPerm("referenceEdit")){ denyPerm(); return; } show("referenceView"); renderReferenceAdmin(); };
 $("navActivity").onclick=()=>{ if(!hasPerm("activityLog")){ denyPerm(); return; } show("activityView"); loadActivity(); };
 $("exportExcelBtn").onclick=exportExcel;
-$("backupBtn").onclick=backupJson;
 $("summaryPrintBtn").onclick=printSummary;
 $("templateBtn").onclick=downloadTemplate; $("templateBtn2").onclick=downloadTemplate;
 $("refSearch").addEventListener("input",renderReferenceAdmin);
@@ -4320,6 +4283,7 @@ function renderAdmin(){
     lists:renderLists,notifications:renderNotifManage}[adminTab]||renderStructureEditor)();
 }
 $("navAdmin").onclick=()=>{ if(!canAdminPanel()){ denyPerm(); return; } show("adminView"); renderAdmin(); };
+window.goAdminTab=function(tab){ if(!canAdminPanel()){ denyPerm(); return; } adminTab=tab; show("adminView"); renderAdmin(); };
 
 /* ---- محرر البنية ---- */
 function switchEditTarget(t){ EDIT_TARGET=t; EDIT_SECTIONS=JSON.parse(JSON.stringify(t==="school"?(APP_CONFIG.sectionsPrivate||DEFAULT_PRIVATE_SECTIONS):(APP_CONFIG.sections||DEFAULT_SECTIONS))); renderAdmin(); }
@@ -4548,18 +4512,11 @@ async function importFullBackup(){ if(!hasPerm("backup")){ denyPerm(); return; }
 
 /* ---- إحصاءات وبحث شامل ---- */
 function renderStats(){ if(!isAdminUser()){ $("adminContent").innerHTML='<p class="error">الإحصاءات الشاملة للأدمن فقط.</p>'; return; }
-  const group=(keyFn)=>{ const m={}; visits.forEach(v=>{ const k=keyFn(v)||"—"; m[k]=m[k]||{n:0,sum:0,c:0};
-    m[k].n++; if(v.percentage!=null){m[k].sum+=v.percentage;m[k].c++;} }); return Object.entries(m).sort((a,b)=>b[1].n-a[1].n); };
-  const table=(title,rows)=>"<h4>"+title+'</h4><table style="width:100%"><tbody>'
-    +rows.map(([k,x])=>"<tr><td>"+esc(k)+"</td><td>"+x.n+" زيارة</td><td>متوسط "+(x.c?Math.round(x.sum/x.c)+"%":"—")+"</td></tr>").join("")+"</tbody></table>";
-  const supName=v=>visitSupervisorName(v);
-  $("adminContent").innerHTML='<div class="toolbar"><input type="search" id="globalSearch" placeholder="بحث شامل: مدرسة/أخصائي/مشرف/ولاية..." style="flex:1;padding:9px">'
-  +'<button type="button" class="secondary" onclick="exportExcel()">تصدير تقرير مجمع Excel</button></div><div id="globalResults"></div>'
-  +table("حسب المشرف",group(supName))+table("حسب الولاية",group(v=>v.form_data?.f_1_3))
-  +table("حسب المدرسة",group(v=>v.school_name))+table("حسب تصنيف المدرسة",group(v=>schoolTypeOfVisit(v)))+table("حسب نوع الزيارة",group(v=>visitTypeLabel(visitTypeOf(v))))+table("حسب العام الدراسي",group(v=>v.form_data?.f_0_0));
-  $("globalSearch").addEventListener("input",e=>{ const q=e.target.value.trim();
-    const hits=q?visits.filter(v=>JSON.stringify([v.school_name,v.specialist_name,v.form_data?.f_0_3,v.form_data?.f_1_3]).includes(q)):[];
-    $("globalResults").innerHTML=q?("<p>"+hits.length+" نتيجة</p>"+hits.slice(0,20).map(v=>"<div>"+esc(v.school_name||"")+" — "+esc(v.specialist_name||"")+" — "+esc(v.visit_date||"")+" — "+esc(v.rating||"")+"</div>").join("")):""; });
+  $("adminContent").innerHTML='<div class="card"><h3>📈 الإحصاءات والمقارنات</h3>'
+  +'<p class="muted">الإحصاءات والمقارنات (حسب المشرف والولاية وحكومية/خاصة) في موضعها الأساسي بلوحة المؤشرات، والبحث الشامل في مركز التميز، حتى لا تتكرر البيانات في أكثر من نافذة.</p>'
+  +'<div class="actions"><button type="button" onclick="show(\'dashboardView\');renderDashboard()">📊 فتح لوحة المؤشرات</button>'
+  +'<button type="button" class="secondary" onclick="openExcellence(\'search\')">🔎 فتح البحث الشامل</button>'
+  +'<button type="button" class="secondary" onclick="exportExcel()">تصدير تقرير مجمع Excel</button></div></div>';
 }
 
 /* ---- سجل نشاط شامل ---- */
@@ -4594,13 +4551,16 @@ async function saveLists(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
 
 /* ---- إدارة الإشعارات ---- */
 function renderNotifManage(){ if(!isAdminUser()){ $("adminContent").innerHTML='<p class="error">إدارة الإشعارات للأدمن فقط.</p>'; return; }
-  $("adminContent").innerHTML='<div class="actions"><button type="button" class="secondary" onclick="markNotificationsRead().then(renderAdmin)">تعليم الكل كمقروء</button></div>'
-  +(notificationsAll.length?notificationsAll.map(n=>"<div style='margin:5px 0'>"+esc(notificationText(n))+(n.is_read?"":" <b>(جديد)</b>")
-    +' <button type="button" class="danger" onclick="deleteNotification(\''+n.id+'\')">حذف</button></div>').join(""):"<p>لا إشعارات.</p>");
+  const unread=notificationsAll.filter(n=>!n.is_read).length;
+  $("adminContent").innerHTML='<div class="card"><h3>🔔 الإشعارات</h3>'
+  +'<p class="muted">الإشعارات ('+notificationsAll.length+'، غير المقروء '+unread+') في موضعها الأساسي بمركز الإشعارات في مركز التميز، وهناك تعليمها كمقروءة وحذفها، حتى لا تتكرر في أكثر من نافذة.</p>'
+  +'<div class="actions"><button type="button" onclick="openExcellence(\'notif\')">🔔 فتح مركز الإشعارات</button>'
+  +'<button type="button" class="secondary" onclick="markNotificationsRead().then(renderAdmin)">تعليم الكل كمقروء</button></div></div>';
 }
 async function deleteNotification(id){ const {error}=await sb.from("notifications").delete().eq("id",id);
   if(error){ toast("تعذّر حذف الإشعار: "+error.message,true); return; }
-  notificationsAll=notificationsAll.filter(n=>n.id!==id); renderAdmin(); }
+  notificationsAll=notificationsAll.filter(n=>n.id!==id);
+  const ex=$("excellenceView"); if(ex&&!ex.classList.contains("hidden")&&typeof renderExcellence==="function")renderExcellence(); else renderAdmin(); }
 
 /* عدّاد حي + إشعار تحديث */
 setInterval(()=>{ if(!currentUser) return;
@@ -6727,7 +6687,8 @@ async function renderUsers(){ loadPresence(); if(!hasPerm("manageUsers")){ $("ad
     +'<select onchange="userFilter.status=this.value;renderUsers()"><option value="">كل الحالات</option>'
     +'<option value="active"'+(userFilter.status==="active"?" selected":"")+'>نشط</option><option value="off"'+(userFilter.status==="off"?" selected":"")+">موقوف</option></select>"
     +'<button type="button" onclick="show(\'supervisorsView\');loadSupervisors()">➕ إضافة مستخدم</button>'
-    +'<button type="button" class="secondary" onclick="exportUsersExcel()">📗 تصدير Excel</button></div>'
+    +'<button type="button" class="secondary" onclick="exportUsersExcel()">📗 تصدير Excel</button>'
+    +(hasPerm("viewPresence")?'<button type="button" class="ghost" onclick="goAdminTab(\'presence\')">🟢 المتصلون وآخر دخول</button>':"")+'</div>'
     +list.map(pr=>{ const self=pr.id===currentUser.id;
       const myVisits=visits.filter(v=>v.supervisor_id===pr.id);
       const avg=myVisits.filter(v=>v.percentage!=null);
@@ -6736,9 +6697,7 @@ async function renderUsers(){ loadPresence(); if(!hasPerm("manageUsers")){ $("ad
       const main=isMainAdmin(pr),lockedMain=main&&!self;
       return '<div class="card" style="margin-bottom:10px"><div class="toolbar"><span class="nameCell"><b>'+esc(displayName(pr))+(self?" (أنت)":"")+(main?' <span class="badge">👑 الأدمن الرئيسي</span>':"")+'</b><span class="roleSub">'+esc(roleLabel(pr))+'</span></span>'
       +'<span class="muted" dir="ltr">'+esc(pr.email)+"</span><span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span>"
-      +'<span class="muted">'+myVisits.length+" زيارة، متوسط "+(avg.length?Math.round(avg.reduce((a,v)=>a+v.percentage,0)/avg.length)+"%":"—")
-      +"، آخر نشاط: "+(lastAct?fmtDateTime(lastAct.created_at):"—")+"</span></div>"
-      +'<div class="presenceBox" data-presence-for="'+pr.id+'">'+presenceHtml(pr.id)+"</div>"
+      +"</div>"
       +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
       +'<input id="u_name_'+pr.id+'" value="'+esc(pr.full_name||"")+'" placeholder="الاسم الكامل (يظهر بدل الإيميل)" style="padding:7px">'
       +'<input id="u_phone_'+pr.id+'" value="'+esc(pr.phone||"")+'" placeholder="الهاتف" dir="ltr" style="padding:7px">'
@@ -7507,7 +7466,9 @@ window.actToggle=function(id,on){ if(on)actSelected.add(id); else actSelected.de
 window.actSelectAll=function(){ actApplyFilters().forEach(a=>actSelected.add(a.id)); actDraw(); };
 window.actClearFilters=function(){ actF={user:"",action:"",entity:"",school:"",from:"",to:"",q:""};
   if(window._actContainer)renderActivityPro(window._actContainer); };
-window.renderAdminActivity=function(){ renderActivityPro($("adminContent")); };
+window.renderAdminActivity=function(){ if(!hasPerm("activityLog")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية سجل النشاط.</p>'; return; }
+  $("adminContent").innerHTML='<div class="card"><h3>🧾 سجل النشاط</h3><p class="muted">سجل النشاط والتدقيق في موضعه الأساسي بشاشة سجل النشاط (فلاتر وتصدير وطباعة)، حتى لا يتكرر في أكثر من نافذة.</p>'
+  +'<button type="button" onclick="show(\'activityView\');loadActivity()">🧾 فتح سجل النشاط</button></div>'; };
 window.exportActivity=function(){ actExport("csv"); };
 window.loadActivity=async function(){
   const view=$("activityView"); if(!view)return;
@@ -7579,6 +7540,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-8":["منع تكرار البيانات في أكثر من نافذة: كل بيان صار يظهر في موضعه الأساسي فقط، وحُذفت العروض المكررة من لوحة المؤشرات ومركز التميز ولوحة الأدمن وإدارة المشرفين مع روابط انتقال للموضع الأساسي بدل إعادة العرض، دون حذف أي وظيفة. الإشعارات في مركز التميز، وسجل النشاط والتدقيق في سجل النشاط، والحضور في تبويب المتصلون الآن، وحسابات المشرفين وصلاحياتهم في المستخدمون والصلاحيات، والمقارنات وتوزيع التقييمات في لوحة المؤشرات، والرسوم الشهرية والفصلية في مركز التميز، وإنجاز الخطة في خطة الزيارات، والنسخ والاستعادة في لوحة الأدمن."],
  "2026.12.23-7":["إعادة ترتيب الأيقونات بشكل احترافي مماثل للمواقع العالمية الحديثة مع الحفاظ على النسق من اليمين إلى اليسار: أيقونات SVG موحدة الحجم والموضع في التنقل الرئيسي وتبويبات لوحة الأدمن بدل الإيموجي المتبقي، ترتيب منطقي يبدأ بلوحة المؤشرات وسجل الزيارات والخطة ثم زيارة جديدة، أبعاد أزرار متناسقة وحالة نشطة واضحة وشارات غير مقصوصة وتجاوب جوال دون كسر الأبعاد."],
  "2026.12.23-6":["تحديث المتصلين صار لحظيًا وتلقائيًا: اشتراك Supabase Realtime على جدول الحضور يحدّث تبويب المتصلين الآن وشارات الحضور وآخر تسجيل دخول فورًا دون زر تحديث، ونبض الحضور كل 20 ثانية. إن تعذر Realtime يعمل بديل تلقائي كل 10 ثوانٍ مع إعادة محاولة الاشتراك. يحتاج تشغيل step33-presence-realtime.sql مرة واحدة لتفعيل Realtime على جدول الحضور."],
  "2026.12.23-5":["إصلاح تبويب المتصلون الآن: كان يقول إن حالة الاتصال غير مفعلة رغم تشغيل step31 بنجاح، لأن منح قراءة جدول الحضور كان ناقصًا في قاعدة البيانات. صارت الواجهة تميّز سبب الخطأ وتعرضه بدقة، وزر «تحديث الآن» يرسل نبض حضور ويعيد فحص الجدول فعلًا مع إعادة محاولة قصيرة. يحتاج تشغيل step32-presence-grant.sql مرة واحدة لإضافة منح القراءة."],
@@ -7976,7 +7938,7 @@ document.addEventListener("keydown",e=>{
 /* ================= 2) مركز الإشعارات الذكي ================= */
 function smartAlerts(){
   const out=[],now=new Date(),today=todayStr();
-  try{(notificationsAll||[]).forEach(n=>out.push({cat:"system",hot:!n.is_read,icon:"🔔",
+  try{(notificationsAll||[]).forEach(n=>out.push({cat:"system",hot:!n.is_read,icon:"🔔",nid:n.id,
     text:typeof notificationText==="function"?notificationText(n):(n.title||n.message||"إشعار نظام"),
     when:n.created_at,sub:n.is_read?"مقروء":"غير مقروء"}));}catch(_){}
   try{ if(typeof notifications==="function") notifications().forEach(t=>out.push({cat:"due",hot:true,icon:"⏰",text:t,sub:"مستحق"})); }catch(_){}
@@ -8007,6 +7969,7 @@ function notifHtml(){
       +(a.hot?'<span class="proTag hot">يحتاج انتباهًا</span>':'<span class="proTag ok">مقروء</span>')
       +(a.visitId?'<button type="button" class="ghost" onclick="proOpenVisitId(\''+a.visitId+'\')">فتح الزيارة</button>':"")
       +(a.act==="plan"?'<button type="button" class="ghost" onclick="show(\'planView\')">فتح الخطة</button>':"")
+      +(a.nid&&typeof isAdminUser==="function"&&isAdminUser()?'<button type="button" class="danger" onclick="deleteNotification(\''+a.nid+'\')">حذف</button>':"")
       +'</div>').join(""):'<div class="emptyState">لا إشعارات في هذا التصنيف. أحسنت، كل شيء تحت السيطرة.</div>');
 }
 window.proNotifSet=k=>{proNotifFilter=k; renderExcellence();};
@@ -8069,12 +8032,10 @@ function indicatorsHtml(){
     +rows.map(r=>'<tr><td>'+E(r.label)+'</td><td>'+r.n+'</td><td>'+(r.avg==null?"—":r.avg+"%")+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">لا بيانات بعد.</p>';
   return '<div class="proGrid">'
     +'<div class="proCard" style="grid-column:span 2"><h3>📈 الزيارات آخر 12 شهرًا</h3><p class="muted">انقر أي عمود لفلترة السجل على ذلك الشهر.</p>'+barChart(ms,"n","")+'</div>'
-    +'<div class="proCard"><h3>🍩 توزيع التقييمات</h3>'+donut(ratings)+'</div>'
     +'<div class="proCard"><h3>📊 متوسط النسبة شهريًا</h3>'+barChart(ms.map(d=>({...d,avg:d.avg||0})),"avg","%")+'</div>'
-    +'<div class="proCard"><h3>🗺️ مقارنة الولايات</h3>'+tbl(wil)+'</div>'
     +'<div class="proCard"><h3>🎓 مقارنة الفصول</h3>'+tbl(sem)+'</div>'
     +'<div class="proCard"><h3>🗓️ مقارنة السنوات</h3>'+tbl(years)+'</div>'
-    +'<div class="proCard"><h3>🏆 المشرفون بالأكثر زيارات</h3>'+tbl(sups)+'</div>'
+    +'<div class="proCard"><h3>📊 توزيع التقييمات والمقارنات</h3><p class="muted">توزيع التقييمات ومقارنات المشرفين والولايات وحكومية/خاصة في موضعها الأساسي بلوحة المؤشرات.</p><button type="button" class="secondary" onclick="show(\'dashboardView\');renderDashboard()">فتح لوحة المؤشرات</button></div>'
     +'</div>';
 }
 
@@ -8208,21 +8169,11 @@ function downloadBlob(blob,name){ const a=document.createElement("a"); a.href=UR
 function auditHash(s){ let h=5381; for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0; return h.toString(16).padStart(8,"0"); }
 function auditHtml(){
   const rows=(typeof activityAll!=="undefined"?activityAll:[])||[];
-  const q=norm($p("proAuditQ")?.value||""),act=$p("proAuditAction")?.value||"";
-  const actions=[...new Set(rows.map(a=>a.action))].sort();
-  let chain="0";
-  const withHash=rows.map(a=>{ chain=auditHash(chain+a.id+a.action+a.created_at+JSON.stringify(a.details||{})); return {...a,_hash:chain}; });
-  const list=withHash.filter(a=>(!act||a.action===act)&&(!q||norm(JSON.stringify(a)+" "+(typeof actorName==="function"?actorName(a):"")).includes(q)));
-  const nameOf=a=>typeof actorName==="function"?actorName(a):"";
-  const actName=a=>(typeof ACT_NAMES!=="undefined"&&ACT_NAMES[a])||(typeof ACTION_NAMES!=="undefined"&&ACTION_NAMES[a])||a;
-  return '<p class="muted">سجل تدقيق للعمليات المسجلة في النظام (إنشاء/تعديل/حذف/اعتماد/خطط/صلاحيات...) حسب صلاحياتك، مع بصمة تسلسلية للتحقق من سلامة التسلسل المعروض. بعد تشغيل ملف step30 تُسجَّل تغييرات الجداول الأساسية آليًا من قاعدة البيانات ويُمنع تعديل السجل أو حذفه.</p>'
-    +'<div class="toolbar"><input type="search" id="proAuditQ" placeholder="بحث في سجل التدقيق..." aria-label="بحث في سجل التدقيق" oninput="proAuditRefresh()">'
-    +'<select id="proAuditAction" aria-label="نوع العملية" onchange="proAuditRefresh()"><option value="">كل العمليات</option>'
-    +actions.map(a=>'<option value="'+E(a)+'"'+(act===a?" selected":"")+'>'+E(actName(a))+'</option>').join("")+'</select>'
+  return '<div class="proCard"><h3>🧾 سجل التدقيق والنشاط</h3>'
+    +'<p class="muted">سجلات التدقيق والنشاط ('+rows.length+' سجلًا محمّلًا) في موضعها الأساسي بشاشة سجل النشاط، بفلاترها وتصديرها وطباعتها، حتى لا تتكرر البيانات في أكثر من نافذة. بعد تشغيل step30 تُسجَّل تغييرات الجداول الأساسية آليًا من قاعدة البيانات ويُمنع تعديل السجل أو حذفه.</p>'
+    +'<div class="toolbar"><button type="button" onclick="show(\'activityView\');loadActivity()">🧾 فتح سجل النشاط</button>'
     +'<button type="button" class="secondary" onclick="proLoadMoreAudit()">تحميل سجل أوسع</button>'
-    +'<button type="button" class="ghost" onclick="proExportAudit()">تصدير CSV</button>'
-    +'<span class="proTag">المعروض '+list.length+' من '+rows.length+'</span></div>'
-    +'<div id="proAuditTable">'+auditTable(list,nameOf,actName)+'</div>';
+    +'<button type="button" class="ghost" onclick="proExportAudit()">تصدير CSV ببصمة التدقيق</button></div></div>';
 }
 function auditTable(list,nameOf,actName){
   return list.length?'<div style="overflow-x:auto"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th><th>بصمة</th></tr></thead><tbody>'
@@ -8313,7 +8264,7 @@ function backupHtml(){
    +(canBackup?'<p class="muted">لقطة أسبوعية آلية داخل قاعدة البيانات (الأحد 02:00، آخر 12 لقطة) إضافة للتصدير والاستعادة اليدوية.</p>'
      +'<div class="toolbar"><button type="button" onclick="proSnapshotNow()">إنشاء لقطة الآن</button>'
      +'<button type="button" class="secondary" onclick="proListSnapshots()">عرض اللقطات وتنزيل/استعادة</button>'
-     +'<button type="button" class="ghost" onclick="exportFullBackup()">تصدير نسخة شاملة JSON</button></div><div id="proSnapshots"></div>'
+     +'<button type="button" class="ghost" onclick="goAdminTab(\'backup\')">التصدير والاستعادة اليدوية في لوحة الأدمن</button></div><div id="proSnapshots"></div>'
      :'<p class="muted">النسخ الاحتياطي والاستعادة لصاحب صلاحية النسخ الاحتياطي أو الأدمن.</p>')+'</div>'
    +'<div class="proCard"><h3>🗞️ تقرير دوري '+E(rep.label)+'</h3>'
    +'<div class="toolbar"><label>الدورية <select id="proReportKind" onchange="proReportKindSet(this.value)">'
@@ -8469,7 +8420,7 @@ if(typeof origRenderDashboard==="function"){
     try{ const box=$p(forReport?"reportContent":"dashboardContent");
       if(box&&!box.querySelector("#proDashCharts")){
         const div=document.createElement("div"); div.id="proDashCharts"; div.className="card";
-        div.innerHTML='<h3>📈 مؤشرات تفاعلية — الزيارات آخر 12 شهرًا</h3><p class="muted">انقر أي عمود لفلترة السجل على الشهر. التفاصيل الكاملة في «مركز التميز».</p>'+barChart(monthSeries(),"n","");
+        div.innerHTML='<h3>📈 الرسوم الشهرية والفصلية</h3><p class="muted">رسوم الزيارات آخر 12 شهرًا ومتوسط النسبة شهريًا ومقارنات الفصول والسنوات في موضعها الأساسي بمركز التميز.</p><button type="button" class="secondary" onclick="openExcellence(\'indicators\')">فتح المؤشرات التفاعلية</button>';
         box.appendChild(div);
       } }catch(_){} };
 }
