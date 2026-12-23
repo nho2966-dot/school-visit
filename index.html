@@ -1258,7 +1258,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-26";
+const APP_VERSION="2026.12.23-27";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3968,7 +3968,7 @@ function printSummary(){ renderDashboard(true); show("reportView"); setTimeout((
 /* ---- لوحة المؤشرات والتنبيهات ---- */
 function bar(label,val,max,suffix){ const pct=max?Math.round(val/max*100):0;
   return `<div class="barRow"><span>${esc(label)}</span><div class="barTrack"><div class="barFill" style="width:${pct}%"></div></div><b>${val}${suffix||""}</b></div>`; }
-function notifications(){
+function notifications(limit){
   const out=[],now=Date.now();
   visits.forEach(v=>{ const info=deadlineInfo(v);
     const guntil=(typeof visitGraceUntil==="function")?visitGraceUntil(v):0;
@@ -3998,7 +3998,7 @@ function notifications(){
     const reqs=unlockRequests.filter(r=>r.status==="pending");
     if(reqs.length) out.push("🔓 طلبات فتح زيارات بانتظار قرارك: "+reqs.length+" (من قسم إدارة المشرفين)");
   }
-  return [...new Set(out)].slice(0,12);
+  return [...new Set(out)].slice(0,limit==null?12:limit);
 }
 /* وضع عدم الاتصال: حفظ الزيارة محليًا ومزامنتها عند عودة الاتصال */
 function offlineQueue(){ try{ return JSON.parse(localStorage.getItem("offlineVisitQueue")||"[]"); }catch(_){ return []; } }
@@ -5449,7 +5449,10 @@ function planReminders(){ const today=planDateStr(new Date());
     .sort((a,b)=>a.visit_date.localeCompare(b.visit_date)); }
 async function renderPlanReminders(){
   const list=typeof currentUser!=="undefined"&&currentUser?planReminders():[];
-  const badgeEl=$("planBadge"); if(badgeEl){ badgeEl.textContent=list.length; badgeEl.classList.toggle("hidden",!list.length); }
+  const badgeEl=$("planBadge"); if(badgeEl){ badgeEl.textContent=list.length>99?"99+":list.length; badgeEl.classList.toggle("hidden",!list.length);
+    const lbl=list.length+" زيارة مخططة قريبة خلال يومي عمل تحتاج تنفيذًا";
+    badgeEl.title=lbl; badgeEl.setAttribute("aria-label",lbl);
+    const pb=$("navPlan"); if(pb)pb.title=list.length?lbl:"خطة الزيارات"; }
   const box=$("planBanner"); if(box){
     if(list.length){ box.innerHTML="<b>📅 تنبيه خطة الزيارات:</b> "+list.map(it=>{
       const w=workdaysUntil(it.visit_date);
@@ -7860,14 +7863,11 @@ if(typeof origShow==="function"){window.show=function(v){origShow(v);
  document.querySelectorAll("#mainNav button").forEach(b=>{b.classList.remove("navActive");b.removeAttribute("aria-current");});
  if(info&&$(info[1])){$(info[1]).classList.add("navActive");$(info[1]).setAttribute("aria-current","page");}
 };}
-function badge(){
- const btn=$("navDashboard"); if(!btn)return;
- let n=0; try{n=(typeof notificationsAll!=="undefined"?notificationsAll:[]).filter(x=>!x.is_read).length;}catch(_){}
- let b=btn.querySelector(".navBadge");
- if(n>0){if(!b){b=document.createElement("span");b.className="navBadge";btn.appendChild(b);}b.textContent=n>99?"99+":n;b.setAttribute("aria-label",n+" إشعار غير مقروء");}
- else if(b)b.remove();
-}
-setInterval(badge,4000);
+/* لا شارة على لوحة المؤشرات: الإشعارات موضعها الأساسي مركز الإشعارات بمركز التميز،
+   وشارتها الموحدة هناك فقط (syncNavBadges) حتى لا يظهر عددان مختلفان بلا دلالة. */
+function badge(){ const btn=$("navDashboard"); if(!btn)return;
+ const b=btn.querySelector(".navBadge"); if(b)b.remove(); btn.removeAttribute("title"); }
+badge();
 const ver=$("appVer"); if(ver&&typeof APP_VERSION!=="undefined")ver.textContent=APP_VERSION;
 iconize(document.body);
 })();
@@ -8489,6 +8489,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-27":["إصلاح شارات الأعداد غير ذات الدلالة: أُزيلت شارة لوحة المؤشرات لأن الإشعارات ليست في موضعها هناك، وصارت شارة مركز التميز وتبويب مركز الإشعارات وشريط الجوال من مصدر موحّد واحد يعدّ فقط الإشعارات غير المقروءة المدمجة والمستحقات القابلة للإجراء دون تكرار، مع تسمية توضح معناها عند التمرير ولقارئ الشاشة، وتختفي عند الصفر. فتح الإشعار يعلّمه مقروءًا فورًا ويحدّث كل الشارات لحظيًا فتختفي الشارة بمجرد فتح آخر إشعار غير مقروء. شارة خطة الزيارات صارت موسومة بأنها زيارات مخططة قريبة خلال يومي عمل."],
   "2026.12.23-26":["إعادة تصميم مركز الإشعارات بأسلوب واتساب: قائمة مدمجة بشارة غير مقروء خضراء بعدد ووقت نسبي ومعاينة سطر واحد، فتح التفاصيل بالنقر والرجوع لنفس القائمة وتعليم مقروء عند الفتح، وبطاقات واضحة بعنوان قصير ووصف مختصر قابل للتوسيع، فاعل ووقت نسبي وتاريخ صحيح الاتجاه، شارة أهمية/غير مقروء، إجراءات تعليم كمقروء وحذف، فلاتر بعدّادات، وتجميع زمني (اليوم/أمس/أقدم). الإشعارات المكررة تُدمج في إشعار واحد بعدّاد تكرار وآخر وقت، ويُمنع إنشاء مكرر عند المصدر بمفتاح تفرد للحدث والمستلم. يحتاج تشغيل step39-notification-dedupe.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-25":["إصلاح فلترة سجل الزيارات: صار البحث وكل الفلاتر (المشرف والتصنيف ونوع الزيارة والولاية والمدرسة والأخصائي والعام والتقييم والحالة والتاريخ) تضيّق الزيارات والزيارات المخططة وحالة الخطة وعددها فورًا مع كل حرف وتغيير، فلا تبقى بنود مخططة خارج الفلترة ظاهرة."],
   "2026.12.23-24":["إشعار عدد بالمدة المتبقية ضمن السماحية: شارة عدّاد حيّة تتحدث كل ثانية بالمدة المتبقية من سماحية تعديل الزيارة (أو الفتح الاستثنائي) ومهلة موافقة المشرف على مسودة الخطة، تظهر للمشرف صاحبها والأدمن ورئيس القسم في سجل الزيارات والاستمارة وشاشة الخطة، وتتلون تنبيهًا قبل الانتهاء (أصفر قبل يومين وأحمر قبل يوم) مع تنبيه داخل النظام قبل الانتهاء بيوم وبساعة."],
@@ -8963,7 +8964,7 @@ function smartAlerts(){
       when:n.last_seen_at||n.created_at,repeat:Number(n.repeat_count)||1,
       dedupe:n.dedupe_key||("sys|"+parts.title+"|"+parts.desc+"|"+parts.actor),
       sub:n.is_read?"مقروء":"غير مقروء"});});}catch(_){}
-  try{ if(typeof notifications==="function") notifications().forEach(t=>{
+  try{ if(typeof notifications==="function") notifications(9999).forEach(t=>{
     const clean=String(t).replace(/^[^\u0600-\u06FFA-Za-z0-9]+/,"").trim();
     const cut=clean.indexOf(" — ");
     out.push({cat:"due",hot:true,icon:"⏰",when:new Date().toISOString(),repeat:1,
@@ -8979,21 +8980,8 @@ function smartAlerts(){
     text:"مسودة خطة بانتظار موافقة المشرف",sub:"مراجعة خطة",act:"plan",
     when:p.review_sent_at||p.review_deadline||new Date().toISOString(),repeat:1,
     dedupe:"planrev|"+p.id}));}catch(_){}
-  try{(typeof visits!=="undefined"?visits:[]).forEach(v=>{(v.form_data?.recommendations||[]).forEach(r=>{
-    if(r.due&&r.status!=="منجزة"&&r.due<today) out.push({cat:"due",hot:true,icon:"📌",
-      title:"توصية متأخرة",desc:v.school_name+": "+(r.text||"")+" (الموعد "+r.due+")",
-      text:"توصية متأخرة في "+v.school_name,sub:"متابعة",visitId:v.id,
-      when:r.due,repeat:1,dedupe:"rec|"+v.id+"|"+(r.text||"")+"|"+r.due});});});}catch(_){}
-  try{ if(typeof isAdminUser==="function"&&isAdminUser()){
-    const pend=(typeof profilesAll!=="undefined"?profilesAll:[]).filter(p=>!p.is_active);
-    if(pend.length)out.push({cat:"system",hot:true,icon:"👥",title:"حسابات بانتظار التفعيل",
-      desc:"عددها "+pend.length,text:"حسابات بانتظار التفعيل: "+pend.length,sub:"إدارة المشرفين",
-      when:new Date().toISOString(),repeat:1,dedupe:"pendaccounts"});
-    const req=(typeof unlockRequests!=="undefined"?unlockRequests:[]).filter(r=>r.status==="pending");
-    if(req.length)out.push({cat:"system",hot:true,icon:"🔓",title:"طلبات فتح زيارات بانتظار القرار",
-      desc:"عددها "+req.length,text:"طلبات فتح زيارات بانتظار القرار: "+req.length,sub:"إدارة المشرفين",
-      when:new Date().toISOString(),repeat:1,dedupe:"unlockreq"});
-  }}catch(_){}
+  /* التوصيات المتأخرة والحسابات بانتظار التفعيل وطلبات الفتح تأتي من notifications() أعلاه فقط،
+     فلا تُضاف مرة ثانية هنا حتى لا يتضخم عدد الشارة بتكرار لا دلالة له. */
   /* دمج المكرر في إشعار واحد بعدّاد تكرار وآخر وقت */
   const merged=new Map();
   out.forEach(a=>{
@@ -9069,16 +9057,55 @@ function notifHtml(){
   return '<div class="notifFilters">'+chip("all","الكل")+chip("unread","غير المقروء")+chip("due","المستحق")+chip("plan","الخطط")+chip("system","النظام")
     +'<span style="flex:1"></span><button type="button" class="secondary" onclick="proMarkRead()">تعليم الكل كمقروء</button></div>'+body;
 }
+/* مصدر موحّد واحد لشارة الإشعارات: غير المقروء المدمج + المستحق القابل للإجراء فقط،
+   في موضعه الصحيح (مركز التميز وتبويب مركز الإشعارات وشريط الجوال)، وتختفي عند الصفر. */
+function actionableAlerts(){ try{ return smartAlerts().filter(a=>a.hot); }catch(_){ return []; } }
+function badgeLabel(list){
+  const unread=list.filter(a=>a.cat==="system").length, due=list.length-unread;
+  const parts=[];
+  if(unread)parts.push(unread+" إشعار غير مقروء");
+  if(due)parts.push(due+" مستحق يحتاج إجراءً");
+  return parts.join(" و")+" في مركز الإشعارات";
+}
+function setNavBadge(btn,list){
+  if(!btn)return;
+  const n=list.length; let b=btn.querySelector(".navBadge");
+  if(n>0){ if(!b){b=document.createElement("span");b.className="navBadge";btn.appendChild(b);}
+    b.textContent=n>99?"99+":n; const lbl=badgeLabel(list);
+    b.title=lbl; b.setAttribute("aria-label",lbl); btn.title=lbl; }
+  else { if(b)b.remove(); btn.removeAttribute("title"); }
+}
+window.syncNavBadges=function(){
+  const list=actionableAlerts();
+  setNavBadge($p("navExcellence"),list);
+  const bar=$p("proBottomNav");
+  if(bar)setNavBadge(bar.querySelector('[data-view="excellenceView"]'),list);
+  const dash=$p("navDashboard");
+  if(dash){ const b=dash.querySelector(".navBadge"); if(b)b.remove(); dash.removeAttribute("title"); }
+  return list.length;
+};
 window.proNotifOpen=async i=>{
   const a=(window._notifList||[])[i]; if(!a)return;
   proNotifScroll=window.scrollY||0;
   proNotifDetail=a.dedupe||a.text;
+  const ids=(a.nids||[]).map(String);
+  const wasHot=a.hot;
+  if(wasHot&&ids.length){
+    /* تعليم مقروء فورًا عند الفتح وتحديث كل الشارات لحظيًا قبل انتظار الخادم،
+       فتختفي الشارة بمجرد فتح آخر إشعار غير مقروء. */
+    notificationsAll.forEach(n=>{ if(ids.includes(String(n.id)))n.is_read=true; });
+    a.hot=false; syncNavBadges();
+  }
   renderExcellence();
-  if(a.hot&&a.nids&&a.nids.length){
-    try{ const {error}=await sb.from("notifications").update({is_read:true}).in("id",a.nids);
-      if(!error){ notificationsAll.forEach(n=>{ if(a.nids.includes(String(n.id)))n.is_read=true; });
-        a.hot=false; if(typeof renderDashboard==="function")renderDashboard(); }
-    }catch(_){}
+  if(wasHot&&ids.length){
+    try{ const {error}=await sb.from("notifications").update({is_read:true}).in("id",ids);
+      if(error)throw error;
+      if(typeof renderDashboard==="function")renderDashboard();
+    }catch(_){
+      notificationsAll.forEach(n=>{ if(ids.includes(String(n.id)))n.is_read=false; });
+      a.hot=true; syncNavBadges(); renderExcellence();
+      if(typeof toast==="function")toast("تعذّر تعليم الإشعار كمقروء؛ أُعيدت شارته.",true);
+    }
   }
 };
 window.proNotifBack=()=>{ proNotifDetail=null; renderExcellence();
@@ -9094,7 +9121,7 @@ window.proMarkOneRead=async ids=>{
   try{ const {error}=await sb.from("notifications").update({is_read:true}).in("id",list);
     if(error)throw error;
     notificationsAll.forEach(n=>{ if(list.includes(String(n.id)))n.is_read=true; });
-    renderExcellence(); if(typeof renderDashboard==="function")renderDashboard();
+    syncNavBadges(); renderExcellence(); if(typeof renderDashboard==="function")renderDashboard();
   }catch(e){ if(typeof toast==="function")toast("تعذّر التعليم كمقروء: "+(e.message||e),true); } };
 window.proDeleteNotif=async ids=>{
   const list=String(ids||"").split(",").filter(Boolean); if(!list.length)return;
@@ -9102,9 +9129,9 @@ window.proDeleteNotif=async ids=>{
   try{ const {error}=await sb.from("notifications").delete().in("id",list);
     if(error)throw error;
     notificationsAll=notificationsAll.filter(n=>!list.includes(String(n.id)));
-    proNotifDetail=null; renderExcellence(); if(typeof renderDashboard==="function")renderDashboard();
+    proNotifDetail=null; syncNavBadges(); renderExcellence(); if(typeof renderDashboard==="function")renderDashboard();
   }catch(e){ if(typeof toast==="function")toast("تعذّر حذف الإشعار: "+(e.message||e),true); } };
-window.proMarkRead=async()=>{ if(typeof markNotificationsRead==="function")await markNotificationsRead(); await ensureData(); renderExcellence(); };
+window.proMarkRead=async()=>{ if(typeof markNotificationsRead==="function")await markNotificationsRead(); await ensureData(); syncNavBadges(); renderExcellence(); };
 window.proOpenVisitId=id=>{ const v=(typeof visits!=="undefined"?visits:[]).find(x=>x.id===id); if(v&&typeof openVisit==="function")openVisit(v); };
 
 /* ================= 3) لوحة مؤشرات تفاعلية ================= */
@@ -9532,7 +9559,12 @@ function searchTabHtml(){
 }
 async function renderExcellence(){
   const tabs=$p("proTabs"),content=$p("proTabContent"); if(!tabs||!content)return;
-  tabs.innerHTML=PRO_TABS.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(proTab===k)+'" onclick="proTabSet(\''+k+'\')">'+l+'</button>').join("");
+  const act=actionableAlerts(), actLbl=act.length?badgeLabel(act):"";
+  tabs.innerHTML=PRO_TABS.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(proTab===k)+'"'
+    +(k==="notif"&&act.length?' title="'+E(actLbl)+'"':"")
+    +' onclick="proTabSet(\''+k+'\')">'+l
+    +(k==="notif"&&act.length?'<span class="navBadge" style="position:static;margin-inline-start:6px" title="'+E(actLbl)+'" aria-label="'+E(actLbl)+'">'+(act.length>99?"99+":act.length)+'</span>':"")
+    +'</button>').join("");
   content.innerHTML='<div class="loadingState"><span class="spinner"></span> جارٍ تجهيز البيانات…</div>';
   await ensureData();
   try{
@@ -9581,11 +9613,7 @@ setInterval(()=>{ try{ const app=$p("appView");
   if(app&&!app.classList.contains("hidden")){ initBottomNav();
     const cur=["excellenceView","dashboardView","registryView","formView","planView"].find(id=>{const el=$p(id);return el&&!el.classList.contains("hidden");});
     syncBottomNav(cur||"");
-    const nb=$p("navExcellence");
-    if(nb){ const n=smartAlerts().filter(a=>a.hot).length;
-      let b=nb.querySelector(".navBadge");
-      if(n>0){ if(!b){b=document.createElement("span");b.className="navBadge";nb.appendChild(b);} b.textContent=n>99?"99+":n; }
-      else if(b)b.remove(); }
+    syncNavBadges();
   } }catch(_){} },5000);
 
 applyProA11y(); initBottomNav();
