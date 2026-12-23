@@ -705,6 +705,29 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{opacity:.65}
  #formFields>details>.row{padding:11px 12px}
 }
 @media print{#sectionNav{display:none!important}#formFields{display:block}#formFields>details{margin-bottom:12px;box-shadow:none;break-inside:auto}#formFields>details>summary::after{display:none}#formFields .secBadge{background:#eee;border-color:#999;color:#000}}
+
+/* ===== form-design-foundations: أسس تصميم عالمية للاستمارة =====
+   تسلسل بصري واضح، شبكة مسافات 8px، تباين WCAG AA، لمس 44px. */
+#formView{--space-1:8px;--space-2:16px;--space-3:24px;--space-4:32px}
+#formFields{gap:var(--space-2)}
+#formFields>details>summary{min-height:56px;padding:var(--space-1) var(--space-2)}
+#formFields .secTitle{font-size:1.0625rem;letter-spacing:0}
+#formFields>details>.row{padding:var(--space-2);gap:var(--space-1) var(--space-2);align-items:flex-start}
+#formFields .row label,#formFields .dynField label,#formFields .sigRow label{font-size:.9375rem;font-weight:700;line-height:1.6;color:var(--text)}
+#formFields .fieldHint,#formFields .refHint,#formFields .muted{font-size:.8125rem;line-height:1.6}
+#formFields input:not([type=checkbox]):not([type=radio]),#formFields select{min-height:44px}
+#formFields textarea{min-height:96px;line-height:1.7}
+#formFields button,#formFields .seg button,#formFields .chipBtn,#formFields .comboToggle,#formFields .secPrintBtn{min-height:44px}
+#formFields .seg{gap:4px;padding:4px}
+#formFields .seg button{padding:8px 16px}
+#formFields .dynCard{margin:var(--space-2);padding:var(--space-2);border-radius:16px}
+#formFields .dynGrid{gap:var(--space-2)}
+#formFields input:focus-visible,#formFields select:focus-visible,#formFields textarea:focus-visible,#formFields button:focus-visible,#formFields summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#formFields input.invalid,#formFields select.invalid,#formFields textarea.invalid{border:2px solid var(--danger)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 25%,transparent)}
+#formFields input:disabled,#formFields select:disabled,#formFields textarea:disabled{background:color-mix(in srgb,var(--muted) 14%,var(--input));color:var(--muted);cursor:not-allowed;opacity:1}
+#formFields button:disabled{cursor:not-allowed;opacity:.55;box-shadow:none;transform:none}
+@media(max-width:760px){#formFields{gap:var(--space-2)}#formFields>details>.row{padding:var(--space-2)}#formFields .dynCard{margin:var(--space-1) 0}}
+@media print{#formFields>details>.row{padding:8px 0}}
 </style>
 </head>
 <body>
@@ -1162,7 +1185,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-14";
+const APP_VERSION="2026.12.23-15";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1728,12 +1751,12 @@ document.addEventListener("input",e=>{
     const v=e.target.value.trim();
     e.target.classList.toggle("invalid",!!v&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v));
     e.target.classList.toggle("valid",!!v&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v));
-    e.target.title=e.target.classList.contains("invalid")?"صيغة بريد إلكتروني غير صحيحة":""; }
+    e.target.setAttribute("aria-invalid",e.target.classList.contains("invalid")?"true":"false"); e.target.title=e.target.classList.contains("invalid")?"صيغة بريد إلكتروني غير صحيحة":""; }
   if(e.target.id==="specialistPhone"||e.target.id==="f_2_2"&&currentVisitType==="school"){
     const v=e.target.value.replace(/[\s-]/g,"");
     e.target.classList.toggle("invalid",!!v&&!/^\+?\d{8,15}$/.test(v));
     e.target.classList.toggle("valid",!!v&&/^\+?\d{8,15}$/.test(v));
-    e.target.title=e.target.classList.contains("invalid")?"رقم هاتف غير مكتمل":""; }
+    e.target.setAttribute("aria-invalid",e.target.classList.contains("invalid")?"true":"false"); e.target.title=e.target.classList.contains("invalid")?"رقم هاتف غير مكتمل":""; }
 });
 document.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&e.target.id==="awInput"){ e.preventDefault(); addAwareness(); return; }
@@ -7646,6 +7669,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-15":["مراعاة أسس التصميم العالمية في تصميم الاستمارة كلها: تسلسل بصري واضح للعناوين والحقول والتلميحات، شبكة مسافات 8px موحدة، تباين WCAG AA للنصوص والتلميحات، أهداف لمس لا تقل عن 44px لكل الأزرار والحقول، حالات تركيز وخطأ وتعطيل واضحة لا تعتمد على اللون وحده، اتساق المكونات، وتقليل الحمل المعرفي بمسافات منتظمة بين الأقسام والحقول."],
  "2026.12.23-14":["ترتيب أقسام استمارة الزيارة بطريقة احترافية عالمية من اليمين إلى اليسار: تنقل أقسام مرقّم واضح غير مقصوص يلتف على الشاشة مع تمييز القسم الحالي أثناء التمرير، بطاقات أقسام متناسقة الأبعاد والمسافات بعناوين مرقّمة وشارات موحدة للنتيجة ونسبة الاكتمال والتنبيهات، طي وفتح سلس بسهم واضح، وعمودان متساويان في الشاشات الواسعة وعمود واحد في الجوال دون كسر الحقول أو الطباعة."],
  "2026.12.23-13":["إصلاح عاجل لتعطل بعض الأيقونات وتبويب خريطة المدارس في مركز التميز (رسالة planItems is not defined): كان ربط زر محذوف من الواجهة يوقف تنفيذ السكربت الرئيسي قبل تعريف متغيرات الخطة والنشاط وربط بقية أزرار التنقل، فلا تستجيب بعض الأيقونات. أُزيل الربط الميت وحُصّنت تبويبات مركز التميز كلها ضد أي متغير غير معرّف، وفُحصت التبويبات التسعة والتنقل الرئيسي وتبويبات لوحة الأدمن بمحاكاة نقر فعلية."],
  "2026.12.23-12":["نسخة احتياطية يومية بالإيميل: تُرسل نسخة شاملة قابلة للاستعادة (JSON مرفق بالزيارات والبيانات الأساسية والخطط والربط والإعدادات) لبريد الأدمن كل 24 ساعة في حال وجود مدخلات أو تحديثات منذ آخر نسخة، ويُستثنى أي يوم لا مدخل ولا تحديث فيه من الإرسال، وإرسالات النظام نفسه لا تُحتسب مدخلات. من إعدادات النظام: تفعيل أو تعطيل، تحديد بريد الأدمن المستلم أو تركه لبريد الأدمن الرئيسي، إرسال نسخة الآن، وعرض آخر إرسال. الاستعادة من لوحة الأدمن ← النسخ الاحتياطي باختيار ملف النسخة المرفق، وتشمل الآن الخطط وبنودها وربط المشرفين بالمدارس واستهدافهم ومجموعات المدارس. يحتاج تشغيل step34-daily-backup-email.sql مرة واحدة ونشر الدالة المحدثة."],
