@@ -1444,7 +1444,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-41";
+const APP_VERSION="2026.12.23-42";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5508,13 +5508,106 @@ setInterval(()=>{ if(!currentUser) return;
 
 
 /* ================= خطة الزيارات ================= */
-let visitPlans=[], planItems=[], planItemSelection=new Set(), planBulkCtx=null, planAdhoc=false, planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
+let visitPlans=[], planItems=[], planItemSelection=new Set(), draftPlanSelection=new Set(), draftPlansViewIds=[], draftBulkCtx=null, planBulkCtx=null, planAdhoc=false, planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
 const PLAN_STATUS={planned:"مخططة",done:"منفذة",postponed:"مؤجلة",cancelled:"ملغاة"};
 const PLAN_GOALS=["زيارة إشرافية عامة","متابعة أنظمة محوسبة","دعم فني","تدريب الأخصائي","متابعة توصيات سابقة","زيارة تقييمية","اجتماع تنسيقي"];
 function planPrivileged(){ return isAdminUser()||hasPerm("view_full_plan")||hasPerm("manage_visit_plan")||hasPerm("approve_visit_plan")||hasPerm("delete_visit_plan")||hasPerm("edit_draft_plan")||((currentProfile?.role==="senior"||currentProfile?.role==="department_head")&&hasPerm("viewTeam")); }
 function planManager(){ return isAdminUser()||hasPerm("manage_visit_plan"); }
 function canDeleteVisitPlan(){ return isAdminUser()||hasPerm("delete_visit_plan"); }
 function canEditDraftPlan(){ return isAdminUser()||hasPerm("edit_draft_plan"); }
+function canDeleteDraftPlan(plan){ return planIsDraft(plan)&&(canEditDraftPlan()||canDeleteVisitPlan()); }
+/* تحديد مسودات الخطط لحذفها دفعة واحدة: مربع لكل مسودة و«تحديد الكل» */
+function draftSelectedPlans(){
+  const visible=new Set(draftPlansViewIds);
+  return (visitPlans||[]).filter(pl=>draftPlanSelection.has(pl.id)&&visible.has(pl.id)&&canDeleteDraftPlan(pl));
+}
+function updateDraftSelectionBar(){
+  const drafts=(visitPlans||[]).filter(pl=>draftPlansViewIds.includes(pl.id));
+  const eligible=drafts.filter(canDeleteDraftPlan);
+  const sel=draftSelectedPlans();
+  const all=$("draftSelectAll");
+  if(all){ const allChecked=eligible.length>0&&eligible.every(pl=>draftPlanSelection.has(pl.id));
+    all.checked=allChecked; all.indeterminate=!allChecked&&eligible.some(pl=>draftPlanSelection.has(pl.id));
+    all.disabled=!eligible.length; }
+  const cnt=$("draftSelCount");
+  if(cnt) cnt.textContent=sel.length?("المحدد: "+sel.length+" من "+drafts.length+" مسودة معروضة"):"لم تُحدد أي مسودة بعد";
+  const del=$("draftBulkDeleteBtn"),clr=$("draftBulkClearBtn");
+  if(del) del.disabled=!sel.length;
+  if(clr) clr.disabled=!sel.length;
+  document.querySelectorAll(".draftPlanPick").forEach(c=>{
+    const card=c.closest("[data-draft-card]");
+    if(card) card.style.background=c.checked?"var(--surface-muted,rgba(37,99,235,.08))":"var(--surface)";
+  });
+}
+function toggleDraftPlanSelect(id,checked){
+  if(checked) draftPlanSelection.add(id); else draftPlanSelection.delete(id);
+  updateDraftSelectionBar();
+}
+function toggleSelectAllDraftPlans(checked){
+  (visitPlans||[]).filter(pl=>draftPlansViewIds.includes(pl.id)&&canDeleteDraftPlan(pl))
+    .forEach(pl=>{ if(checked) draftPlanSelection.add(pl.id); else draftPlanSelection.delete(pl.id); });
+  document.querySelectorAll(".draftPlanPick").forEach(c=>{ c.checked=draftPlanSelection.has(c.value); });
+  updateDraftSelectionBar();
+}
+function clearDraftPlanSelection(){
+  draftPlanSelection.clear();
+  document.querySelectorAll(".draftPlanPick").forEach(c=>{ c.checked=false; });
+  updateDraftSelectionBar();
+}
+function openBulkDeleteDraftPlans(){
+  const sel=draftSelectedPlans();
+  if(!sel.length){ toast("لا مسودات محددة تستطيع حذفها بصلاحياتك.",true); return; }
+  draftBulkCtx={plans:sel};
+  let m=$("draftDeleteModal");
+  if(!m){ m=document.createElement("div"); m.id="draftDeleteModal"; m.className="modalOverlay hidden"; document.body.appendChild(m); }
+  const names=[...new Set(sel.map(pl=>profileName(pl.supervisor_id,"")))].join("، ");
+  const totalItems=sel.reduce((n,pl)=>n+(planItems||[]).filter(it=>it.plan_id===pl.id).length,0);
+  const list=sel.slice(0,12).map(pl=>"مسودة "+esc(profileName(pl.supervisor_id,""))+" — "
+      +esc(PLAN_TYPE_LABEL[pl.period_type]||pl.period_type)+" "+esc(pl.period_start)+" إلى "+esc(pl.period_end)
+      +" ("+(planItems||[]).filter(it=>it.plan_id===pl.id).length+" بند)").join("<br>")
+    +(sel.length>12?"<br>… و"+(sel.length-12)+" مسودة أخرى":"");
+  m.innerHTML='<div class="modalBox" role="dialog" aria-modal="true" aria-label="حذف المسودات المحددة"><h3 style="margin-top:0">🗑️ حذف المسودات المحددة</h3>'
+    +'<p class="alerts" role="status">⚠️ تأكيد نهائي: حذف '+sel.length+' مسودة محددة ('+totalItems+' بندًا)'
+    +(names?" — "+esc(names):"")+' نهائيًا دون تراجع، وسيصل المشرفون المعنيون إشعار بالحذف.</p>'
+    +'<p style="max-height:220px;overflow:auto;line-height:1.9">'+list+"</p>"
+    +'<label style="display:block;margin:8px 0">سبب الحذف (اختياري، يظهر في سجل النشاط وإشعار المشرفين)'
+    +'<textarea id="ddReason" rows="2" style="width:100%" placeholder="مثال: مسودات مكررة أُنشئت بالخطأ"></textarea></label>'
+    +'<div class="toolbar"><button type="button" class="danger" id="ddConfirm" onclick="confirmBulkDeleteDraftPlans()">🗑️ تأكيد حذف المحدد نهائيًا</button>'
+    +'<button type="button" class="ghost" onclick="document.getElementById(\'draftDeleteModal\').classList.add(\'hidden\')">تراجع</button></div></div>';
+  m.classList.remove("hidden");
+  const r=$("ddReason"); if(r) r.focus();
+}
+async function confirmBulkDeleteDraftPlans(){
+  if(!draftBulkCtx) return;
+  const eligible=draftBulkCtx.plans.filter(canDeleteDraftPlan);
+  if(!eligible.length){ toast("لا مسودات قابلة للحذف بصلاحياتك.",true); return; }
+  const reason=($("ddReason")?.value||"").trim();
+  const btn=$("ddConfirm"); if(btn) btn.disabled=true;
+  const ids=eligible.map(pl=>pl.id);
+  try{
+    const {data,error}=await sb.from("visit_plans").delete().in("id",ids).select("id");
+    if(error) throw error;
+    const doneIds=(data||[]).map(x=>x.id);
+    const done=eligible.filter(pl=>doneIds.includes(pl.id));
+    const itemCounts=new Map(done.map(pl=>[pl.id,(planItems||[]).filter(it=>it.plan_id===pl.id).length]));
+    visitPlans=visitPlans.filter(x=>!doneIds.includes(x.id));
+    planItems=planItems.filter(it=>!doneIds.includes(it.plan_id));
+    for(const pl of done){
+      logActivity("plan_draft_delete",{plan_id:pl.id,supervisor_id:pl.supervisor_id,
+        items:itemCounts.get(pl.id)||0,bulk_selected:true,reason});
+      await notifyDraftChange("plan_draft_deleted",pl,{items:itemCounts.get(pl.id)||0,bulk_selected:true,
+        changes:["حُذفت مسودة الخطة كاملة ("+(itemCounts.get(pl.id)||0)+" بند)"],reason});
+      draftPlanSelection.delete(pl.id);
+    }
+    $("draftDeleteModal").classList.add("hidden"); draftBulkCtx=null;
+    toast("حُذفت "+done.length+" مسودة محددة ✓ وأُشعر المشرفون المعنيون."
+      +(done.length<eligible.length?" تعذّر حذف "+(eligible.length-done.length)+" مسودة بصلاحيات قاعدة البيانات.":""));
+    renderPlan(); renderPlanReminders(); renderRegistryPlan();
+  }catch(e){
+    toast("تعذّر حذف المسودات المحددة: "+e.message+" (تأكد من تشغيل step38-edit-draft-plan.sql)",true);
+    if(btn) btn.disabled=false;
+  }
+}
 function planIsDraft(plan){ return !!plan&&plan.status==="draft"; }
 async function notifyDraftChange(eventType,plan,extra){
   if(!plan||plan.supervisor_id===currentUser.id) return;
@@ -5948,16 +6041,28 @@ function editDraftPlan(planId){
 window.openDraftPlan=openDraftPlan; window.editDraftPlan=editDraftPlan;
 function draftPlansHtml(sup){
   const drafts=draftPlansForView(sup);
+  draftPlansViewIds=drafts.map(pl=>pl.id);
+  draftPlanSelection=new Set([...draftPlanSelection].filter(id=>draftPlansViewIds.includes(id)));
   if(!drafts.length) return "";
+  const deletable=drafts.filter(canDeleteDraftPlan);
+  const selCount=drafts.filter(pl=>draftPlanSelection.has(pl.id)&&canDeleteDraftPlan(pl)).length;
   return '<div class="card no-print"><h3>📝 مسودات خطط الزيارات ('+drafts.length+')</h3>'
     +'<p class="muted" style="margin:4px 0 8px">تظهر المسودات هنا دائمًا ولو كانت بنودها خارج الفترة المعروضة أعلاه؛ اضغط «عرض بنودها» لتظهر في فترتها وتقويمها وقائمتها.</p>'
+    +(deletable.length?'<div class="toolbar" style="align-items:center">'
+      +'<label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="draftSelectAll" onchange="toggleSelectAllDraftPlans(this.checked)"'
+      +(selCount===deletable.length?" checked":"")+'> <b>تحديد الكل</b> <span class="muted">(المسودات المعروضة)</span></label>'
+      +'<span id="draftSelCount" class="muted">'+(selCount?("المحدد: "+selCount+" من "+drafts.length+" مسودة معروضة"):"لم تُحدد أي مسودة بعد")+'</span>'
+      +'<button type="button" class="danger" id="draftBulkDeleteBtn" onclick="openBulkDeleteDraftPlans()"'+(selCount?"":" disabled")+'>🗑️ حذف المحدد</button>'
+      +'<button type="button" class="ghost" id="draftBulkClearBtn" onclick="clearDraftPlanSelection()"'+(selCount?"":" disabled")+'>إلغاء التحديد</button></div>':"")
     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">'
     +drafts.map(plan=>{
       const its=(planItems||[]).filter(it=>it.plan_id===plan.id).sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
       const range=its.length?(its[0].visit_date+" إلى "+its[its.length-1].visit_date):"لا بنود بعد";
       const canEdit=its.some(it=>planEditableItem(it));
-      const canDelete=canEditDraftPlan()||canDeleteVisitPlan();
-      return '<div style="border:1px solid var(--border);border-inline-start:5px solid var(--accent);border-radius:12px;padding:10px 12px;background:var(--surface)">'
+      const canDelete=canDeleteDraftPlan(plan);
+      const picked=draftPlanSelection.has(plan.id)&&canDelete;
+      return '<div data-draft-card="'+plan.id+'" style="border:1px solid var(--border);border-inline-start:5px solid var(--accent);border-radius:12px;padding:10px 12px;background:'+(picked?"var(--surface-muted,rgba(37,99,235,.08))":"var(--surface)")+'">'
+        +(canDelete?'<label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:4px"><input type="checkbox" class="draftPlanPick" value="'+plan.id+'" onchange="toggleDraftPlanSelect(this.value,this.checked)"'+(picked?" checked":"")+' aria-label="تحديد مسودة خطة '+esc(profileName(plan.supervisor_id,""))+'"> تحديد</label><br>':"")
         +'<b>📝 مسودة '+esc(profileName(plan.supervisor_id,""))+'</b><br>'
         +'<span class="badge">'+esc(PLAN_TYPE_LABEL[plan.period_type]||plan.period_type)+'</span> '
         +'<span class="badge">البنود: '+its.length+'</span> '
@@ -6455,7 +6560,8 @@ async function deletePlanItem(id){ const it=planItems.find(x=>x.id===id); if(!it
   toast("حُذف البند ✓"+(otherDraft?" وأُشعر المشرف":"")); renderPlan(); renderPlanReminders(); }
 async function deleteDraftPlan(planId){
   const plan=visitPlans.find(x=>x.id===planId); if(!plan) return;
-  if(!canEditDraftPlan()||!planIsDraft(plan)){ toast("حذف المسودة للأدمن أو صاحب صلاحية تعديل مسودات الخطط، وعلى المسودات قبل الاعتماد فقط.",true); return; }
+  if(!canDeleteDraftPlan(plan)){ toast("حذف المسودة للأدمن أو صاحب صلاحية تعديل مسودات الخطط أو حذف خطط الزيارات، وعلى المسودات قبل الاعتماد فقط.",true); return; }
+  draftPlanSelection.delete(planId);
   const items=planItems.filter(it=>it.plan_id===planId);
   const reason=prompt("حذف مسودة خطة "+profileName(plan.supervisor_id,"")+" ("+items.length+" بند) نهائيًا قبل الاعتماد؟\nسيصل المشرف إشعار فوري بالحذف. السبب (اختياري):","");
   if(reason===null) return;
@@ -9058,6 +9164,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-42":["في بطاقة مسودات خطط الزيارات صار لكل مسودة مربع تحديد، مع «تحديد الكل» للمسودات المعروضة وعدّاد للمحدد، وحذف المحدد دفعة واحدة بتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين وسجل نشاط، بصلاحية تعديل مسودات الخطط أو حذف خطط الزيارات، وزر لإلغاء التحديد."],
   "2026.12.23-41":["الزيارة خارج الخطة المعتمدة: لا يُسمح للمشرف بعمل زيارة خارج خطته المعتمدة، فإن حفظها حُفظت معلّقة لا معتمدة ولا تُحتسب في المؤشرات حتى يعتمدها الأدمن أو صاحب الصلاحية ضمن الخطة أو يرفضها، مع إشعار وسجل نشاط."],
   "2026.12.23-40":["إصلاح تكرار نافذة التحديث الإلزامي: يبقى التحديث إلزاميًا عند توفر إصدار أحدث فعلًا بنافذة واحدة وزر «تحديث الآن» يعمل من أول ضغطة، ولا تتكرر النافذة بعد تطبيق التحديث أو عند كون الإصدار الحالي هو الأحدث، مع حماية من حلقة إعادة التحميل إن تأخر وصول الإصدار الجديد."],
   "2026.12.23-39":["إصلاح قص بطاقات لوحة المؤشرات الذكية على الجوال: صارت البطاقات عمودًا واحدًا بعرض الشاشة دون تمرير أفقي أو قص، بما فيها متوسط النسبة شهريًا ومقارنة الفصول ومقارنة السنوات، والرسوم والجداول داخلها متناسبة مع عرض البطاقة."],
