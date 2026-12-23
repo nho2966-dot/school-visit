@@ -2400,3 +2400,176 @@ select
   exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
          where n.nspname='public' and p.proname='guard_visit_plan_item'
            and pg_get_functiondef(p.oid) ilike '%delete_visit_plan%') as delete_plan_guard_ready;
+-- step37: رئيس قسم يمنح ويسحب صلاحيات المشرفين ضمن حدود يحددها الأدمن
+-- آمن لإعادة التشغيل. يُشغَّل مرة واحدة في Supabase ← SQL Editor ← Run.
+-- لا يحتوي أي أسرار. إدارة المستخدمين ومنح الصلاحيات وتحرير الإعدادات
+-- والنسخ الاحتياطي لا تُفوَّض أبدًا لرئيس القسم.
+
+-- 1) دور رئيس القسم + سقف الصلاحيات القابلة للمنح (يحدده الأدمن لكل رئيس قسم)
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check
+  check (role in ('admin','department_head','senior','supervisor'));
+alter table public.profiles add column if not exists grantable_permissions jsonb;
+
+-- 2) has_perm: قالب رئيس القسم الافتراضي يشمل منح الصلاحيات
+create or replace function public.has_perm(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case
+      when pr.role = 'admin' then true
+      when not pr.is_active then false
+      when pr.permissions ? p then coalesce((pr.permissions->>p)::boolean, false)
+      when pr.role = 'department_head' then p in ('createVisit','editOwn','deleteOwn','viewTeam',
+        'exportExcel','sharePdf','specialistEmail','activityLog','approve_visit_plan','grantPermissions')
+      when pr.role = 'senior' then p in ('createVisit','editOwn','deleteOwn','viewTeam',
+        'exportExcel','sharePdf','specialistEmail','activityLog','approve_visit_plan')
+      when pr.role = 'supervisor' then p in ('createVisit','editOwn','deleteOwn',
+        'exportExcel','sharePdf','specialistEmail')
+      else false
+    end
+    from public.profiles pr where pr.id = auth.uid()), false);
+$$;
+
+-- 3) رئيس القسم مشرف على فريقه كالمشرف الأول
+create or replace function public.is_team_lead_of(owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles me
+    join public.profiles member on member.team_lead_id = me.id
+    where me.id = auth.uid() and me.role in ('senior','department_head') and me.is_active
+      and member.id = owner);
+$$;
+
+-- 4) سقف المنح الفعلي للمستخدم الحالي (الافتراضي إن لم يحدده الأدمن بعد)
+create or replace function public.my_grantable_perms() returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select array(select x from jsonb_array_elements_text(
+             coalesce(pr.grantable_permissions,
+               '["createVisit","editOwn","deleteOwn","viewTeam","exportExcel","sharePdf","specialistEmail","approve_visit_plan","linkSupervisorSchools"]'::jsonb)) x
+           where x not in ('manageUsers','grantPermissions','editConfig','backup'))
+    from public.profiles pr where pr.id = auth.uid() and pr.is_active), array[]::text[]);
+$$;
+grant execute on function public.my_grantable_perms() to authenticated;
+
+-- 5) قراءة الملفات: رئيس القسم يرى المشرفين فقط لعمله، إضافة للسابق
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select using (
+  id = auth.uid() or public.is_admin() or public.is_team_lead_of(id)
+  or public.has_perm('manageUsers') or public.has_perm('linkSupervisorSchools')
+  or public.has_perm('importSupervisorSchools')
+  or (public.has_perm('grantPermissions') and role = 'supervisor'));
+
+-- 6) سياسة التحديث: رئيس القسم يحدّث صفوف المشرفين فقط (الحارس يقيّد الحقول)
+drop policy if exists profiles_admin_update on public.profiles;
+create policy profiles_admin_update on public.profiles for update
+  using (public.has_perm('manageUsers') or id = auth.uid()
+         or (public.has_perm('grantPermissions') and role = 'supervisor'
+             and not coalesce(is_main_admin,false) and id <> auth.uid()))
+  with check (public.has_perm('manageUsers') or id = auth.uid()
+         or (public.has_perm('grantPermissions') and role = 'supervisor'
+             and not coalesce(is_main_admin,false) and id <> auth.uid()));
+
+-- 7) الحارس: الإنفاذ الحقيقي لحدود رئيس القسم
+create or replace function public.guard_profile_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ceiling text[];
+  v_key text;
+  v_old_eff boolean;
+  v_known text[] := array['createVisit','editOwn','deleteOwn','viewTeam','viewAll','approve',
+    'unapprove','deleteAny','referenceEdit','exportExcel','sharePdf','specialistEmail',
+    'manageUsers','grantPermissions','viewPresence','editConfig','backup','trash','activityLog',
+    'view_full_plan','manage_visit_plan','approve_visit_plan','delete_visit_plan',
+    'linkSupervisorSchools','importSupervisorSchools'];
+begin
+  -- صف الأدمن الرئيسي لا يعدّله إلا هو نفسه
+  if old.is_main_admin and auth.uid() is not null and auth.uid() <> old.id then
+    new.email := old.email; new.full_name := old.full_name; new.role := old.role;
+    new.is_active := old.is_active; new.phone := old.phone;
+    new.team_lead_id := old.team_lead_id; new.monthly_target := old.monthly_target;
+    new.permissions := old.permissions; new.also_supervisor := old.also_supervisor;
+    new.grantable_permissions := old.grantable_permissions;
+    new.must_change_password := old.must_change_password;
+    new.is_main_admin := old.is_main_admin;
+    return new;
+  end if;
+  if auth.uid() is not null and auth.uid() <> old.id then
+    new.is_main_admin := old.is_main_admin;
+  end if;
+  -- غير الأدمن صاحب إدارة المستخدمين: لا تصعيد لنفسه ولا منح صلاحيات عليا لغيره
+  if auth.uid() is not null and not public.is_admin() and public.has_perm('manageUsers') then
+    if auth.uid() = old.id then
+      new.role := old.role; new.is_active := old.is_active;
+      new.permissions := old.permissions;
+      new.grantable_permissions := old.grantable_permissions;
+    else
+      if new.role in ('admin','department_head') and old.role not in ('admin','department_head') then
+        new.role := old.role;
+      end if;
+      foreach v_key in array array['manageUsers','grantPermissions','editConfig','backup'] loop
+        if coalesce((new.permissions->>v_key)::boolean,false)
+           and not coalesce((old.permissions->>v_key)::boolean,false) then
+          new.permissions := jsonb_set(coalesce(new.permissions,'{}'::jsonb), array[v_key], 'false'::jsonb);
+        end if;
+      end loop;
+      new.grantable_permissions := old.grantable_permissions;
+    end if;
+    return new;
+  end if;
+  if auth.uid() is not null and not public.has_perm('manageUsers') then
+    -- رئيس القسم: مشرف غيره فقط، وحقل الصلاحيات فقط، وضمن سقفه فقط
+    if public.has_perm('grantPermissions') and auth.uid() <> old.id
+       and old.role = 'supervisor' and not coalesce(old.is_main_admin,false) then
+      v_ceiling := public.my_grantable_perms();
+      new.id := old.id; new.email := old.email; new.full_name := old.full_name;
+      new.role := old.role; new.is_active := old.is_active; new.created_at := old.created_at;
+      new.phone := old.phone; new.team_lead_id := old.team_lead_id;
+      new.monthly_target := old.monthly_target; new.also_supervisor := old.also_supervisor;
+      new.grantable_permissions := old.grantable_permissions;
+      new.must_change_password := old.must_change_password;
+      new.is_main_admin := old.is_main_admin;
+      new.permissions := coalesce(new.permissions, '{}'::jsonb);
+      foreach v_key in array v_known loop
+        if not (v_key = any(v_ceiling)) then
+          v_old_eff := case when old.permissions ? v_key
+                            then coalesce((old.permissions->>v_key)::boolean,false)
+                            else v_key in ('createVisit','editOwn','deleteOwn',
+                                           'exportExcel','sharePdf','specialistEmail') end;
+          new.permissions := jsonb_set(new.permissions, array[v_key], to_jsonb(v_old_eff));
+        end if;
+      end loop;
+      return new;
+    end if;
+    if auth.uid() <> old.id then
+      raise exception 'لا يمكنك تعديل ملف مستخدم آخر';
+    end if;
+    -- يُسمح للمستخدم بتعديل اسمه الظاهر وكلمة مروره فقط
+    new.id := old.id; new.email := old.email; new.role := old.role;
+    new.is_active := old.is_active; new.created_at := old.created_at;
+    new.phone := old.phone; new.team_lead_id := old.team_lead_id;
+    new.monthly_target := old.monthly_target; new.permissions := old.permissions;
+    new.also_supervisor := old.also_supervisor;
+    new.grantable_permissions := old.grantable_permissions;
+    new.is_main_admin := old.is_main_admin;
+    if new.must_change_password and not old.must_change_password then
+      new.must_change_password := old.must_change_password;
+    end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists profiles_guard_update on public.profiles;
+create trigger profiles_guard_update before update on public.profiles
+  for each row execute function public.guard_profile_update();
+
+notify pgrst, 'reload schema';
+
+-- تحقق: يجب أن تظهر ثلاث قيم true
+select
+  exists(select 1 from pg_constraint where conname='profiles_role_check'
+         and pg_get_constraintdef(oid) ilike '%department_head%') as dept_head_role_ready,
+  exists(select 1 from information_schema.columns where table_schema='public'
+         and table_name='profiles' and column_name='grantable_permissions') as grantable_ceiling_ready,
+  exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.proname='guard_profile_update'
+           and pg_get_functiondef(p.oid) ilike '%grantPermissions%') as dept_head_guard_ready;

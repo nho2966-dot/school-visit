@@ -1210,7 +1210,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-19";
+const APP_VERSION="2026.12.23-20";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1337,7 +1337,7 @@ function roleLabel(pr){ const base=roleName(pr?.role);
 function refreshUserInfo(){ const el=$("userInfo"); if(!el||!currentUser) return;
   el.innerHTML='<span class="userInfoName">👋 '+esc(myDisplayName())+'</span>'
     +'<span class="userInfoRole">'+esc(roleLabel(currentProfile))
-    +(currentProfile?.role==="admin"?" — يرى كل الزيارات":currentProfile?.role==="senior"?" — يرى زيارات فريقه":" — يرى زياراته فقط")+'</span>'; }
+    +(currentProfile?.role==="admin"?" — يرى كل الزيارات":currentProfile?.role==="department_head"?" — رئيس قسم: يرى زيارات فريقه ويمنح الصلاحيات ضمن حدود الأدمن":currentProfile?.role==="senior"?" — يرى زيارات فريقه":" — يرى زياراته فقط")+'</span>'; }
 function maybeShowNameModal(){ if(currentUser&&!cleanName(currentProfile?.full_name,currentProfile?.email||currentUser.email)) showNameModal(); }
 function showNameModal(){ const m=$("nameModal"); if(!m) return;
   $("nameInput").value=cleanName(currentProfile?.full_name,currentProfile?.email)||"";
@@ -2653,7 +2653,7 @@ HEADER_MAP["البريد الإلكتروني للأخصائي"]="specialist_ema
 function toast(msg,err){ const t=document.createElement("div"); t.className="toast"+(err?" err":""); t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.classList.add("show")); setTimeout(()=>{t.classList.remove("show"); setTimeout(()=>t.remove(),300);},3800); }
 async function logActivity(action,details){ try{ await sb.from("activity_log").insert({user_id:currentUser.id,action,details:{...(details||{}),actor_name:myDisplayName(),actor_email:currentUser?.email||""}}); }catch(_){} }
 function isAdminUser(){ return currentProfile?.role==="admin"; }
-function roleName(r){ return r==="admin"?"مدير":r==="senior"?"مشرف أول":"مشرف"; }
+function roleName(r){ return r==="admin"?"مدير":r==="department_head"?"رئيس قسم":r==="senior"?"مشرف أول":"مشرف"; }
 function visitStatus(v){ return v?.status||"draft"; }
 function deadlineInfo(v){
   const mine=currentUser&&v.supervisor_id===currentUser.id;
@@ -3943,7 +3943,7 @@ async function loadActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; 
   const {data,error}=await sb.from("activity_log").select("*").order("created_at",{ascending:false}).limit(200);
   if(error){ $("activityStatus").textContent="سجل النشاط غير متاح حاليًا: "+arabicDbError(error.message); return; }
   const names={visit_create:"إنشاء زيارة",visit_update:"تعديل زيارة",visit_delete:"حذف زيارة",visit_approve:"اعتماد زيارة",visit_unapprove:"إلغاء اعتماد زيارة",
-   supervisor_add:"إضافة مشرف",supervisor_enable:"تفعيل مشرف",supervisor_disable:"إيقاف مشرف",supervisor_update:"تحديث مشرف",
+   supervisor_add:"إضافة مشرف",permission_grant_update:"منح/سحب صلاحيات (رئيس قسم)",permissions_updated:"تحديث الصلاحيات",supervisor_enable:"تفعيل مشرف",supervisor_disable:"إيقاف مشرف",supervisor_update:"تحديث مشرف",
    import:"استيراد بيانات",email_visit:"إرسال إيميل",unlock_request:"طلب فتح",unlock_decide:"قرار فتح",
    credentials_sent:"إرسال بيانات دخول",visit_share:"مشاركة زيارة PDF",plan_item_create:"إضافة بند خطة",plan_item_update:"تعديل بند خطة",plan_item_delete:"حذف بند خطة",plan_item_status:"تغيير حالة بند خطة",plan_item_done:"تنفيذ بند خطة",plan_submit:"إرسال خطة للاعتماد",plan_approve:"اعتماد خطة",plan_unapprove:"إلغاء اعتماد/إرجاع خطة",plan_delete:"حذف خطة زيارات",plan_cancel:"إلغاء خطة زيارات",plan_item_cancel:"إلغاء بند خطة",plan_copy_prev:"نسخ خطة سابقة",plan_import:"استيراد خطة",plan_export:"تصدير خطة",notification_email:"إشعار إيميل",password_reset_sent:"إرسال رابط استعادة",password_changed:"تغيير كلمة المرور",export_excel:"تصدير Excel",backup_json:"نسخة احتياطية",backup_email_sent:"نسخة يومية بالإيميل",backup_email_failed:"فشل النسخة اليومية",reference_update:"تعديل سجل أساسي",reference_delete:"حذف سجل أساسي"};
   $("activityStatus").textContent="آخر "+(data||[]).length+" نشاطًا";
@@ -4433,7 +4433,7 @@ async function saveAppConfig(note){
   applyConfig(); toast("حُفظت الإعدادات وطُبّقت على الجميع ✓ (إصدار "+CONFIG_VERSION+")");
   return true;
 }
-const ADMIN_TABS=[["presence","🟢 المتصلون الآن","viewPresence"],["users","👥 المستخدمون والصلاحيات","manageUsers"],
+const ADMIN_TABS=[["presence","🟢 المتصلون الآن","viewPresence"],["users","👥 المستخدمون والصلاحيات",["manageUsers","grantPermissions"]],
  ["schools","🏫 ربط المشرف بالمدارس",["linkSupervisorSchools","importSupervisorSchools"]],
  ["structure","🧩 بنود الاستمارة","editConfig"],["appearance","🎨 المظهر","editConfig"],
  ["settings","⚙️ الإعدادات والإلزامية","editConfig"],["lists","📋 القوائم","editConfig"],
@@ -4779,7 +4779,7 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
 let visitPlans=[], planItems=[], planAdhoc=false, planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
 const PLAN_STATUS={planned:"مخططة",done:"منفذة",postponed:"مؤجلة",cancelled:"ملغاة"};
 const PLAN_GOALS=["زيارة إشرافية عامة","متابعة أنظمة محوسبة","دعم فني","تدريب الأخصائي","متابعة توصيات سابقة","زيارة تقييمية","اجتماع تنسيقي"];
-function planPrivileged(){ return isAdminUser()||hasPerm("view_full_plan")||hasPerm("manage_visit_plan")||hasPerm("approve_visit_plan")||hasPerm("delete_visit_plan")||(currentProfile?.role==="senior"&&hasPerm("viewTeam")); }
+function planPrivileged(){ return isAdminUser()||hasPerm("view_full_plan")||hasPerm("manage_visit_plan")||hasPerm("approve_visit_plan")||hasPerm("delete_visit_plan")||((currentProfile?.role==="senior"||currentProfile?.role==="department_head")&&hasPerm("viewTeam")); }
 function planManager(){ return isAdminUser()||hasPerm("manage_visit_plan"); }
 function canDeleteVisitPlan(){ return isAdminUser()||hasPerm("delete_visit_plan"); }
 function planDateStr(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
@@ -6606,7 +6606,7 @@ async function saveGeneratedPlan(){
 /* توليد خطة لكل المشرفين دفعة واحدة (الأدمن أو صاحب صلاحية إدارة الخطة) */
 let bulkGenState={groups:[],targets:{},excludedSup:new Set(),saved:[]};
 function bulkGenPeople(){
-  return profilesAll.filter(p=>p.is_active&&(p.role==="supervisor"||p.role==="senior"||p.also_supervisor))
+  return profilesAll.filter(p=>p.is_active&&(p.role==="supervisor"||p.role==="senior"||p.role==="department_head"||p.also_supervisor))
     .sort((a,b)=>displayName(a).localeCompare(displayName(b),"ar")); }
 function bulkGenOptions(){
   const days=[...document.querySelectorAll(".bulkGenWorkDay:checked")].map(c=>Number(c.value));
@@ -7105,13 +7105,14 @@ const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زي
  ["viewTeam","رؤية زيارات الفريق"],["viewAll","رؤية كل الزيارات (قراءة فقط)"],["approve","اعتماد الزيارات"],
  ["unapprove","إلغاء الاعتماد"],["deleteAny","حذف أي زيارة"],["referenceEdit","استيراد/تحرير البيانات الأساسية"],
  ["exportExcel","تصدير Excel"],["sharePdf","مشاركة PDF"],["specialistEmail","إرسال إيميل للأخصائي"],
- ["manageUsers","إدارة المستخدمين"],["viewPresence","معرفة المتصلين وآخر تسجيل دخول"],["editConfig","تحرير بنية الاستمارة والإعدادات"],
+ ["manageUsers","إدارة المستخدمين"],["grantPermissions","رئيس قسم — منح وسحب صلاحيات المشرفين ضمن حدود الأدمن"],["viewPresence","معرفة المتصلين وآخر تسجيل دخول"],["editConfig","تحرير بنية الاستمارة والإعدادات"],
  ["backup","النسخ الاحتياطي والاستعادة"],["trash","سلة المحذوفات"],["activityLog","سجل النشاط"],
  ["view_full_plan","الاطلاع على كامل خطة الزيارات"],["manage_visit_plan","إدارة خطط زيارات الجميع"],["approve_visit_plan","اعتماد خطط الزيارات"],["delete_visit_plan","حذف أو إلغاء خطط الزيارات"],
  ["linkSupervisorSchools","ربط المشرفين بالمدارس"],["importSupervisorSchools","استيراد ملف ربط مشرف بمدرسة"]];
 const PERM_TEMPLATES={
  supervisor:{createVisit:true,editOwn:true,deleteOwn:true,exportExcel:true,sharePdf:true,specialistEmail:true},
  senior:{createVisit:true,editOwn:true,deleteOwn:true,viewTeam:true,exportExcel:true,sharePdf:true,specialistEmail:true,activityLog:true,approve_visit_plan:true},
+ department_head:{createVisit:true,editOwn:true,deleteOwn:true,viewTeam:true,exportExcel:true,sharePdf:true,specialistEmail:true,activityLog:true,approve_visit_plan:true,grantPermissions:true},
  admin:Object.fromEntries(PERMS.map(([k])=>[k,true]))};
 const MAIN_ADMIN_EMAIL="nho2966@gmail.com";
 function isMainAdmin(pr){ return !!pr&&(pr.is_main_admin===true||String(pr.email||"").toLowerCase()===MAIN_ADMIN_EMAIL); }
@@ -7130,30 +7131,39 @@ function hasPerm(key){
   if(currentProfile.role==="admin") return true;
   return userPerms(currentProfile)[key]===true;
 }
-function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","importSupervisorSchools","manageUsers","viewPresence","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
+function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","importSupervisorSchools","manageUsers","grantPermissions","viewPresence","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
+/* رئيس القسم: يمنح ويسحب صلاحيات المشرفين ضمن سقف يحدده الأدمن فقط */
+const NEVER_DELEGABLE=["manageUsers","grantPermissions","editConfig","backup"];
+const DELEGABLE_DEFAULT=["createVisit","editOwn","deleteOwn","viewTeam","exportExcel","sharePdf","specialistEmail","approve_visit_plan","linkSupervisorSchools"];
+function grantablePerms(pr){ const raw=Array.isArray(pr?.grantable_permissions)?pr.grantable_permissions:DELEGABLE_DEFAULT;
+  return raw.filter(k=>PERMS.some(([x])=>x===k)&&!NEVER_DELEGABLE.includes(k)); }
+function canGrantPerms(){ return hasPerm("grantPermissions"); }
+function fullUserManager(){ return hasPerm("manageUsers"); }
 function denyPerm(){ toast("ليست لديك صلاحية تنفيذ هذا الإجراء.",true); }
 function permSummary(pr){ const p=userPerms(pr); return PERMS.filter(([k])=>p[k]).map(([,l])=>l).join("، ")||"لا صلاحيات"; }
 
 let userFilter={q:"",role:"",status:""};
-async function renderUsers(){ loadPresence(); if(!hasPerm("manageUsers")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية إدارة المستخدمين.</p>'; return; }
+async function renderUsers(){ loadPresence(); if(!(hasPerm("manageUsers")||canGrantPerms())){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية إدارة المستخدمين أو منح الصلاحيات.</p>'; return; }
+  const fullMgr=fullUserManager(), myCeiling=grantablePerms(currentProfile);
   if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
     supervisors=data||[]; profilesAll=supervisors; }
   let schoolMap={};
   try{ const {data:as}=await sb.from("supervisor_schools").select("*");
     (as||[]).forEach(a=>{(schoolMap[a.supervisor_id]=schoolMap[a.supervisor_id]||[]).push(a.school_name||a.school_key);}); }catch(_){}
-  const seniors=supervisors.filter(p=>p.role==="senior"||p.role==="admin");
-  const list=supervisors.filter(pr=>
-    (!userFilter.q||JSON.stringify([pr.full_name,pr.email,pr.phone]).toLowerCase().includes(userFilter.q.toLowerCase()))
+  const seniors=supervisors.filter(p=>p.role==="senior"||p.role==="department_head"||p.role==="admin");
+  const list=supervisors.filter(pr=>(fullMgr||pr.role==="supervisor")
+    &&(!userFilter.q||JSON.stringify([pr.full_name,pr.email,pr.phone]).toLowerCase().includes(userFilter.q.toLowerCase()))
     &&(!userFilter.role||pr.role===userFilter.role)
     &&(!userFilter.status||(userFilter.status==="active")===!!pr.is_active));
   $("adminContent").innerHTML='<div class="toolbar"><input type="search" placeholder="بحث بالاسم/البريد/الهاتف..." value="'+esc(userFilter.q)
     +'" oninput="userFilter.q=this.value;renderUsers()" style="flex:1;padding:9px">'
     +'<select onchange="userFilter.role=this.value;renderUsers()"><option value="">كل الأدوار</option>'
-    +["supervisor","senior","admin"].map(r=>'<option value="'+r+'"'+(userFilter.role===r?" selected":"")+">"+roleName(r)+"</option>").join("")+"</select>"
+    +["supervisor","senior","department_head","admin"].map(r=>'<option value="'+r+'"'+(userFilter.role===r?" selected":"")+">"+roleName(r)+"</option>").join("")+"</select>"
     +'<select onchange="userFilter.status=this.value;renderUsers()"><option value="">كل الحالات</option>'
     +'<option value="active"'+(userFilter.status==="active"?" selected":"")+'>نشط</option><option value="off"'+(userFilter.status==="off"?" selected":"")+">موقوف</option></select>"
-    +'<button type="button" onclick="show(\'supervisorsView\');loadSupervisors()">➕ إضافة مستخدم</button>'
-    +'<button type="button" class="secondary" onclick="exportUsersExcel()">📗 تصدير Excel</button>'
+    +(fullMgr?'<button type="button" onclick="show(\'supervisorsView\');loadSupervisors()">➕ إضافة مستخدم</button>'
+    +'<button type="button" class="secondary" onclick="exportUsersExcel()">📗 تصدير Excel</button>':"")
+    +(!fullMgr?'<p class="muted" style="flex:1 1 100%">👑 أنت رئيس قسم: تستطيع منح وسحب صلاحيات المشرفين فقط ضمن الحدود التي حددها الأدمن لك: <b>'+esc(PERMS.filter(([k])=>myCeiling.includes(k)).map(([,l])=>l).join("، ")||"لا صلاحيات قابلة للمنح حاليًا")+'</b>. لا تستطيع تعديل الأدوار أو الحسابات أو صلاحياتك أو صلاحيات الأدمن الرئيسي.</p>':"")
     +(hasPerm("viewPresence")?'<button type="button" class="ghost" onclick="goAdminTab(\'presence\')">🟢 المتصلون وآخر دخول</button>':"")+'</div>'
     +list.map(pr=>{ const self=pr.id===currentUser.id;
       const myVisits=visits.filter(v=>v.supervisor_id===pr.id);
@@ -7165,31 +7175,50 @@ async function renderUsers(){ loadPresence(); if(!hasPerm("manageUsers")){ $("ad
       +'<span class="muted" dir="rtl" style="unicode-bidi:plaintext">'+esc(pr.email)+"</span><span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span>"
       +"</div>"
       +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
-      +'<input id="u_name_'+pr.id+'" value="'+esc(pr.full_name||"")+'" placeholder="الاسم الكامل (يظهر بدل الإيميل)" style="padding:7px">'
-      +'<input id="u_phone_'+pr.id+'" value="'+esc(pr.phone||"")+'" placeholder="الهاتف" dir="rtl" style="padding:7px">'
-      +'<select id="u_role_'+pr.id+'"'+(self?" disabled":"")+">"+["supervisor","senior","admin"].map(r=>'<option value="'+r+'"'+(pr.role===r?" selected":"")+">"+roleName(r)+"</option>").join("")+"</select>"
-      +'<select id="u_lead_'+pr.id+'"><option value="">— بلا مشرف أول —</option>'
+      +'<input id="u_name_'+pr.id+'" '+(fullMgr?"":"disabled ")+'value="'+esc(pr.full_name||"")+'" placeholder="الاسم الكامل (يظهر بدل الإيميل)" style="padding:7px">'
+      +'<input id="u_phone_'+pr.id+'" '+(fullMgr?"":"disabled ")+'value="'+esc(pr.phone||"")+'" placeholder="الهاتف" dir="rtl" style="padding:7px">'
+      +'<select id="u_role_'+pr.id+'"'+(self||!fullMgr?" disabled":"")+">"+["supervisor","senior","department_head","admin"].map(r=>'<option value="'+r+'"'+(pr.role===r?" selected":"")+">"+roleName(r)+"</option>").join("")+"</select>"
+      +'<select id="u_lead_'+pr.id+'"'+(fullMgr?"":" disabled")+' ><option value="">— بلا مشرف أول —</option>'
       +seniors.filter(s=>s.id!==pr.id).map(s=>'<option value="'+s.id+'"'+(pr.team_lead_id===s.id?" selected":"")+">"+esc(displayName(s))+"</option>").join("")+"</select>"
-      +'<input id="u_target_'+pr.id+'" type="number" min="0" value="'+(pr.monthly_target??"")+'" placeholder="هدف شهري" style="width:100px;padding:7px">'
+      +'<input id="u_target_'+pr.id+'" '+(fullMgr?"":"disabled ")+'type="number" min="0" value="'+(pr.monthly_target??"")+'" placeholder="هدف شهري" style="width:100px;padding:7px">'
       +(pr.role!=="supervisor"?'<label style="display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="u_also_'+pr.id+'" '+(pr.also_supervisor?"checked":"")+(lockedMain?" disabled":"")+'> يعمل كمشرف أيضًا (ينشئ زياراته الخاصة)</label>':"")
-      +'<input id="u_schools_'+pr.id+'" value="'+esc((schoolMap[pr.id]||[]).join("، "))+'" placeholder="مدارس مسندة (فاصلة)" style="flex:1;min-width:160px;padding:7px"></div>'
+      +'<input id="u_schools_'+pr.id+'" '+(fullMgr?"":"disabled ")+'value="'+esc((schoolMap[pr.id]||[]).join("، "))+'" placeholder="مدارس مسندة (فاصلة)" style="flex:1;min-width:160px;padding:7px"></div>'
       +'<details style="margin-top:8px"><summary>🔐 الصلاحيات الدقيقة</summary><p class="muted">'+esc(permSummary(pr))+"</p>"
-      +'<div>'+["supervisor","senior","admin"].map(r=>'<button type="button" class="ghost" onclick="applyPermTemplate(\''+pr.id+"','"+r+'\')">قالب '+roleName(r)+"</button>").join(" ")+"</div>"
-      +PERMS.map(([k,l])=>'<label style="display:inline-block;margin:4px 10px"><input type="checkbox" id="perm_'+pr.id+"_"+k+'" '+(p[k]?"checked":"")+"> "+l+"</label>").join("")
+      +(fullMgr?'<div>'+["supervisor","senior","department_head","admin"].map(r=>'<button type="button" class="ghost" onclick="applyPermTemplate(\''+pr.id+"','"+r+'\')">قالب '+roleName(r)+"</button>").join(" ")+"</div>":"")
+      +PERMS.map(([k,l])=>{ const locked=!fullMgr&&!myCeiling.includes(k);
+        return '<label style="display:inline-block;margin:4px 10px'+(locked?";opacity:.55":"")+'"><input type="checkbox" id="perm_'+pr.id+"_"+k+'" '+(p[k]?"checked":"")+(locked?" disabled":"")+"> "+l+(locked?" 🔒":"")+"</label>"; }).join("")
+      +(fullMgr&&(pr.role==="department_head"||p.grantPermissions)
+        ?'<div style="margin-top:10px;border-top:1px dashed var(--border);padding-top:8px"><b>👑 حدود رئيس القسم (يحددها الأدمن):</b>'
+         +'<p class="muted">الصلاحيات التي يستطيع هذا المستخدم منحها وسحبها من المشرفين فقط. إدارة المستخدمين ومنح الصلاحيات وتحرير الإعدادات والنسخ الاحتياطي لا تُفوَّض أبدًا.</p>'
+         +PERMS.filter(([k])=>!NEVER_DELEGABLE.includes(k)).map(([k,l])=>'<label style="display:inline-block;margin:4px 10px"><input type="checkbox" id="grantable_'+pr.id+"_"+k+'" '+(grantablePerms(pr).includes(k)?"checked":"")+"> "+l+"</label>").join("")+"</div>":"")
       +"</details>"
       +(lockedMain?'<p class="muted">🔒 حساب الأدمن الرئيسي محمي: لا يمكن إيقافه أو تخفيض دوره أو تعديل صلاحياته أو إلزام تغيير كلمة مروره أو إرسال رابط استعادة له أو نقل زياراته من أي مستخدم آخر.</p>':"")
       +'<div class="actions" style="justify-content:flex-start">'
-      +'<button type="button" class="secondary" '+(lockedMain?"disabled":"")+' onclick="saveUserRow(\''+pr.id+'\')">💾 حفظ</button>'
-      +(self||lockedMain?"":'<button type="button" class="'+(pr.is_active?"danger":"secondary")+'" onclick="toggleUserActive(\''+pr.id+'\')">'+(pr.is_active?"⛔ إيقاف الحساب":"✅ إعادة تنشيط")+"</button>")
-      +'<button type="button" class="ghost" onclick="sendCredentials(\''+pr.id+'\')">📨 بيانات الدخول / استعادة</button>'
+      +'<button type="button" class="secondary" '+(lockedMain?"disabled":"")+' onclick="saveUserRow(\''+pr.id+'\')">💾 '+(fullMgr?"حفظ":"حفظ الصلاحيات")+'</button>'
+      +(fullMgr&&!(self||lockedMain)?'<button type="button" class="'+(pr.is_active?"danger":"secondary")+'" onclick="toggleUserActive(\''+pr.id+'\')">'+(pr.is_active?"⛔ إيقاف الحساب":"✅ إعادة تنشيط")+"</button>":"")
+      +(fullMgr?'<button type="button" class="ghost" onclick="sendCredentials(\''+pr.id+'\')">📨 بيانات الدخول / استعادة</button>'
       +'<button type="button" class="ghost" '+(lockedMain?"disabled":"")+' onclick="forcePasswordChange(\''+pr.id+'\')">🔑 إلزام تغيير كلمة المرور</button>'
-      +'<button type="button" class="ghost" '+(lockedMain?"disabled":"")+' onclick="transferUserVisits(\''+pr.id+'\')">🔀 نقل زياراته لمستخدم آخر</button>'
+      +'<button type="button" class="ghost" '+(lockedMain?"disabled":"")+' onclick="transferUserVisits(\''+pr.id+'\')">🔀 نقل زياراته لمستخدم آخر</button>':"")
       +"</div></div>"; }).join("");
 }
 function applyPermTemplate(id,role){ const t=PERM_TEMPLATES[role];
   PERMS.forEach(([k])=>{ const el=$("perm_"+id+"_"+k); if(el) el.checked=!!t[k]; });
   toast("طُبّق قالب "+roleName(role)+" — اضغط حفظ لتثبيته."); }
-async function saveUserRow(id){ if(!hasPerm("manageUsers")){ denyPerm(); return; } const pr=supervisors.find(x=>x.id===id); if(!pr||mainAdminGuard(pr,"تعديل بياناته أو صلاحياته")) return;
+async function saveUserRow(id){ if(!(hasPerm("manageUsers")||canGrantPerms())){ denyPerm(); return; } const pr=supervisors.find(x=>x.id===id); if(!pr||mainAdminGuard(pr,"تعديل بياناته أو صلاحياته")) return;
+  if(!fullUserManager()){ /* رئيس قسم: منح/سحب ضمن سقفه فقط، لمشرف غيره */
+    if(id===currentUser.id){ toast("لا تستطيع تعديل صلاحياتك بنفسك.",true); return; }
+    if(pr.role!=="supervisor"){ toast("رئيس القسم يمنح ويسحب صلاحيات المشرفين فقط.",true); return; }
+    const ceiling=grantablePerms(currentProfile), before=userPerms(pr), permissions={...before};
+    PERMS.forEach(([k])=>{ if(ceiling.includes(k)) permissions[k]=!!$("perm_"+id+"_"+k)?.checked; });
+    const granted=ceiling.filter(k=>permissions[k]&&!before[k]), revoked=ceiling.filter(k=>!permissions[k]&&before[k]);
+    const {error}=await sb.from("profiles").update({permissions}).eq("id",id);
+    if(error){ toast("تعذّر الحفظ: "+error.message+" (تأكد من تشغيل step37-department-head.sql)",true); return; }
+    logActivity("permission_grant_update",{email:pr.email,target:displayName(pr),granted,revoked,by_role:currentProfile.role});
+    try{ await sb.from("notifications").insert({user_id:id,actor_id:currentUser.id,actor_name:myDisplayName(),
+      event_type:"permissions_updated",details:{granted,revoked}}); }catch(_){}
+    toast("حُفظت صلاحيات "+displayName(pr)+" ضمن حدودك ✓");
+    const {data}=await sb.from("profiles").select("*").order("created_at"); supervisors=data||[]; profilesAll=supervisors;
+    renderAdmin(); return; }
   const role=$("u_role_"+id).value;
   if(id===currentUser.id&&role!=="admin"){ toast("لا يمكنك تخفيض دورك بنفسك.",true); return; }
   if(pr.role==="admin"&&role!=="admin"&&supervisors.filter(p=>p.role==="admin"&&p.is_active).length<=1){
@@ -7199,12 +7228,18 @@ async function saveUserRow(id){ if(!hasPerm("manageUsers")){ denyPerm(); return;
     team_lead_id:$("u_lead_"+id).value||null,
     monthly_target:$("u_target_"+id).value?parseInt($("u_target_"+id).value,10):null,permissions,
     also_supervisor:pr.role==="supervisor"?false:!!$("u_also_"+id)?.checked};
-  const {error}=await sb.from("profiles").update(patch).eq("id",id);
+  const grantBoxes=PERMS.filter(([k])=>!NEVER_DELEGABLE.includes(k)&&$("grantable_"+id+"_"+k));
+  if(grantBoxes.length) patch.grantable_permissions=grantBoxes.filter(([k])=>$("grantable_"+id+"_"+k).checked).map(([k])=>k);
+  else if(role==="department_head"||permissions.grantPermissions) patch.grantable_permissions=[...DELEGABLE_DEFAULT];
+  let {error}=await sb.from("profiles").update(patch).eq("id",id);
+  if(error&&/grantable_permissions|column/i.test(error.message)){ delete patch.grantable_permissions;
+    ({error}=await sb.from("profiles").update(patch).eq("id",id));
+    if(!error) toast("حُفظت البيانات، لكن حدود رئيس القسم تحتاج تشغيل step37-department-head.sql.",true); }
   if(error){ toast("تعذّر الحفظ: "+error.message+" (تأكد من تشغيل step15)",true); return; }
   const names=[...new Set($("u_schools_"+id).value.split(/[،,]/).map(s=>s.trim()).filter(Boolean))];
   try{ await sb.from("supervisor_schools").delete().eq("supervisor_id",id);
     if(names.length) await sb.from("supervisor_schools").insert(names.map(n=>({supervisor_id:id,school_key:n,school_name:n}))); }catch(_){}
-  logActivity("supervisor_update",{email:pr.email,role,permissions});
+  logActivity("supervisor_update",{email:pr.email,role,permissions,grantable_permissions:patch.grantable_permissions||null});
   toast("حُفظت بيانات وصلاحيات "+displayName(pr)+" ✓");
   const {data}=await sb.from("profiles").select("*").order("created_at"); supervisors=data||[]; profilesAll=supervisors;
   if(id===currentUser.id){ const me=supervisors.find(x=>x.id===id); if(me){ currentProfile=me; refreshUserInfo(); } }
@@ -8006,6 +8041,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-20":["صلاحية رئيس قسم جديدة: دور «رئيس قسم» وصلاحية «منح وسحب صلاحيات المشرفين ضمن حدود الأدمن» في المستخدمون والصلاحيات. الأدمن يحدد لكل رئيس قسم سقف الصلاحيات التي يستطيع منحها وسحبها من المشرفين فقط (حدود رئيس القسم)، وإدارة المستخدمين ومنح الصلاحيات وتحرير الإعدادات والنسخ الاحتياطي لا تُفوَّض أبدًا، فلا يستطيع تجاوز الأدمن الرئيسي ولا تعديل صلاحياته أو أدواره أو حسابات غير المشرفين. كل منح أو سحب يُسجَّل في سجل النشاط ويصل إشعار للمشرف المعني، والإنفاذ في قاعدة البيانات بحارس الملف الشخصي وسياسات RLS. يحتاج تشغيل step37-department-head.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-19":["تفاصيل تقويم الخطة: نقر اليوم أو البند في تقويم الفترة يفتح تفاصيله (المدرسة والتاريخ والمشرف والهدف وحالة البند والخطة)، وإغلاق التفاصيل يرجع لنفس قائمة وتقويم الخطة وموضع التمرير والفلاتر والفترة دون إعادة تحميل أو فقدان موضع."],
   "2026.12.23-18":["إصلاح تناقض حالة الخطة مع تقويم الفترة: صارت حالة الخطة تُشتق من بنود الفترة نفسها التي يعرضها التقويم والقائمة، فتظهر الحالة الحقيقية وعدد البنود إن وُجدت بنود (ولو كانت لخطة شهرية أو فصلية تقع داخل الأسبوع المعروض)، ولا تظهر رسالة «لا توجد خطة بعد» إلا عند خلو الفترة فعلًا."],
  "2026.12.23-17":["صلاحية مستقلة جديدة «حذف أو إلغاء خطط الزيارات» للأدمن أو من تُمنح له: حذف أو إلغاء بند خطة، أو خطة مشرف كاملة، أو خطط عدة مشرفين دفعة واحدة من شاشة خطة الزيارات، مع تأكيد واضح يبيّن العدد والأسماء وسبب اختياري يظهر في سجل النشاط وإشعار للمشرف المعني. الإلغاء يحوّل البنود المخططة والمؤجلة إلى ملغاة دون حذف السجل، والحذف يزيل الخطة وبنودها نهائيًا. الإنفاذ في قاعدة البيانات بسياسات RLS وحارس البنود، ويحتاج تشغيل step36-delete-visit-plan.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
