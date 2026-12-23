@@ -1444,7 +1444,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-38";
+const APP_VERSION="2026.12.23-39";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -9023,6 +9023,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-39":["إصلاح قص بطاقات لوحة المؤشرات الذكية على الجوال: صارت البطاقات عمودًا واحدًا بعرض الشاشة دون تمرير أفقي أو قص، بما فيها متوسط النسبة شهريًا ومقارنة الفصول ومقارنة السنوات، والرسوم والجداول داخلها متناسبة مع عرض البطاقة."],
   "2026.12.23-38":["إصلاح تداخل نصوص أزرار التنقل على الجوال: صارت أزرار التنقل الرئيسي وتبويبات الأدمن ولوحة المؤشرات الذكية بارتفاع مرن موحد الصفوف ونص يلتف كاملًا داخل الزر دون قص أو تداخل، فتظهر «لوحة المؤشرات الذكية» و«البيانات الأساسية» و«استيراد البيانات الأساسية» و«لوحة تحكم الأدمن» كاملة بأبعاد متناسقة."],
   "2026.12.23-37":["التقويم صار محدّثًا بمظهر احترافي موحّد أينما وجد في الموقع: كل حقول التاريخ (الاستمارة والفلاتر والخطة والتوليد وسجل النشاط وغيرها) بجانبها زر «التقويم الميلادي» ونص التاريخ بالعربية، وتقويم فترة الخطة والتقويم الموحد ومعاينة توزيع التوليد بالمظهر الميلادي العربي نفسه بأسماء شهور وأيام عربية وتمييز اليوم وعطلة نهاية الأسبوع."],
   "2026.12.23-36":["إصلاح عدم ظهور مسودة الزيارات وأيقونات حذفها وتعديلها: صارت مسودات خطط الزيارات تظهر دائمًا في بطاقة خاصة بشاشة الخطة ولو كانت بنودها خارج الفترة المعروضة (كمسودة فصلية أثناء عرض أسبوع خالٍ)، بعدد بنودها وتواريخها وحالتها، مع أزرار «عرض بنودها» فتظهر في فترتها وتقويمها وقائمتها، و«تعديل» و«حذف المسودة» بصلاحياتهما. وأضيفت أيقونتا تعديل وحذف على بنود تقويم الفترة نفسها، ورسالة الفترة الخالية توضح وجود مسودات خارجها وعدد بنودها."],
@@ -9284,8 +9285,20 @@ ensureLogoContainers(); renderLogos();
 .proTabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .proTabs button{background:var(--bg);color:var(--text);border:1px solid var(--border)}
 .proTabs button[aria-selected="true"]{background:var(--navy);color:#fff;font-weight:800}
-.proGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.proCard{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px}
+.proGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;min-width:0}
+.proCard{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden}
+.proCard table{width:100%;max-width:100%}
+.proCard svg{max-width:100%}
+@media(max-width:760px){
+ #excellenceView,#excellenceView .card,#proContent{min-width:0;max-width:100%;box-sizing:border-box}
+ .proGrid{grid-template-columns:minmax(0,1fr)!important;width:100%}
+ .proGrid>.proCard,.proGrid>.proWilayat{grid-column:1/-1!important;width:100%;min-width:0}
+ .proCard{padding:12px}
+ .proChart{width:100%;height:auto}
+ .proCard div[style*="overflow-x"]{overflow-x:visible!important;max-width:100%}
+ .proCard table{min-width:0!important;table-layout:fixed}
+ .proCard th,.proCard td{overflow-wrap:anywhere;word-break:break-word}
+}
 .proCard h3{margin-top:0}
 .proResult{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:var(--card);color:var(--text);border:1px solid var(--border);padding:10px 12px;margin:6px 0;border-radius:10px}
 .proResult:hover,.proResult.proSel{border-color:var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.12)}
