@@ -729,6 +729,24 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{opacity:.65}
 @media(max-width:760px){#formFields{gap:var(--space-2)}#formFields>details>.row{padding:var(--space-2)}#formFields .dynCard{margin:var(--space-1) 0}}
 @media print{#formFields>details>.row{padding:8px 0}}
 
+/* تقويم عربي احترافي + معاينة توصيات التحليل الذكي */
+.arCal{width:min(380px,94vw)}
+.arCalHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.arCalHead b{font-size:1.05rem}
+.arCalGrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;direction:rtl}
+.arCalGrid .arCalDow{text-align:center;font-size:.78rem;font-weight:800;color:var(--muted);padding:6px 0}
+.arCalGrid button{min-height:42px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-weight:700}
+.arCalGrid button:hover{border-color:var(--blue)}
+.arCalGrid button.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.arCalGrid button.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
+.arCalGrid .arCalBlank{visibility:hidden}
+.arDateTxt{display:block;font-size:.82rem;color:var(--muted);margin-top:4px}
+.aiRecRow{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--border);border-radius:14px;margin:8px 0;background:var(--card)}
+.aiRecRow input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;margin-top:6px}
+.aiRecRow .aiRecMain{flex:1;min-width:0;display:grid;gap:8px}
+.aiRecMeta{display:flex;gap:8px;flex-wrap:wrap}
+.aiRecMeta label{flex:1 1 180px;display:grid;gap:4px;font-size:.85rem;font-weight:700}
+@media print{.arCal,.aiRecRow input[type=checkbox]{display:none!important}}
 /* أزرار تنقل السابق/التالي في نهاية كل قسم */
 .secFootNav{display:flex;justify-content:space-between;gap:10px;padding:14px;border-top:1px dashed var(--border);margin-top:6px}
 .secFootNav button{min-height:48px;padding:10px 22px;font-size:1rem;font-weight:800;border-radius:14px;display:inline-flex;align-items:center;gap:8px}
@@ -1293,7 +1311,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-32";
+const APP_VERSION="2026.12.23-33";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1601,12 +1619,12 @@ function buildForm(){
   });
   html += `<details open id="sec_recs"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+1}</span><span class="secTitle">خطة المتابعة والتوصيات</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير خطة المتابعة فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports('recs')">🖨️ تقرير القسم</button></summary>
     <div id="recRows"></div>
-    <div class="actions no-print" style="justify-content:flex-start;padding-inline:14px"><button type="button" class="secondary" onclick="addRec()">➕ إضافة توصية</button></div>
+    <div class="actions no-print" style="justify-content:flex-start;padding-inline:14px"><button type="button" class="secondary" onclick="addRec()">➕ إضافة توصية</button><button type="button" onclick="openAiRecommendations()">✨ توليد التوصيات بالتحليل الذكي</button><span class="muted">يحلّل البنود والأسباب والنسب محليًا دون إرسال بيانات خارجًا</span></div>
     ${secFootNavHtml("recs",SECTIONS.length,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_final"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+2}</span><span class="secTitle">التوصية الختامية والمتابعة</span></summary>
     <div class="row"><label for="finalRecommendation">التوصية الختامية</label>
     <select id="finalRecommendation"><option value="">— اختر —</option><option>متابعة عادية</option><option>زيارة متابعة قريبة</option><option>دعم وتدريب</option><option>تصعيد للإدارة</option></select></div>
-    <div class="row"><label for="nextVisitDate">تاريخ الزيارة القادمة المقترح</label><input id="nextVisitDate" type="date"></div>
+    <div class="row"><label for="nextVisitDate">تاريخ الزيارة القادمة المقترح</label><span style="display:flex;gap:6px;flex-wrap:wrap"><input id="nextVisitDate" type="date"><button type="button" class="secondary no-print" onclick="openArabicCalendar('nextVisitDate')" aria-label="فتح التقويم الميلادي بواجهة عربية لاختيار تاريخ الزيارة القادمة">📅 التقويم الميلادي</button></span><span class="arDateTxt" id="nextVisitDate_ar"></span></div>
     ${secFootNavHtml("final",SECTIONS.length+1,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_attach"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+3}</span><span class="secTitle">مرفقات الشواهد (صور/ملفات)</span></summary>
     <div class="row no-print"><label for="attachInput">إرفاق صورة أو ملف شاهد (حتى 10MB: صور أو PDF)</label>
@@ -2949,7 +2967,7 @@ function recRowHtml(r,i){ r=r||{};
   <div class="dynGrid">
    <div class="dynField full"><label>نص التوصية</label><input id="rec_text_${i}" placeholder="ما المطلوب تنفيذه؟" value="${esc(r.text||"")}"></div>
    <div class="dynField"><label>المسؤول</label><input id="rec_owner_${i}" placeholder="المسؤول عن التنفيذ" value="${esc(r.owner||"")}"></div>
-   <div class="dynField"><label>الموعد النهائي</label><input id="rec_due_${i}" type="date" value="${esc(r.due||"")}"></div>
+   <div class="dynField"><label>الموعد النهائي</label><span style="display:flex;gap:6px"><input id="rec_due_${i}" type="date" value="${esc(r.due||"")}" style="flex:1"><button type="button" class="secondary no-print" onclick="openArabicCalendar('rec_due_${i}')" aria-label="فتح التقويم الميلادي بواجهة عربية لاختيار الموعد النهائي">📅 التقويم الميلادي</button></span><span class="arDateTxt" id="rec_due_${i}_ar"></span></div>
    <div class="dynField"><label>الحالة</label><select id="rec_status_${i}">${["لم تبدأ","جارية","منجزة","متأخرة"].map(s=>`<option ${r.status===s?"selected":""}>${s}</option>`).join("")}</select></div>
   </div></div>`;
 }
@@ -2958,7 +2976,8 @@ function moveRec(i,dir){ const list=collectRecs(); const j=i+dir;
   renderRecs(list); formDirty=true; saveDraft(); }
 function duplicateRec(i){ const list=collectRecs();
   if(list[i]) list.splice(i+1,0,{...list[i]}); renderRecs(list); formDirty=true; saveDraft(); }
-function renderRecs(list){ $("recRows").innerHTML=(list&&list.length?list:[{}]).map(recRowHtml).join(""); }
+function renderRecs(list){ $("recRows").innerHTML=(list&&list.length?list:[{}]).map(recRowHtml).join("");
+  if(typeof refreshArDates==="function") refreshArDates(); }
 function collectRecs(){ const out=[]; document.querySelectorAll("[data-rec]").forEach(row=>{ const i=row.dataset.rec;
   const r={text:$("rec_text_"+i)?.value.trim()||"",owner:$("rec_owner_"+i)?.value.trim()||"",due:$("rec_due_"+i)?.value||"",status:$("rec_status_"+i)?.value||"لم تبدأ"};
   if(r.text) out.push(r); }); return out; }
@@ -4367,6 +4386,144 @@ function updateVisitNumber(){
   const el=$("f_0_1"); if(!el||currentVisit) return; // زيارة قائمة: يبقى رقمها
   el.value=computeVisitNumber();
 }
+
+/* ===== تقويم عربي احترافي لاختيار الموعد النهائي ===== */
+const AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+const AR_DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+function arDateText(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||"")); if(!m)return "";
+  const d=new Date(+m[1],+m[2]-1,+m[3]);
+  return AR_DAYS[d.getDay()]+"، "+(+m[3])+" "+AR_MONTHS[+m[2]-1]+" "+m[1]; }
+function refreshArDates(){ document.querySelectorAll('input[type="date"][id]').forEach(inp=>{
+  const sp=$(inp.id+"_ar"); if(sp) sp.textContent=inp.value?arDateText(inp.value):""; }); }
+document.addEventListener("change",e=>{ if(e.target.type==="date") refreshArDates(); });
+let arCalState=null;
+window.openArabicCalendar=function(inputId){
+  const inp=$(inputId); if(!inp)return;
+  const cur=/^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value||"");
+  const base=cur?new Date(+cur[1],+cur[2]-1,+cur[3]):new Date();
+  arCalState={inputId,y:base.getFullYear(),m:base.getMonth(),sel:inp.value||""};
+  let ov=$("arCalModal");
+  if(!ov){ ov=document.createElement("div"); ov.id="arCalModal"; ov.className="modalOverlay hidden";
+    ov.addEventListener("click",e=>{ if(e.target===ov)closeArabicCalendar(); }); document.body.appendChild(ov); }
+  renderArabicCalendar(); ov.classList.remove("hidden");
+  ov.querySelector(".arCalGrid button.sel,.arCalGrid button.today,.arCalGrid button:not(.arCalBlank)")?.focus();
+};
+function closeArabicCalendar(){ const ov=$("arCalModal"); if(ov)ov.classList.add("hidden");
+  if(arCalState) $(arCalState.inputId)?.focus(); }
+window.closeArabicCalendar=closeArabicCalendar;
+window.arCalMove=function(dir){ if(!arCalState)return;
+  arCalState.m+=dir; if(arCalState.m<0){arCalState.m=11;arCalState.y--;}
+  if(arCalState.m>11){arCalState.m=0;arCalState.y++;} renderArabicCalendar(); };
+window.arCalPick=function(iso){ if(!arCalState)return; const inp=$(arCalState.inputId); if(!inp)return;
+  inp.value=iso; inp.dispatchEvent(new Event("change",{bubbles:true}));
+  formDirty=true; if(typeof saveDraft==="function")saveDraft();
+  refreshArDates(); closeArabicCalendar(); };
+function renderArabicCalendar(){ const ov=$("arCalModal"); if(!ov||!arCalState)return;
+  const {y,m,sel}=arCalState, first=new Date(y,m,1), days=new Date(y,m+1,0).getDate();
+  const today=new Date(), todayIso=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0")+"-"+String(today.getDate()).padStart(2,"0");
+  let cells=AR_DAYS.map(d=>'<span class="arCalDow">'+d+'</span>').join("");
+  for(let i=0;i<first.getDay();i++) cells+='<span class="arCalBlank"></span>';
+  for(let d=1;d<=days;d++){ const iso=y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+    cells+='<button type="button" class="'+(iso===sel?"sel":"")+(iso===todayIso?" today":"")
+      +'" onclick="arCalPick(\''+iso+'\')" aria-label="'+esc(arDateText(iso))+'" aria-pressed="'+(iso===sel)+'">'+d+'</button>'; }
+  ov.innerHTML='<div class="modalBox arCal" role="dialog" aria-modal="true" aria-label="التقويم الميلادي بواجهة عربية">'
+    +'<div class="arCalHead"><button type="button" class="ghost" onclick="arCalMove(-1)" aria-label="الشهر السابق">› السابق</button>'
+    +'<b>'+AR_MONTHS[m]+' '+y+' م</b>'
+    +'<button type="button" class="ghost" onclick="arCalMove(1)" aria-label="الشهر التالي">التالي ‹</button></div>'
+    +'<div class="arCalGrid" dir="rtl">'+cells+'</div>'
+    +'<div class="actions" style="margin-top:12px"><button type="button" class="secondary" onclick="arCalPick(\''+todayIso+'\')">اليوم: '+esc(arDateText(todayIso))+'</button>'
+    +'<button type="button" class="ghost" onclick="arCalPick(\'\')">مسح التاريخ</button>'
+    +'<button type="button" class="ghost" onclick="closeArabicCalendar()">إغلاق</button></div></div>';
+}
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&arCalState&&!$("arCalModal")?.classList.contains("hidden"))closeArabicCalendar(); });
+
+/* ===== توليد التوصيات بالذكاء الاصطناعي من التحليل الذكي للاستمارة (محليًا) ===== */
+function aiRecAction(label,reason,val){
+  const r=String(reason||"");
+  const rules=[[/تدريب|تأهيل/,"تنفيذ برنامج تدريبي موثّق لمعالجة: "],
+    [/أجهزة|بنية/,"حصر الاحتياج من الأجهزة والبنية ورفع طلب توفير/استبدال لمعالجة: "],
+    [/شبكة|إنترنت/,"متابعة ضعف الشبكة/الإنترنت مع الجهة المختصة حتى الاستقرار، لمعالجة: "],
+    [/بيانات|محدثة|أخطاء|نقص في بيانات/,"استكمال البيانات وتحديثها والتحقق من صحتها لمعالجة: "],
+    [/صلاحيات|حسابات/,"تفعيل الحسابات والصلاحيات اللازمة لمعالجة: "],
+    [/صيانة|عطل|بلاغ/,"إغلاق بلاغات الصيانة والأعطال ومتابعتها لمعالجة: "],
+    [/كادر|ضغط عمل/,"إعادة توزيع المهام وتخفيف ضغط العمل لمعالجة: "],
+    [/خطة|تقارير|تأخر إعداد/,"استكمال الخطة/التقارير واعتمادها ورفعها في موعدها لمعالجة: "],
+    [/جدول/,"استكمال إعداد الجدول المدرسي وتصديره للبوابة ومعالجة تعارضاته: "],
+    [/تواصل|توعية|مجتمع/,"تنفيذ خطة توعية وتواصل موثّقة لمعالجة: "],
+    [/حضور|انضباط|قرارات|تعاميم/,"متابعة الالتزام والانضباط وتنفيذ القرارات والتعاميم في: "],
+    [/أدلة|شواهد/,"توثيق الأدلة والشواهد الدالة على تنفيذ: "]];
+  for(const [re,pre] of rules) if(re.test(r)||re.test(label)) return pre+"«"+label+"»";
+  return (val==="لا"?"البدء فورًا في تفعيل: ":"استكمال تفعيل: ")+"«"+label+"»";
+}
+function aiRecommendations(){
+  const data=collectForm(), s=score(), secs=sectionPcts(data);
+  const base=/^\d{4}-\d{2}-\d{2}$/.test(data.f_0_2||"")?new Date(data.f_0_2+"T00:00:00"):new Date();
+  const dueIn=days=>{ const d=new Date(base); d.setDate(d.getDate()+days);
+    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+  const ownerDefault=currentVisitType==="school"?(data.f_2_0||"مسؤول الأنظمة / منسق البوابة")
+    :(data.f_2_0||"أخصائي الأنظمة المدرسية");
+  const weak=[];
+  SECTIONS.forEach((sec,si)=>sec[1].forEach((it,ii)=>{ if(it[2]?.disabled)return;
+    const val=data["f_"+si+"_"+ii];
+    if(!needsReason(it[1],val))return;
+    const reason=reasonText(itemReason(data,si,ii));
+    const principal=it[2]?.principal!==undefined?it[2].principal
+      :(PRINCIPAL_ITEMS.has(si+"_"+ii)||PRINCIPAL_SECTIONS.has(si));
+    weak.push({label:it[0],val,reason,sec:sec[0],secPct:secs[si],
+      text:aiRecAction(it[0],reason,val)+(reason?" (السبب المرصود: "+reason+")":"")
+        +"، والتحقق من الإغلاق في الزيارة القادمة.",
+      owner:principal?"مدير المدرسة":ownerDefault,
+      due:dueIn(val==="لا"?14:30),status:"لم تبدأ",
+      prio:(val==="لا"?0:1)*1000+(secs[si]??100)}); }));
+  weak.sort((a,b)=>a.prio-b.prio);
+  const out=weak.slice(0,8).map(({text,owner,due,status,sec,val})=>({text,owner,due,status,
+    why:"قسم "+sec+" — البند «"+val+"»"}));
+  if(!out.length) out.push({text:"المحافظة على مستوى التفعيل الحالي ومواصلة التطوير، مع توثيق الأدلة والشواهد أولًا بأول.",
+    owner:ownerDefault,due:dueIn(30),status:"لم تبدأ",why:"لا بنود ضعيفة مرصودة"});
+  if(s.cnt&&s.pct<70) out.push({text:"زيارة متابعة قريبة للتحقق من تنفيذ التوصيات وإغلاق أسباب عدم التفعيل الكامل (النتيجة الحالية "+s.pct+"%).",
+    owner:"المشرف القائم بالزيارة",due:dueIn(14),status:"لم تبدأ",why:"النتيجة العامة دون 70%"});
+  const existing=new Set(collectRecs().map(r=>r.text));
+  return out.filter(r=>!existing.has(r.text));
+}
+window.openAiRecommendations=function(){
+  if(readOnly){ toast("الزيارة مقفلة للقراءة فقط.",true); return; }
+  const s=score();
+  if(!s.cnt){ toast("عبّئ بعض بنود التقييم أولًا ليُبنى توليد التوصيات على التحليل.",true); return; }
+  const recs=aiRecommendations();
+  let ov=$("aiRecModal");
+  if(!ov){ ov=document.createElement("div"); ov.id="aiRecModal"; ov.className="modalOverlay hidden";
+    ov.addEventListener("click",e=>{ if(e.target===ov)ov.classList.add("hidden"); }); document.body.appendChild(ov); }
+  window._aiRecs=recs;
+  ov.innerHTML='<div class="modalBox" role="dialog" aria-modal="true" aria-label="توصيات مولّدة بالتحليل الذكي" style="width:min(920px,98vw);max-width:98vw">'
+    +'<h3 style="margin-top:0">✨ توصيات مولّدة بالذكاء الاصطناعي من تحليل الاستمارة</h3>'
+    +'<p class="muted">حُلّلت البنود وأسباب عدم التفعيل ونسب الأقسام محليًا داخل المتصفح دون إرسال أي بيانات خارجًا. راجع واختر وعدّل قبل الإدراج؛ الموعد النهائي يُختار بالتقويم الميلادي بواجهة عربية.</p>'
+    +(recs.length?recs.map((r,i)=>'<div class="aiRecRow"><input type="checkbox" id="aiRecChk_'+i+'" checked aria-label="اختيار التوصية '+(i+1)+'">'
+      +'<div class="aiRecMain"><span class="muted">'+esc(r.why||"")+'</span>'
+      +'<input id="aiRecText_'+i+'" value="'+esc(r.text)+'" aria-label="نص التوصية">'
+      +'<div class="aiRecMeta"><label>المسؤول<input id="aiRecOwner_'+i+'" value="'+esc(r.owner)+'"></label>'
+      +'<label>الموعد النهائي<span style="display:flex;gap:6px"><input id="aiRecDue_'+i+'" type="date" value="'+esc(r.due)+'" style="flex:1">'
+      +'<button type="button" class="secondary" onclick="openArabicCalendar(\'aiRecDue_'+i+'\')">📅 التقويم الميلادي</button></span>'
+      +'<span class="arDateTxt" id="aiRecDue_'+i+'_ar"></span></label></div></div></div>').join("")
+      :'<div class="emptyState">لا توصيات جديدة؛ التوصيات المقترحة مدرجة أصلًا في خطة المتابعة.</div>')
+    +'<div class="actions"><button type="button" onclick="insertAiRecommendations()">إدراج التوصيات المختارة</button>'
+    +'<button type="button" class="ghost" onclick="document.getElementById(\'aiRecModal\').classList.add(\'hidden\')">إلغاء</button></div></div>';
+  ov.classList.remove("hidden"); refreshArDates();
+};
+window.insertAiRecommendations=function(){
+  const recs=window._aiRecs||[], chosen=[];
+  recs.forEach((r,i)=>{ if(!$("aiRecChk_"+i)?.checked)return;
+    const text=($("aiRecText_"+i)?.value||"").trim(); if(!text)return;
+    chosen.push({text,owner:($("aiRecOwner_"+i)?.value||"").trim(),
+      due:$("aiRecDue_"+i)?.value||"",status:"لم تبدأ"}); });
+  if(!chosen.length){ toast("اختر توصية واحدة على الأقل للإدراج.",true); return; }
+  const cur=collectRecs(), have=new Set(cur.map(r=>r.text));
+  chosen.forEach(r=>{ if(!have.has(r.text))cur.push(r); });
+  renderRecs(cur); formDirty=true; saveDraft();
+  $("aiRecModal")?.classList.add("hidden");
+  $("sec_recs")?.scrollIntoView({behavior:"smooth",block:"start"});
+  toast("أُدرجت "+chosen.length+" توصية مولّدة بالتحليل الذكي ✓ يمكنك تعديلها.");
+};
+
 /* تحليل ذكي لملاحظات المشرف */
 function smartNotesText(){
   const s=score(); if(!s.cnt) return "";
@@ -8588,6 +8745,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-33":["توليد التوصيات بالذكاء الاصطناعي من التحليل الذكي للاستمارة: زر «توليد التوصيات بالتحليل الذكي» في خطة المتابعة يحلّل بنود الاستمارة وأسباب عدم التفعيل ونسب الأقسام محليًا داخل المتصفح دون إرسال أي بيانات خارجًا، ويقترح توصيات مرتبة بالأولوية (بنود «لا» ثم «جزئيًا» وأضعف الأقسام) بمسؤول وموعد نهائي مقترحين، مع معاينة واختيار وتعديل قبل الإدراج. وتقويم ميلادي معتمد بشكل احترافي وواجهة عربية لاختيار الموعد النهائي وتاريخ الزيارة القادمة بأسماء شهور وأيام عربية واتجاه صحيح من اليمين لليسار، مع عرض التاريخ المختار بالعربية."],
   "2026.12.23-32":["أسباب عدم التفعيل الكامل صارت مولّدة بحسب نوع البند وقسمه: عند اختيار «جزئيًا» أو «لا» تظهر عبارات مقترحة مخصصة لقسم البند ونوعه (بنود جزئيًا/بنود نعم-لا) إضافة إلى عبارات عامة، مع خيار «أخرى (إضافة يدوية)» لكتابة سبب خاص. وللأدمن تحكم كامل من لوحة التحكم ← القوائم: إضافة أي عبارة وتعديلها وحذفها وربطها بكل البنود أو بنوع بند أو بقسم محدد، واستعادة العبارات الافتراضية، وتُحفظ في إعدادات النظام فتظهر لكل المستخدمين."],
   "2026.12.23-31":["إصلاح بقاء الإشعارات ظاهرة رغم الاطلاع عليها: صار مركز الإشعارات يعرض إشعاراتك أنت فقط (كان الأدمن يرى إشعارات جميع المستخدمين وسياسة قاعدة البيانات تمنع تعليم إشعارات غيره كمقروءة بصمت فتعود بعد التحديث). فتح الإشعار يعلّمه مقروءًا نهائيًا في قاعدة البيانات مع التحقق من الحفظ وإعادة القراءة، ويشمل كل المكررات المدمجة معه، فيختفي من غير المقروء والشارات ولا يعود بعد تحديث الصفحة أو تسجيل الدخول. التنبيهات المستحقة والمخططة تُعلَّم «تم الاطلاع» عند فتحها فلا تبقى شارتها. وأُضيف في نهاية كل قسم من الاستمارة زرّا «السابق» و«التالي» واضحان للانتقال المتسلسل بتمرير سلس وتركيز، مع تعطيل السابق في القسم الأول والتالي في الأخير."],
   "2026.12.23-30":["تفعيل فرز المدارس حسب جنس الطلبة: صار حقل جنس الطلبة أسفل تصنيف المدرسة مباشرة مع خيار «الكل»، ويعمل فلترًا فعليًا مع الولاية والتصنيف على قائمة المدارس والأخصائيين وعدّادهما، ويُعبَّأ تلقائيًا عند اختيار مدرسة أو أخصائي."],
