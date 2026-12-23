@@ -622,6 +622,29 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 @keyframes presencePulse{70%{box-shadow:0 0 0 7px rgba(26,158,84,0)}100%{box-shadow:0 0 0 0 rgba(26,158,84,0)}}
 @media (prefers-reduced-motion:reduce){.presenceDot.on{animation:none}}
 .presenceBox{font-size:.86em;line-height:1.7}
+
+/* ===== أيقونات وتنقل احترافي موحد RTL ===== */
+#mainNav .navScroll{justify-content:flex-start}
+#mainNav .navScroll button,#adminTabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:44px;height:44px;padding:6px 14px;font-size:.92rem;line-height:1.25;white-space:nowrap;position:relative}
+#mainNav .navScroll button .ic,#adminTabs button .ic,#mainNav .navUser button .ic{
+ width:20px;height:20px;flex:0 0 20px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
+#mainNav .navScroll button .ic svg,#adminTabs button .ic svg,#mainNav .navUser button .ic svg{width:20px;height:20px;display:block}
+#mainNav button.navActive,#adminTabs button.tabActive{background:var(--accent);color:#1a1a1a;font-weight:800;
+ box-shadow:inset 0 -3px 0 rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.14)}
+#adminTabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;overflow:visible;padding-top:8px}
+#adminTabs button{flex:0 1 auto}
+#mainNav{overflow:visible}
+#mainNav .navScroll{overflow:visible;padding-top:8px}
+.navBadge{top:-8px;inset-inline-end:-6px;z-index:2;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+@media(max-width:760px){
+ #mainNav .navScroll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible;padding:8px 0 0}
+ #mainNav .navScroll button{width:100%;min-width:0;height:44px;min-height:44px;padding:4px 8px;font-size:.88rem;white-space:normal;text-align:center}
+ #adminTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #adminTabs button{width:100%;min-width:0;height:44px;min-height:44px;padding:4px 8px;font-size:.88rem;white-space:normal;text-align:center}
+ #mainNav .navScroll button .ic,#adminTabs button .ic{width:19px;height:19px;flex-basis:19px}
+ #mainNav .navScroll button .ic svg,#adminTabs button .ic svg{width:19px;height:19px}
+}
 </style>
 </head>
 <body>
@@ -673,12 +696,12 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <div class="navScroll">
 <button type="button" id="navDashboard" class="secondary">📊 لوحة المؤشرات</button>
 <button type="button" id="navRegistry" class="secondary">🗂️ سجل الزيارات</button>
-<button type="button" id="navPlan" class="secondary" style="position:relative">📅 خطة الزيارات<span id="planBadge" class="navBadge hidden"></span></button>
-<button type="button" id="navExcellence" class="secondary" style="position:relative" onclick="openExcellence()">🌟 مركز التميز</button>
+<button type="button" id="navPlan" class="secondary">📅 خطة الزيارات<span id="planBadge" class="navBadge hidden"></span></button>
 <button type="button" id="navNew">➕ زيارة جديدة</button>
-<button type="button" id="navImport" class="secondary hidden">📥 استيراد البيانات الأساسية</button>
+<button type="button" id="navExcellence" class="secondary" onclick="openExcellence()">🌟 مركز التميز</button>
 <button type="button" id="navSupervisors" class="secondary hidden">👥 إدارة المشرفين</button>
 <button type="button" id="navReference" class="secondary hidden">🏫 البيانات الأساسية</button>
+<button type="button" id="navImport" class="secondary hidden">📥 استيراد البيانات الأساسية</button>
 <button type="button" id="navActivity" class="secondary hidden">🧾 سجل النشاط</button>
 <button type="button" id="navAdmin" class="hidden">🛠️ لوحة تحكم الأدمن</button>
 </div>
@@ -1086,7 +1109,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-6";
+const APP_VERSION="2026.12.23-7";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4279,16 +4302,19 @@ async function saveAppConfig(note){
   applyConfig(); toast("حُفظت الإعدادات وطُبّقت على الجميع ✓ (إصدار "+CONFIG_VERSION+")");
   return true;
 }
-const ADMIN_TABS=[["presence","🟢 المتصلون الآن","viewPresence"],["schools","🏫 ربط المشرف بالمدارس",["linkSupervisorSchools","importSupervisorSchools"]],["users","👥 المستخدمون والصلاحيات","manageUsers"],
- ["structure","🧩 بنود الاستمارة","editConfig"],["appearance","🎨 المظهر","editConfig"],["settings","⚙️ الإعدادات والإلزامية","editConfig"],
- ["trash","🗑️ سلة المحذوفات","trash"],["reference","🏫 نقل/إيقاف البيانات","referenceEdit"],["backup","💾 النسخ الاحتياطي","backup"],
- ["stats","📈 إحصاءات",null],["activity","🧾 سجل النشاط","activityLog"],["lists","📋 القوائم","editConfig"],["notifications","🔔 الإشعارات",null]];
+const ADMIN_TABS=[["presence","🟢 المتصلون الآن","viewPresence"],["users","👥 المستخدمون والصلاحيات","manageUsers"],
+ ["schools","🏫 ربط المشرف بالمدارس",["linkSupervisorSchools","importSupervisorSchools"]],
+ ["structure","🧩 بنود الاستمارة","editConfig"],["appearance","🎨 المظهر","editConfig"],
+ ["settings","⚙️ الإعدادات والإلزامية","editConfig"],["lists","📋 القوائم","editConfig"],
+ ["reference","🗄️ نقل/إيقاف البيانات","referenceEdit"],["stats","📈 إحصاءات",null],
+ ["activity","🧾 سجل النشاط","activityLog"],["notifications","🔔 الإشعارات",null],
+ ["backup","💾 النسخ الاحتياطي","backup"],["trash","🗑️ سلة المحذوفات","trash"]];
 function allowedAdminTabs(){ return ADMIN_TABS.filter(([k,l,perm])=>isAdminUser()||(Array.isArray(perm)?perm.some(x=>hasPerm(x)):(perm&&hasPerm(perm)))); }
 function renderAdmin(){
   const tabs=allowedAdminTabs();
   if(!tabs.length){ $("adminTabs").innerHTML=""; $("adminContent").innerHTML='<p class="error">ليست لديك أي صلاحية في لوحة تحكم الأدمن.</p>'; return; }
   if(!tabs.some(([k])=>k===adminTab)) adminTab=tabs[0][0];
-  $("adminTabs").innerHTML=tabs.map(([k,l])=>'<button type="button" class="'+(adminTab===k?"":"secondary")+'" onclick="adminTab=\''+k+'\';renderAdmin()">'+l+"</button>").join("");
+  $("adminTabs").innerHTML=tabs.map(([k,l])=>'<button type="button" class="'+(adminTab===k?"tabActive":"secondary")+'" aria-current="'+(adminTab===k?"page":"false")+'" onclick="adminTab=\''+k+'\';renderAdmin()">'+l+"</button>").join("");
   ({presence:renderPresence,schools:renderSchoolLinks,users:renderUsers,structure:renderStructureEditor,appearance:renderAppearance,settings:renderSettings,trash:renderTrash,
     reference:renderRefManage,backup:renderBackup,stats:renderStats,activity:renderAdminActivity,
     lists:renderLists,notifications:renderNotifManage}[adminTab]||renderStructureEditor)();
@@ -6847,9 +6873,13 @@ download:'<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/>',
 mega:'<path d="m3 11 14-6v14L3 13zM7 13v6a2 2 0 0 0 4 0v-4.5"/>',
 person:'<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.9-4 3.9-6 7.5-6s6.6 2 7.5 6"/>',
 search:'<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.8-4.8"/>',
-calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'
+calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+presence:'<circle cx="12" cy="12" r="2.4"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.8 4.8a10.2 10.2 0 0 0 0 14.4M19.2 4.8a10.2 10.2 0 0 1 0 14.4"/>',
+puzzle:'<path d="M10 3.5a2.2 2.2 0 1 1 4 0H20v6h-3.5a2.2 2.2 0 1 0 0 4H20v7H4v-7h3.5a2.2 2.2 0 1 0 0-4H4v-6z"/>',
+palette:'<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2s-.6-1.6-.6-2.6c0-1.2 1-2.4 2.6-2.4H18a3 3 0 0 0 3-3c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="10.5" r="1.1"/><circle cx="12" cy="7.5" r="1.1"/><circle cx="16.5" cy="10.5" r="1.1"/>',
+database:'<ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.6 3.6 2.8 8 2.8s8-1.2 8-2.8v-13M4 12c0 1.6 3.6 2.8 8 2.8s8-1.2 8-2.8"/>'
 };
-const MAP={"📋":"clipboard","📊":"chart","🗂️":"folder","🗂":"folder","➕":"plus","📥":"import","👥":"users","🏫":"school","🧾":"list","🛠️":"settings","🛠":"settings","🌙":"moon","☀️":"sun","☀":"sun","💾":"save","🖨️":"print","🖨":"print","📤":"share","📧":"mail","📋":"copy","📄":"file","✅":"check","↩️":"undo","↩":"undo","🔓":"unlock","🔒":"lock","🗑️":"trash","🗑":"trash","🔔":"bell","👑":"crown","🔑":"key","💬":"msg","🧹":"refresh","✨":"spark","♿":"access","⛶":"expand","🚪":"logout","⚠️":"alert","⚠":"alert","ℹ️":"info","👁️":"eye","👁":"eye","✏️":"edit","✏":"edit","❌":"x","⬇️":"download","⬇":"download","📢":"mega","👤":"person","🔍":"search","📅":"calendar","📈":"chart","📉":"chart","🎯":"check","⭐":"spark","🔄":"refresh","📝":"edit","📁":"folder","⚙️":"settings","⚙":"settings"};
+const MAP={"📋":"clipboard","📊":"chart","🗂️":"folder","🗂":"folder","➕":"plus","📥":"import","👥":"users","🏫":"school","🧾":"list","🛠️":"settings","🛠":"settings","🌙":"moon","☀️":"sun","☀":"sun","💾":"save","🖨️":"print","🖨":"print","📤":"share","📧":"mail","📋":"copy","📄":"file","✅":"check","↩️":"undo","↩":"undo","🔓":"unlock","🔒":"lock","🗑️":"trash","🗑":"trash","🔔":"bell","👑":"crown","🔑":"key","💬":"msg","🧹":"refresh","✨":"spark","♿":"access","⛶":"expand","🚪":"logout","⚠️":"alert","⚠":"alert","ℹ️":"info","👁️":"eye","👁":"eye","✏️":"edit","✏":"edit","❌":"x","⬇️":"download","⬇":"download","📢":"mega","👤":"person","🔍":"search","📅":"calendar","🌟":"spark","🟢":"presence","🧩":"puzzle","🎨":"palette","🗄️":"database","🗄":"database","📈":"chart","📉":"chart","🎯":"check","⭐":"spark","🔄":"refresh","📝":"edit","📁":"folder","⚙️":"settings","⚙":"settings"};
 function svg(name){return '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+P[name]+'</svg></span>';}
 const EMOJI_RE=new RegExp(Object.keys(MAP).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|"),"g");
 let iconizing=false;
@@ -7549,6 +7579,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-7":["إعادة ترتيب الأيقونات بشكل احترافي مماثل للمواقع العالمية الحديثة مع الحفاظ على النسق من اليمين إلى اليسار: أيقونات SVG موحدة الحجم والموضع في التنقل الرئيسي وتبويبات لوحة الأدمن بدل الإيموجي المتبقي، ترتيب منطقي يبدأ بلوحة المؤشرات وسجل الزيارات والخطة ثم زيارة جديدة، أبعاد أزرار متناسقة وحالة نشطة واضحة وشارات غير مقصوصة وتجاوب جوال دون كسر الأبعاد."],
  "2026.12.23-6":["تحديث المتصلين صار لحظيًا وتلقائيًا: اشتراك Supabase Realtime على جدول الحضور يحدّث تبويب المتصلين الآن وشارات الحضور وآخر تسجيل دخول فورًا دون زر تحديث، ونبض الحضور كل 20 ثانية. إن تعذر Realtime يعمل بديل تلقائي كل 10 ثوانٍ مع إعادة محاولة الاشتراك. يحتاج تشغيل step33-presence-realtime.sql مرة واحدة لتفعيل Realtime على جدول الحضور."],
  "2026.12.23-5":["إصلاح تبويب المتصلون الآن: كان يقول إن حالة الاتصال غير مفعلة رغم تشغيل step31 بنجاح، لأن منح قراءة جدول الحضور كان ناقصًا في قاعدة البيانات. صارت الواجهة تميّز سبب الخطأ وتعرضه بدقة، وزر «تحديث الآن» يرسل نبض حضور ويعيد فحص الجدول فعلًا مع إعادة محاولة قصيرة. يحتاج تشغيل step32-presence-grant.sql مرة واحدة لإضافة منح القراءة."],
  "2026.12.23-4":["حضور المستخدمين للأدمن أو من تُمنح له صلاحية معرفة المتصلين: حالة متصل الآن أو غير متصل بنبض حضور كل 45 ثانية، وآخر تسجيل دخول وآخر نشاط وآخر ظهور لكل مستخدم، في تبويب المتصلون الآن بلوحة الأدمن وبطاقات المستخدمين وجدول إدارة المشرفين، بتحديث دوري كل 30 ثانية دون مقاطعة التحرير. يحتاج تشغيل step31-presence.sql مرة واحدة."],
