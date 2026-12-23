@@ -1250,9 +1250,50 @@ const PRINCIPAL_ITEMS = new Set(["5_0","5_2","6_4","8_6"]);
 const PRINCIPAL_BADGE = '<span class="badge">👤 يُسأل عنه مدير المدرسة</span>';
 const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","نقص تدريب","ضغط عمل/نقص كادر","بيانات غير محدثة من المدرسة","عطل/صيانة جارية","صلاحيات/حسابات","أخرى"];
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
+/* عبارات أسباب عدم التفعيل الكامل: مولّدة بحسب قسم البند ونوعه،
+   وللأدمن تحكم كامل بها من القوائم (إضافة/تعديل/حذف/ربط) وتُحفظ لكل المستخدمين.
+   scope: all=كل البنود، duty=بنود جزئيًا، check=بنود نعم/لا، أو عنوان قسم محدد. */
+const DEFAULT_REASON_PHRASES=[
+ {text:"نقص أجهزة/بنية تحتية",scope:"all"},{text:"ضعف شبكة/إنترنت",scope:"all"},
+ {text:"نقص تدريب/تأهيل",scope:"all"},{text:"ضغط عمل/نقص كادر",scope:"all"},
+ {text:"بيانات غير محدثة من المدرسة",scope:"all"},{text:"عطل/صيانة جارية",scope:"all"},
+ {text:"صلاحيات/حسابات غير مفعّلة",scope:"all"},{text:"لم يُستكمل التنفيذ بعد",scope:"duty"},
+ {text:"يُنفَّذ بصورة متقطعة غير منتظمة",scope:"duty"},{text:"غير منفذ إطلاقًا",scope:"check"},
+ {text:"لا توجد أدلة/شواهد على التنفيذ",scope:"check"},
+ {text:"ضعف متابعة الحضور والانضباط",scope:"الالتزام المهني والسلوكي"},
+ {text:"تأخر في تنفيذ القرارات والتعاميم",scope:"الالتزام المهني والسلوكي"},
+ {text:"الخطة غير مكتملة أو غير محدثة",scope:"التخطيط والتقارير"},
+ {text:"تأخر إعداد التقارير ورفعها",scope:"التخطيط والتقارير"},
+ {text:"تأخر إدخال البيانات وتحديثها في الأنظمة",scope:"إدارة الأنظمة والبيانات المحوسبة"},
+ {text:"أخطاء/نقص في بيانات العاملين أو الطلبة",scope:"إدارة الأنظمة والبيانات المحوسبة"},
+ {text:"لم تُنفذ برامج توعية/تدريب كافية",scope:"التوعية والتدريب والتواصل المجتمعي"},
+ {text:"ضعف التواصل مع أولياء الأمور والمجتمع",scope:"التوعية والتدريب والتواصل المجتمعي"},
+ {text:"ضعف المشاركة في اللجان والاجتماعات",scope:"المشاركة المؤسسية"},
+ {text:"تأخر إعداد الجدول أو تصديره للبوابة",scope:"الجدول المدرسي"},
+ {text:"تعارضات/أخطاء في أنصبة المعلمين بالجدول",scope:"الجدول المدرسي"},
+ {text:"أجهزة غير كافية أو غير صالحة",scope:"البنية الأساسية للتقنية في المدرسة"},
+ {text:"لا توجد آلية صيانة ودعم فني واضحة",scope:"البنية الأساسية للتقنية في المدرسة"},
+ {text:"بيانات الطلبة/الموظفين في البوابة غير مكتملة",scope:"متابعة وتحديث بيانات الطلبة والموظفين في البوابة التعليمية"},
+ {text:"تأخر رصد الغياب أو إدخال الدرجات",scope:"متابعة وتحديث بيانات الطلبة والموظفين في البوابة التعليمية"},
+ {text:"الجدول غير مُدخل أو غير مُصدَّر للبوابة",scope:"الجدول المدرسي للتعليم الأساسي في البوابة والأنظمة الإلكترونية"},
+ {text:"لا توجد خطة إنماء مهني منفذة وموثقة",scope:"الإنماء المهني في التقنية والبوابة التعليمية"},
+ {text:"فروق بين أعداد البوابة والواقع الفعلي",scope:"مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي"},
+ {text:"ضعف تفعيل المراسلات والبريد الإلكتروني",scope:"إدارة البوابة والمراسلات الإلكترونية"}];
+function reasonPhrases(){ const list=(typeof APP_CONFIG!=="undefined")?APP_CONFIG.lists?.reasonPhrases:null;
+  return Array.isArray(list)?list:DEFAULT_REASON_PHRASES; }
+function reasonsForItem(si,type){
+  const secTitle=(typeof SECTIONS!=="undefined"&&SECTIONS[si])?SECTIONS[si][0]:"";
+  const out=[];
+  reasonPhrases().forEach(r=>{ const t=String(r?.text||"").trim(),sc=String(r?.scope||"all");
+    if(t&&(sc==="all"||sc===type||sc===secTitle)&&!out.includes(t))out.push(t); });
+  return out;
+}
+function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim(),
+    txt=($("reasonText_"+key)?.value||"").trim();
+  return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-31";
+const APP_VERSION="2026.12.23-32";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1465,8 +1506,8 @@ function fieldHtml(si, ii, label, type){
   if(!scored) return wrap(segHtml(id,(OPTS[type]||[""]).filter(Boolean)));
   return `<div class="row field-wide" id="row_${key}"><label for="${id}">${esc(label)}${badge}<span class="badge reasonBadge hidden" id="reasonBadge_${key}">⚠️ يحتاج سببًا</span></label>${segHtml(id,(OPTS[type]||[""]).filter(Boolean),"scored",type)}</div>`
    +`<div class="reasonBox hidden" id="reason_${key}"><label for="reasonCat_${key}">سبب عدم التفعيل الكامل <span aria-hidden="true">*</span></label>`
-   +`<select id="reasonCat_${key}" aria-label="تصنيف سبب عدم التفعيل الكامل">${optionsHtml(["",...REASON_CATS],"— اختر السبب —")}</select>`
-   +`<input id="reasonText_${key}" placeholder="وضّح السبب (إلزامي عند الحفظ)" aria-label="توضيح سبب عدم التفعيل الكامل"></div>`;
+   +`<select id="reasonCat_${key}" aria-label="سبب عدم التفعيل الكامل">${optionsHtml(["",...reasonsForItem(si,type),"أخرى (إضافة يدوية)"],"— اختر سببًا مقترحًا بحسب نوع البند —")}</select>`
+   +`<input id="reasonText_${key}" placeholder="إضافة يدوية/توضيح إضافي (إلزامي عند اختيار أخرى)" aria-label="إضافة يدوية لسبب عدم التفعيل الكامل"></div>`;
 }
 function comboHtml(id,kind,placeholder){
   return `<span class="combo" data-combo="${kind}"><input id="${id}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${kind}ComboList" aria-autocomplete="list" placeholder="${placeholder}">`
@@ -1943,7 +1984,7 @@ function recalc(){
     if(!box) return;
     const need=needsReason(sel.dataset.kind,sel.value);
     box.classList.toggle("hidden",!need);
-    const filled=!!($("reasonCat_"+key)?.value||"").trim()&&!!($("reasonText_"+key)?.value||"").trim();
+    const filled=reasonFilledKey(key);
     if(badgeEl) badgeEl.classList.toggle("hidden",!(need&&!filled));
     box.style.borderTopColor=need&&!filled?"#d9534f":"";
   });
@@ -1956,7 +1997,7 @@ function recalc(){
     let missingReasons=0;
     det.querySelectorAll("select.scored").forEach(sel=>{ if(!needsReason(sel.dataset.kind,sel.value)) return;
       const k=sel.id.replace("f_","");
-      if(!($("reasonCat_"+k)?.value||"").trim()||!($("reasonText_"+k)?.value||"").trim()) missingReasons++; });
+      if(!reasonFilledKey(k)) missingReasons++; });
     const visFields=[...det.querySelectorAll("input,select,textarea")].filter(e=>e.type!=="hidden"&&e.offsetParent!==null);
     const doneF=visFields.filter(e=>String(e.value||"").trim()!=="").length;
     const comp=visFields.length?Math.round(doneF/visFields.length*100):100;
@@ -2217,7 +2258,8 @@ function missingReasons(data){
   SECTIONS.forEach((sec,si)=>sec[1].forEach((it,ii)=>{ if(it[2]?.disabled) return;
     if(!needsReason(it[1],data["f_"+si+"_"+ii])) return;
     const r=itemReason(data,si,ii);
-    if(!String(r?.cat||"").trim()||!String(r?.text||"").trim()) out.push({key:si+"_"+ii,label:it[0]}); }));
+    const cat=String(r?.cat||"").trim();
+    if(!cat||(cat.startsWith("أخرى")&&!String(r?.text||"").trim())) out.push({key:si+"_"+ii,label:it[0]}); }));
   return out;
 }
 async function saveVisit(){
@@ -2953,7 +2995,9 @@ function applyForm(data){
     if(el.id&&data[el.id]!==undefined&&el.type!=="file") el.value=data[el.id]; });
   if($("specialistEmail")) $("specialistEmail").value=data.specialist_email||"";
   if($("specialistPhone")) $("specialistPhone").value=data.specialist_phone||"";
-  Object.entries(data.item_reasons||{}).forEach(([k,r])=>{ if($("reasonCat_"+k)) $("reasonCat_"+k).value=r?.cat||"";
+  Object.entries(data.item_reasons||{}).forEach(([k,r])=>{ const sel=$("reasonCat_"+k);
+    if(sel){ if(r?.cat&&![...sel.options].some(o=>o.value===r.cat)){ const o=document.createElement("option"); o.value=r.cat; o.textContent=r.cat; sel.appendChild(o); }
+      sel.value=r?.cat||""; }
     if($("reasonText_"+k)) $("reasonText_"+k).value=r?.text||""; });
   document.querySelectorAll("[data-evidence]").forEach(el=>el.value=(data.evidence||{})[el.dataset.evidence]||"");
   if($("finalRecommendation")) $("finalRecommendation").value=data.final_recommendation||"";
@@ -5028,18 +5072,48 @@ function exportActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; }
 }
 
 /* ---- القوائم ---- */
+function reasonScopeOptions(sel){
+  const secs=[...new Set([...(APP_CONFIG.sections||DEFAULT_SECTIONS),...(APP_CONFIG.sectionsPrivate||DEFAULT_PRIVATE_SECTIONS)]
+    .filter(sec=>sec[1].some(it=>it[1]==="duty"||it[1]==="check")).map(sec=>sec[0]))];
+  const opts=[["all","كل البنود"],["duty","بنود «جزئيًا» فقط"],["check","بنود «نعم/لا» فقط"],
+    ...secs.map(t=>[t,"قسم: "+t])];
+  return opts.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===sel?" selected":"")+'>'+esc(l)+'</option>').join("");
+}
+function reasonPhraseRow(r){
+  return '<div class="reasonPhraseRow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0">'
+    +'<input class="rpText" style="flex:2 1 260px" value="'+esc(r?.text||"")+'" placeholder="عبارة السبب" aria-label="عبارة السبب">'
+    +'<select class="rpScope" style="flex:1 1 220px" aria-label="ربط العبارة بنوع البند">'+reasonScopeOptions(r?.scope||"all")+'</select>'
+    +'<button type="button" class="danger" onclick="this.closest(\'.reasonPhraseRow\').remove()">حذف</button></div>';
+}
+window.addReasonPhrase=function(){ const box=$("reasonPhrasesBox"); if(!box)return;
+  box.insertAdjacentHTML("beforeend",reasonPhraseRow({text:"",scope:"all"}));
+  box.querySelector(".reasonPhraseRow:last-child .rpText")?.focus(); };
+window.restoreReasonPhrases=function(){ if(!confirm("استعادة عبارات الأسباب الافتراضية؟ ستُستبدل القائمة الحالية عند الحفظ."))return;
+  $("reasonPhrasesBox").innerHTML=DEFAULT_REASON_PHRASES.map(reasonPhraseRow).join(""); };
 function renderLists(){ if(!hasPerm("editConfig")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير القوائم.</p>'; return; }
   $("adminContent").innerHTML='<div class="card">'
   +'<label style="display:block">ولايات محافظة جنوب الباطنة (سطر لكل ولاية)<textarea id="lsWilayats" rows="6" style="width:100%">'+esc(WILAYATS.join("\n"))+"</textarea></label>"
   +'<label style="display:block">برامج التوعية المقترحة (سطر لكل برنامج)<textarea id="lsPrograms" rows="4" style="width:100%">'+esc((APP_CONFIG.lists.awarenessPrograms||[]).join("\n"))+"</textarea></label>"
   +'<label style="display:block">قوالب ملاحظات المشرف (سطر لكل قالب)<textarea id="lsNotes" rows="4" style="width:100%">'+esc((NOTE_TEMPLATES.f_10_0||[]).join("\n"))+"</textarea></label>"
+  +'<h3>💬 عبارات أسباب عدم التفعيل الكامل (عند اختيار جزئيًا/لا)</h3>'
+  +'<p class="muted">تحكم كامل للأدمن: أضف أي عبارة وعدّلها واحذفها، واربطها بكل البنود أو بنوع بند (جزئيًا/نعم-لا) أو بقسم محدد، فتظهر مولّدة بحسب نوع البند وقسمه لكل المستخدمين بعد الحفظ. خيار «أخرى (إضافة يدوية)» يبقى متاحًا دائمًا للمشرف.</p>'
+  +'<div id="reasonPhrasesBox">'+reasonPhrases().map(reasonPhraseRow).join("")+'</div>'
+  +'<div class="actions"><button type="button" class="secondary" onclick="addReasonPhrase()">➕ إضافة عبارة سبب</button>'
+  +'<button type="button" class="ghost" onclick="restoreReasonPhrases()">استعادة العبارات الافتراضية</button></div>'
   +'<div class="actions"><button type="button" onclick="saveLists()">💾 حفظ القوائم</button></div></div>';
 }
 async function saveLists(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
+  APP_CONFIG.lists=APP_CONFIG.lists||{};
   APP_CONFIG.lists.wilayats=$("lsWilayats").value.split("\n").map(x=>x.trim()).filter(Boolean);
   APP_CONFIG.lists.awarenessPrograms=$("lsPrograms").value.split("\n").map(x=>x.trim()).filter(Boolean);
   APP_CONFIG.lists.noteTemplates={f_10_0:$("lsNotes").value.split("\n").map(x=>x.trim()).filter(Boolean)};
-  await saveAppConfig("تحديث القوائم");
+  const seen=new Set();
+  APP_CONFIG.lists.reasonPhrases=[...document.querySelectorAll("#reasonPhrasesBox .reasonPhraseRow")]
+    .map(row=>({text:row.querySelector(".rpText").value.trim(),scope:row.querySelector(".rpScope").value}))
+    .filter(r=>{ if(!r.text)return false; const k=r.scope+"|"+r.text;
+      if(seen.has(k))return false; seen.add(k); return true; });
+  await saveAppConfig("تحديث القوائم وعبارات أسباب عدم التفعيل");
+  buildForm();
 }
 
 /* ---- إدارة الإشعارات ---- */
@@ -8514,6 +8588,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-32":["أسباب عدم التفعيل الكامل صارت مولّدة بحسب نوع البند وقسمه: عند اختيار «جزئيًا» أو «لا» تظهر عبارات مقترحة مخصصة لقسم البند ونوعه (بنود جزئيًا/بنود نعم-لا) إضافة إلى عبارات عامة، مع خيار «أخرى (إضافة يدوية)» لكتابة سبب خاص. وللأدمن تحكم كامل من لوحة التحكم ← القوائم: إضافة أي عبارة وتعديلها وحذفها وربطها بكل البنود أو بنوع بند أو بقسم محدد، واستعادة العبارات الافتراضية، وتُحفظ في إعدادات النظام فتظهر لكل المستخدمين."],
   "2026.12.23-31":["إصلاح بقاء الإشعارات ظاهرة رغم الاطلاع عليها: صار مركز الإشعارات يعرض إشعاراتك أنت فقط (كان الأدمن يرى إشعارات جميع المستخدمين وسياسة قاعدة البيانات تمنع تعليم إشعارات غيره كمقروءة بصمت فتعود بعد التحديث). فتح الإشعار يعلّمه مقروءًا نهائيًا في قاعدة البيانات مع التحقق من الحفظ وإعادة القراءة، ويشمل كل المكررات المدمجة معه، فيختفي من غير المقروء والشارات ولا يعود بعد تحديث الصفحة أو تسجيل الدخول. التنبيهات المستحقة والمخططة تُعلَّم «تم الاطلاع» عند فتحها فلا تبقى شارتها. وأُضيف في نهاية كل قسم من الاستمارة زرّا «السابق» و«التالي» واضحان للانتقال المتسلسل بتمرير سلس وتركيز، مع تعطيل السابق في القسم الأول والتالي في الأخير."],
   "2026.12.23-30":["تفعيل فرز المدارس حسب جنس الطلبة: صار حقل جنس الطلبة أسفل تصنيف المدرسة مباشرة مع خيار «الكل»، ويعمل فلترًا فعليًا مع الولاية والتصنيف على قائمة المدارس والأخصائيين وعدّادهما، ويُعبَّأ تلقائيًا عند اختيار مدرسة أو أخصائي."],
   "2026.12.23-29":["دمج المكرر داخل لوحة المؤشرات الذكية منعًا للازدواجية: حُذفت أيقونة «لوحة المؤشرات» من التنقل الرئيسي وشريط الجوال وصار محتواها (الإحصاءات وتوزيع التقييمات وأضعف المحاور والمقارنات وطباعة الملخص) داخل تبويب «مؤشرات تفاعلية»، وحُذفت أيقونة «سجل النشاط» وصار سجل النشاط والتدقيق كاملًا بفلاتره وتصديره وطباعته داخل تبويب «سجل التدقيق». وحُذفت من لوحة تحكم الأدمن التبويبات المكررة مع محتوى اللوحة (إحصاءات، سجل النشاط، الإشعارات، النسخ الاحتياطي) ودُمج التصدير والاستعادة اليدوية في تبويب «نسخ وتقارير»، فلا يظهر العنصر في مكانين والوصول إليه من تبويبه الواضح في اللوحة. الروابط القديمة للوحة المؤشرات أو سجل النشاط تُحوَّل تلقائيًا للتبويب الصحيح."],
