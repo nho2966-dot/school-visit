@@ -1258,7 +1258,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-23";
+const APP_VERSION="2026.12.23-24";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2703,6 +2703,89 @@ async function logActivity(action,details){ try{ await sb.from("activity_log").i
 function isAdminUser(){ return currentProfile?.role==="admin"; }
 function roleName(r){ return r==="admin"?"مدير":r==="department_head"?"رئيس قسم":r==="senior"?"مشرف أول":"مشرف"; }
 function visitStatus(v){ return v?.status||"draft"; }
+
+/* إشعار عدد بالمدة المتبقية ضمن السماحية — للمشرف صاحبها والأدمن ورئيس القسم */
+function canSeeGrace(ownerId){
+  return !!currentUser&&(ownerId===currentUser.id||isAdminUser()
+    ||currentProfile?.role==="department_head"
+    ||(typeof hasPerm==="function"&&hasPerm("grantPermissions")));
+}
+function fmtRemaining(ms){
+  if(ms<=0) return "انتهت";
+  const d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),
+        mn=Math.floor(ms%3600000/60000),sec=Math.floor(ms%60000/1000);
+  if(d>0) return d+(d===1?" يوم":" أيام")+" و"+h+" ساعة و"+mn+" دقيقة";
+  if(h>0) return h+" ساعة و"+mn+" دقيقة";
+  if(mn>0) return mn+" دقيقة و"+sec+" ثانية";
+  return sec+" ثانية";
+}
+function graceBadgeStyle(ms){
+  if(ms<=0) return "background:#e5e7eb;color:#374151;font-weight:700";
+  if(ms<86400000) return "background:#fee2e2;color:#991b1b;font-weight:800";
+  if(ms<2*86400000) return "background:#fef3c7;color:#92400e;font-weight:800";
+  return "background:#dcfce7;color:#166534;font-weight:700";
+}
+function graceBadgeText(label,untilMs){
+  const ms=untilMs-Date.now();
+  return "⏳ "+label+": "+(ms>0?("متبقٍ "+fmtRemaining(ms)):"انتهت المدة");
+}
+function graceBadgeHtml(label,untilMs,ownerId,key){
+  if(!untilMs||!canSeeGrace(ownerId)) return "";
+  return '<span class="badge" data-grace-until="'+untilMs+'" data-grace-label="'+esc(label)+'"'
+    +(key?' data-grace-key="'+esc(key)+'"':"")
+    +' role="status" aria-label="'+esc(graceBadgeText(label,untilMs))+'" style="'+graceBadgeStyle(untilMs-Date.now())+'">'
+    +esc(graceBadgeText(label,untilMs))+"</span>";
+}
+function visitGraceUntil(v){
+  const unlock=v.unlock_until?new Date(v.unlock_until).getTime():0;
+  if(unlock>Date.now()) return unlock;
+  if(visitStatus(v)==="approved") return 0;
+  return new Date(v.created_at).getTime()+(APP_CONFIG.settings.graceDays||5)*86400000;
+}
+function visitGraceBadge(v){
+  const until=visitGraceUntil(v);
+  if(!until) return "";
+  const label=(v.unlock_until&&new Date(v.unlock_until).getTime()>Date.now())
+    ?"سماحية الفتح الاستثنائي للزيارة":"سماحية تعديل الزيارة";
+  return graceBadgeHtml(label,until,v.supervisor_id,"visit:"+v.id);
+}
+function planGraceUntil(plan){
+  if(!plan||plan.status==="approved"||!plan.review_deadline) return 0;
+  if(!(plan.review_status==="awaiting"||plan.review_status==="none"||!plan.review_status)) return 0;
+  const d=new Date(String(plan.review_deadline)+"T23:59:59");
+  return isNaN(d)?0:d.getTime();
+}
+function planGraceBadge(plan){
+  const until=planGraceUntil(plan);
+  if(!until) return "";
+  return graceBadgeHtml("مهلة موافقة المشرف على الخطة",until,plan.supervisor_id,"plan:"+plan.id);
+}
+function tickGraceBadges(){
+  const now=Date.now();
+  document.querySelectorAll("[data-grace-until]").forEach(el=>{
+    const until=Number(el.getAttribute("data-grace-until")),label=el.getAttribute("data-grace-label")||"السماحية";
+    const ms=until-now;
+    el.textContent=graceBadgeText(label,until);
+    el.setAttribute("style",graceBadgeStyle(ms));
+    el.setAttribute("aria-label",el.textContent);
+    // تنبيه قبل الانتهاء: قبل يوم وقبل ساعة، مرة واحدة لكل حد في الجلسة
+    const key=el.getAttribute("data-grace-key");
+    if(key&&ms>0){
+      [86400000,3600000].forEach(th=>{
+        if(ms<=th){
+          const sk="graceWarn:"+key+":"+th;
+          try{
+            if(!sessionStorage.getItem(sk)){
+              sessionStorage.setItem(sk,"1");
+              toast("⏰ تنبيه سماحية: "+label+" — متبقٍ "+fmtRemaining(ms)+" فقط.",th===3600000);
+            }
+          }catch(_){}
+        }
+      });
+    }
+  });
+}
+if(!window.__graceTicker){ window.__graceTicker=setInterval(tickGraceBadges,1000); }
 function deadlineInfo(v){
   const mine=currentUser&&v.supervisor_id===currentUser.id;
   const unlock=v.unlock_until?new Date(v.unlock_until).getTime():0;
@@ -2901,8 +2984,9 @@ function copyAsTemplate(v){ const d=JSON.parse(JSON.stringify(migrateFormData(v.
   newVisit(d); toast("نُسخت الزيارة كقالب لزيارة جديدة."); }
 function openVisit(v){ currentVisit=v; pendingFiles=[]; currentVisitType=visitTypeOf(v); useStructure(v.form_data?._sections||sectionsForType(currentVisitType),currentVisitType); applyForm(v.form_data);
   const info=deadlineInfo(v),editable=!info.locked&&info.mine;
-  $("visitMeta").textContent="تاريخ أول حفظ: "+fmtDateTime(v.created_at)+" — "+info.text+" — الحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة"}[visitStatus(v)]||visitStatus(v))
-    +(v.admin_comment?" — تعليق المدير: "+v.admin_comment:"")+(info.mine?"":" — زيارة مشرف آخر (قراءة فقط)");
+  $("visitMeta").innerHTML=esc("تاريخ أول حفظ: "+fmtDateTime(v.created_at)+" — "+info.text+" — الحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة"}[visitStatus(v)]||visitStatus(v))
+    +(v.admin_comment?" — تعليق المدير: "+v.admin_comment:"")+(info.mine?"":" — زيارة مشرف آخر (قراءة فقط)"))
+    +(visitGraceBadge(v)?" "+visitGraceBadge(v):"");
   $("saveStatus").textContent=""; formDirty=false;
   lastSmartNotes=""; notesUserEdited=false;
   setReadOnly(!editable); updateFormButtons(); renderVisitHistory(); show("formView"); loadReference();
@@ -3654,7 +3738,7 @@ function renderVisits(){
     return `<tr><td>${esc(v.school_name||"—")}</td><td>${esc(schoolTypeOfVisit(v))}</td><td>${esc(visitTypeLabel(visitTypeOf(v)))}</td><td>${esc(v.specialist_name||"—")}</td><td>${esc(visitSupervisorName(v)||"—")}</td>
      <td>${esc(v.form_data?.f_0_1||"—")}</td>
      <td>${esc(v.visit_date||"—")}</td><td>${esc(v.rating||"—")}${v.percentage!=null?" ("+v.percentage+"%)":""}</td>
-     <td>${fmtDateTime(v.created_at)}</td><td${info.warn?' style="color:#b45309;font-weight:700"':""}>${esc(info.text)}<br><span class="muted">${({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة ✓"}[visitStatus(v)]||"")}</span>${reportEmailBadge(v)}</td>
+     <td>${fmtDateTime(v.created_at)}</td><td${info.warn?' style="color:#b45309;font-weight:700"':""}>${esc(info.text)}<br>${visitGraceBadge(v)}${visitGraceBadge(v)?"<br>":""}<span class="muted">${({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة ✓"}[visitStatus(v)]||"")}</span>${reportEmailBadge(v)}</td>
      <td>${esc(lastOpText(v.id))}</td>
      <td class="no-print"><div style="display:flex;gap:5px;flex-wrap:wrap">
       <button type="button" class="secondary" data-open="${v.id}">${editable?"فتح/تعديل":"فتح"}</button>
@@ -3765,7 +3849,8 @@ async function saveVisit(){
     const d2=collectForm(); d2._sections=data._sections; const r2=await sb.from("visits").update({form_data:d2}).eq("id",currentVisit.id).select().single();
     if(!r2.error) currentVisit=r2.data; }
   $("saveBtn").disabled=false; clearDraft();
-  $("visitMeta").textContent="تاريخ أول حفظ: "+fmtDateTime(currentVisit.created_at)+" — "+deadlineInfo(currentVisit).text;
+  $("visitMeta").innerHTML=esc("تاريخ أول حفظ: "+fmtDateTime(currentVisit.created_at)+" — "+deadlineInfo(currentVisit).text)
+    +(visitGraceBadge(currentVisit)?" "+visitGraceBadge(currentVisit):"");
   $("saveStatus").textContent="تم الحفظ ✓ "+new Date().toLocaleTimeString("ar-OM");
   toast("حُفظت الزيارة ✓ ("+visitTypeLabel(currentVisitType)+")");
   await logActivity(isNew?"visit_create":"visit_update",{visit_id:currentVisit.id,school:currentVisit.school_name,specialist:currentVisit.specialist_name,visit_date:currentVisit.visit_date,visit_number:data.f_0_1||"",owner_id:currentVisit.supervisor_id});
@@ -3809,6 +3894,11 @@ function bar(label,val,max,suffix){ const pct=max?Math.round(val/max*100):0;
 function notifications(){
   const out=[],now=Date.now();
   visits.forEach(v=>{ const info=deadlineInfo(v);
+    const guntil=(typeof visitGraceUntil==="function")?visitGraceUntil(v):0;
+    if(guntil&&canSeeGrace(v.supervisor_id)&&guntil-now>0&&guntil-now<2*86400000)
+      out.push("⏳ سماحية تعديل زيارة "+v.school_name
+        +(info.mine?"":" (المشرف: "+visitSupervisorName(v)+")")
+        +" متبقٍ منها "+fmtRemaining(guntil-now)+" ثم تُقفل.");
     if(info.mine&&!info.locked&&visitStatus(v)!=="approved"&&new Date(v.created_at).getTime()+5*86400000-now<86400000)
       out.push("⏰ زيارة "+v.school_name+" ستُقفل خلال أقل من يوم ولم تُعتمد بعد.");
     (v.form_data?.recommendations||[]).forEach(r=>{ if(r.due&&r.status!=="منجزة"&&new Date(r.due)<new Date(new Date().toDateString()))
@@ -3816,6 +3906,13 @@ function notifications(){
     if(v.form_data?.next_visit_date){ const d=new Date(v.form_data.next_visit_date);
       if(d>=new Date(new Date().toDateString())&&d-now<7*86400000) out.push("🗓️ زيارة متابعة قادمة لـ"+v.school_name+" بتاريخ "+v.form_data.next_visit_date); }
   });
+  try{ (typeof visitPlans!=="undefined"?visitPlans:[]).forEach(pl=>{
+    const puntil=(typeof planGraceUntil==="function")?planGraceUntil(pl):0;
+    if(puntil&&canSeeGrace(pl.supervisor_id)&&puntil-now>0&&puntil-now<2*86400000)
+      out.push("⏳ مهلة موافقة المشرف على مسودة خطته"
+        +(pl.supervisor_id===currentUser.id?"":" ("+profileName(pl.supervisor_id,"")+")")
+        +" متبقٍ منها "+fmtRemaining(puntil-now)+" (آخر موعد "+pl.review_deadline+").");
+  }); }catch(_){}
   if(isAdminUser()){
     const noName=profilesAll.filter(p=>p.is_active&&!cleanName(p.full_name,p.email));
     if(noName.length) out.push("✏️ مستخدمون بلا اسم ظاهر (يظهر بريدهم): "+noName.map(p=>p.email).join("، ")+" — عدّل أسماءهم من إدارة المستخدمين.");
@@ -5421,7 +5518,8 @@ function renderPlan(){
   const isOwner=sup&&sup===currentUser.id;
   let h='<div class="card"><div class="toolbar"><b>📅 خطة الزيارات — '+esc(planPeriodLabel(per))+'</b><span style="flex:1"></span>'
     +'<span class="badge">'+esc(PLAN_TYPE_LABEL[planType]||planType)+"</span></div>"
-    +'<div class="alerts" role="status"><b>حالة الخطة:</b> '+esc(statusTxt)+"</div>"
+    +'<div class="alerts" role="status"><b>حالة الخطة:</b> '+esc(statusTxt)
+    +(plan&&planGraceBadge(plan)?"<br>"+planGraceBadge(plan):"")+"</div>"
     +'<div class="toolbar no-print">'
     +(sup&&(isOwner||planManager()||canEditDraftPlan())&&(!plan||plan.status==="draft")?'<button type="button" onclick="openPlanItem()">➕ إضافة بند</button>':"")
     +(plan&&planIsDraft(plan)&&canEditDraftPlan()&&!isOwner?'<button type="button" class="danger" onclick="deleteDraftPlan(\''+plan.id+'\')">🗑️ حذف مسودة خطة هذا المشرف</button>':"")
@@ -8266,7 +8364,8 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
-  "2026.12.23-23":["في جدول بنود الخطة صار لكل بند مربع تحديد، مع «تحديد الكل» للبنود المعروضة بعد الفلاتر وعدّاد للمحدد، وإجراءات جماعية لحذف المحدد أو إلغائه دفعة واحدة بصلاحياتها وتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين، وزر لإلغاء التحديد."],
+  "2026.12.23-24":["إشعار عدد بالمدة المتبقية ضمن السماحية: شارة عدّاد حيّة تتحدث كل ثانية بالمدة المتبقية من سماحية تعديل الزيارة (أو الفتح الاستثنائي) ومهلة موافقة المشرف على مسودة الخطة، تظهر للمشرف صاحبها والأدمن ورئيس القسم في سجل الزيارات والاستمارة وشاشة الخطة، وتتلون تنبيهًا قبل الانتهاء (أصفر قبل يومين وأحمر قبل يوم) مع تنبيه داخل النظام قبل الانتهاء بيوم وبساعة."],
+ "2026.12.23-23":["في جدول بنود الخطة صار لكل بند مربع تحديد، مع «تحديد الكل» للبنود المعروضة بعد الفلاتر وعدّاد للمحدد، وإجراءات جماعية لحذف المحدد أو إلغائه دفعة واحدة بصلاحياتها وتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين، وزر لإلغاء التحديد."],
  "2026.12.23-22":["تقريب الحقول من أسمائها في الاستمارة كلها: صارت التسمية والتلميح والحقل مجموعة واحدة بمسافة ثابتة صغيرة، وعرض الحقل متناسبًا مع محتواه (الحقول العريضة كاسم المدرسة والأخصائي بحد أقصى مريح، والقصيرة كالتاريخ والرقم أضيق، والنصوص الطويلة أوسع) دون تمدد على كامل القسم أو فراغات كبيرة، في الجوال وسطح المكتب مع الحفاظ على الاتجاه من اليمين لليسار والأبعاد المتناسقة."],
   "2026.12.23-21":["صلاحية مستقلة جديدة «تعديل أو حذف مسودات خطط المشرفين قبل الاعتماد» للأدمن أو من تُمنح له: يرى خطط المشرفين ويعدّل بنود مسوداتهم (مدرسة وتاريخ وهدف وحالة) ويضيف بندًا أو يحذف بندًا أو يحذف المسودة كاملة، قبل الاعتماد فقط دون المساس بالمعتمدة أو قيد الاعتماد. يصل المشرف المعني إشعار فوري بما تغيّر بالتفصيل وسبب التعديل إن وُجد، ويُسجَّل كل إجراء في سجل النشاط، والإنفاذ في قاعدة البيانات بسياسات RLS على المسودات فقط. يحتاج تشغيل step38-edit-draft-plan.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-20":["صلاحية رئيس قسم جديدة: دور «رئيس قسم» وصلاحية «منح وسحب صلاحيات المشرفين ضمن حدود الأدمن» في المستخدمون والصلاحيات. الأدمن يحدد لكل رئيس قسم سقف الصلاحيات التي يستطيع منحها وسحبها من المشرفين فقط (حدود رئيس القسم)، وإدارة المستخدمين ومنح الصلاحيات وتحرير الإعدادات والنسخ الاحتياطي لا تُفوَّض أبدًا، فلا يستطيع تجاوز الأدمن الرئيسي ولا تعديل صلاحياته أو أدواره أو حسابات غير المشرفين. كل منح أو سحب يُسجَّل في سجل النشاط ويصل إشعار للمشرف المعني، والإنفاذ في قاعدة البيانات بحارس الملف الشخصي وسياسات RLS. يحتاج تشغيل step37-department-head.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
