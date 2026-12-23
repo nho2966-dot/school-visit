@@ -671,6 +671,40 @@ select option{font-size:16px;font-weight:500;color:var(--text);background-color:
 input:focus,select:focus,textarea:focus{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
 input:disabled,select:disabled,textarea:disabled,button:disabled{opacity:.65}
 @media(max-width:760px){input,select,textarea,button{font-size:max(16px,1em)!important}}
+
+/* ===== form-sections-professional: ترتيب أقسام الاستمارة عالميًا RTL ===== */
+#formFields{direction:rtl;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+#sectionNav{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:10px;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--cardShadow);overflow:visible}
+#sectionNav button{flex:1 1 158px;min-height:44px;height:auto;padding:7px 12px;display:inline-flex;align-items:center;justify-content:flex-start;gap:8px;text-align:start;white-space:normal;line-height:1.45;border-radius:12px;transition:border-color .15s,background .15s,color .15s}
+#sectionNav button:hover{border-color:var(--blue)}
+#sectionNav button.navActive{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:800}
+.secNavNum,.secNum{flex:0 0 26px;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue);font-size:.8rem;font-weight:800;line-height:1}
+#sectionNav button.navActive .secNavNum{background:rgba(255,255,255,.22);color:#fff}
+#formFields>details{margin:0;border:1px solid var(--border);border-radius:16px;overflow:visible;box-shadow:var(--cardShadow);scroll-margin-top:150px;min-width:0}
+#formFields>details>summary{min-height:56px;padding:9px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:16px 16px 0 0;line-height:1.5;transition:background .15s}
+#formFields>details:not([open])>summary{border-radius:16px}
+#formFields>details>summary::after{content:"▾";flex:0 0 auto;font-size:1rem;line-height:1;transition:transform .2s ease}
+#formFields>details:not([open])>summary::after{transform:rotate(90deg)}
+#formFields>details>summary .secNum{background:rgba(255,255,255,.22);color:#fff}
+#formFields .secTitle{flex:1 1 220px;min-width:0;font-size:1rem;font-weight:800;text-align:start;overflow-wrap:break-word}
+#formFields .secMeta{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+#formFields .secBadge{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);color:#fff;font-size:.78rem;font-weight:700;line-height:1.4;white-space:nowrap}
+#formFields .secBadge.done{background:rgba(26,127,100,.9);border-color:rgba(255,255,255,.6)}
+#formFields .secBadge.warn{background:rgba(180,83,9,.95);border-color:rgba(255,255,255,.6)}
+#formFields .secPrintBtn{margin-inline-start:0;min-height:38px;height:38px;padding:4px 13px;white-space:nowrap}
+#formFields>details>.row{padding:12px 16px}
+#formFields>details>.row:first-of-type{border-top:none}
+@media(min-width:1250px){#formFields{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
+@media(max-width:760px){
+ #formFields{gap:12px}
+ #sectionNav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px}
+ #sectionNav button{width:100%;min-height:44px;height:auto;padding:6px 9px;font-size:.86rem}
+ #formFields>details>summary{min-height:52px;padding:8px 12px;gap:8px}
+ #formFields .secTitle{flex-basis:calc(100% - 90px);font-size:.95rem}
+ #formFields .secMeta{order:3;flex-basis:100%}
+ #formFields>details>.row{padding:11px 12px}
+}
+@media print{#sectionNav{display:none!important}#formFields{display:block}#formFields>details{margin-bottom:12px;box-shadow:none;break-inside:auto}#formFields>details>summary::after{display:none}#formFields .secBadge{background:#eee;border-color:#999;color:#000}}
 </style>
 </head>
 <body>
@@ -1128,7 +1162,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-13";
+const APP_VERSION="2026.12.23-14";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1350,14 +1384,20 @@ function comboHtml(id,kind,placeholder){
    +`<span class="comboList hidden no-print" id="${kind}ComboList" role="listbox"></span></span>`
    +`<span class="refHint no-print" id="${kind}RefHint" aria-live="polite"></span>`;
 }
+function setActiveSectionNav(key){
+  document.querySelectorAll("#sectionNav button").forEach(b=>{
+    const on=String(b.dataset.gotoSec)===String(key);
+    b.classList.toggle("navActive",on); b.setAttribute("aria-current",on?"true":"false");
+  });
+}
 function buildForm(){
   const t=currentVisitType==="school"?"استمارة زيارة مدرسية — مدرسة خاصة":"استمارة زيارة أخصائي الأنظمة المدرسية";
   if($("formTitle")) $("formTitle").textContent="📋 "+t; document.title=t;
   let html = `<nav id="sectionNav" class="no-print" aria-label="التنقل السريع بين أقسام الاستمارة">`
-    + SECTIONS.map((sec,si)=>`<button type="button" data-goto-sec="${si}">${esc(sec[0])}</button>`).join("")
-    + `<button type="button" data-goto-sec="recs">خطة المتابعة</button><button type="button" data-goto-sec="sig">التوقيعات</button></nav>`;
+    + SECTIONS.map((sec,si)=>`<button type="button" data-goto-sec="${si}" aria-current="${si===0?"true":"false"}" class="${si===0?"navActive":""}"><span class="secNavNum" aria-hidden="true">${si+1}</span><span>${esc(sec[0])}</span></button>`).join("")
+    + `<button type="button" data-goto-sec="recs" aria-current="false"><span class="secNavNum" aria-hidden="true">${SECTIONS.length+1}</span><span>خطة المتابعة</span></button><button type="button" data-goto-sec="sig" aria-current="false"><span class="secNavNum" aria-hidden="true">${SECTIONS.length+2}</span><span>التوقيعات</span></button></nav>`;
   SECTIONS.forEach((sec,si)=>{
-    html += `<details open data-sec="${si}" id="sec_${si}"><summary data-base="${esc(sec[0])}"><span class="secTitle">${esc(sec[0])}</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير هذا القسم فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports(${si})">🖨️ تقرير القسم</button></summary>`;
+    html += `<details open data-sec="${si}" id="sec_${si}"><summary data-base="${esc(sec[0])}"><span class="secNum" aria-hidden="true">${si+1}</span><span class="secTitle">${esc(sec[0])}</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير هذا القسم فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports(${si})">🖨️ تقرير القسم</button></summary>`;
     if(si===3&&currentVisitType!=="school"){
       html += `<div class="row field-wide"><span class="muted">أضف بطاقة لكل مدرسة انتُدب إليها الأخصائي، ويُحسب العدد تلقائيًا (إجمالي / كلي / جزئي). تُحفظ البطاقات في ملف الأخصائي الدائم وتظهر تلقائيًا في زيارته التالية.</span></div>`
         + `<div id="secondmentCards"></div>`
@@ -1374,21 +1414,21 @@ function buildForm(){
     if(sec[1].some(it=>it[1]==="duty"||it[1]==="check")) html += `<div class="row field-wide"><label>الأدلة والشواهد — ${esc(sec[0])} <span class="fieldHint">أضف كل شاهد كشريحة مستقلة</span></label><div style="flex:1 1 100%"><div id="evidenceBox_${si}"></div></div><textarea id="evidence_${si}" data-evidence="${si}" class="hidden" aria-hidden="true" tabindex="-1"></textarea></div>`;
     html += `</details>`;
   });
-  html += `<details open id="sec_recs"><summary><span class="secTitle">خطة المتابعة والتوصيات</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير خطة المتابعة فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports('recs')">🖨️ تقرير القسم</button></summary>
+  html += `<details open id="sec_recs"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+1}</span><span class="secTitle">خطة المتابعة والتوصيات</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير خطة المتابعة فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports('recs')">🖨️ تقرير القسم</button></summary>
     <div id="recRows"></div>
     <div class="actions no-print" style="justify-content:flex-start;padding-inline:14px"><button type="button" class="secondary" onclick="addRec()">➕ إضافة توصية</button></div>
     </details>
-  <details open><summary>التوصية الختامية والمتابعة</summary>
+  <details open><summary><span class="secTitle">التوصية الختامية والمتابعة</span></summary>
     <div class="row"><label for="finalRecommendation">التوصية الختامية</label>
     <select id="finalRecommendation"><option value="">— اختر —</option><option>متابعة عادية</option><option>زيارة متابعة قريبة</option><option>دعم وتدريب</option><option>تصعيد للإدارة</option></select></div>
     <div class="row"><label for="nextVisitDate">تاريخ الزيارة القادمة المقترح</label><input id="nextVisitDate" type="date"></div>
     </details>
-  <details open><summary>مرفقات الشواهد (صور/ملفات)</summary>
+  <details open><summary><span class="secTitle">مرفقات الشواهد (صور/ملفات)</span></summary>
     <div class="row no-print"><label for="attachInput">إرفاق صورة أو ملف شاهد (حتى 10MB: صور أو PDF)</label>
     <input id="attachInput" type="file" multiple accept="image/*,.pdf"></div>
     <div id="attachList"></div>
     </details>
-  <details open id="sec_sig"><summary>التوقيعات</summary>
+  <details open id="sec_sig"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+2}</span><span class="secTitle">التوقيعات</span></summary>
     <div class="sigRow"><label>توقيع المشرف القائم بالزيارة</label><input id="sig1name" placeholder="الاسم"><input id="sig1date" type="date">
     <canvas id="sigCanvas1" class="sig" width="600" height="180"></canvas>
     <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button></div>
@@ -1396,6 +1436,13 @@ function buildForm(){
     <canvas id="sigCanvas2" class="sig" width="600" height="180"></canvas>
     <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button></div></details>`;
   $("formFields").innerHTML = html;
+  if(window.__secNavObserver) window.__secNavObserver.disconnect();
+  if("IntersectionObserver" in window){
+    window.__secNavObserver=new IntersectionObserver(entries=>{
+      entries.forEach(en=>{ if(en.isIntersecting) setActiveSectionNav(en.target.id.replace("sec_","")); });
+    },{rootMargin:"-25% 0px -65% 0px"});
+    document.querySelectorAll("#formFields>details[id^='sec_']").forEach(d=>window.__secNavObserver.observe(d));
+  }
   openComboKind=null; renderReferenceHints();
   renderSecondments(); renderAwareness(); SECTIONS.forEach((_,si)=>renderEvidence(si)); syncSegs();
 }
@@ -1659,7 +1706,7 @@ document.addEventListener("click",e=>{
     el.dispatchEvent(new Event("input",{bubbles:true})); recalc(); return; }
   const goto=e.target.closest?.("[data-goto-sec]");
   if(goto){ const det=$("sec_"+goto.dataset.gotoSec);
-    if(det){ det.open=true; det.scrollIntoView({behavior:"smooth",block:"start"}); } return; }
+    if(det){ det.open=true; setActiveSectionNav(goto.dataset.gotoSec); det.scrollIntoView({behavior:"smooth",block:"start"}); } return; }
   const typeBtn=e.target.closest?.("[data-sec-type-btn]");
   if(typeBtn){ const card=typeBtn.closest("[data-sec-card]");
     card.dataset.secType=typeBtn.dataset.secTypeBtn;
@@ -1769,9 +1816,13 @@ function recalc(){
     const visFields=[...det.querySelectorAll("input,select,textarea")].filter(e=>e.type!=="hidden"&&e.offsetParent!==null);
     const doneF=visFields.filter(e=>String(e.value||"").trim()!=="").length;
     const comp=visFields.length?Math.round(doneF/visFields.length*100):100;
-    summary.innerHTML = '<span class="secTitle">'+esc(((base&&c>0) ? base+" — "+Math.round(t/(c*2)*100)+"%" : base) + (currentVisitType!=="school"&&PRINCIPAL_SECTIONS.has(Number(det.dataset.sec)) ? " 👤 يُسأل عنه مدير المدرسة" : "")
-      + (missingReasons? " ⚠️ "+missingReasons+" بند يحتاج سببًا":"")
-      + " · اكتمال "+comp+"%"+(comp===100?" ✓":""))+'</span>'
+    summary.innerHTML = '<span class="secNum" aria-hidden="true">'+(Number(det.dataset.sec)+1)+'</span><span class="secTitle">'+esc(base)+'</span>'
+      +'<span class="secMeta">'
+      +(c>0?'<span class="secBadge">النتيجة '+Math.round(t/(c*2)*100)+'%</span>':"")
+      +'<span class="secBadge'+(comp===100?" done":"")+'">اكتمال '+comp+'%'+(comp===100?" ✓":"")+'</span>'
+      +(currentVisitType!=="school"&&PRINCIPAL_SECTIONS.has(Number(det.dataset.sec))?'<span class="secBadge">👤 يُسأل عنه مدير المدرسة</span>':"")
+      +(missingReasons?'<span class="secBadge warn">⚠️ '+missingReasons+' بند يحتاج سببًا</span>':"")
+      +'</span>'
       +'<button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير هذا القسم فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports('+det.dataset.sec+')">🖨️ تقرير القسم</button>';
     if(c>=2 && t/(c*2)<0.6) weak.push(base+" ("+Math.round(t/(c*2)*100)+"%)");
   });
@@ -7595,6 +7646,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-14":["ترتيب أقسام استمارة الزيارة بطريقة احترافية عالمية من اليمين إلى اليسار: تنقل أقسام مرقّم واضح غير مقصوص يلتف على الشاشة مع تمييز القسم الحالي أثناء التمرير، بطاقات أقسام متناسقة الأبعاد والمسافات بعناوين مرقّمة وشارات موحدة للنتيجة ونسبة الاكتمال والتنبيهات، طي وفتح سلس بسهم واضح، وعمودان متساويان في الشاشات الواسعة وعمود واحد في الجوال دون كسر الحقول أو الطباعة."],
  "2026.12.23-13":["إصلاح عاجل لتعطل بعض الأيقونات وتبويب خريطة المدارس في مركز التميز (رسالة planItems is not defined): كان ربط زر محذوف من الواجهة يوقف تنفيذ السكربت الرئيسي قبل تعريف متغيرات الخطة والنشاط وربط بقية أزرار التنقل، فلا تستجيب بعض الأيقونات. أُزيل الربط الميت وحُصّنت تبويبات مركز التميز كلها ضد أي متغير غير معرّف، وفُحصت التبويبات التسعة والتنقل الرئيسي وتبويبات لوحة الأدمن بمحاكاة نقر فعلية."],
  "2026.12.23-12":["نسخة احتياطية يومية بالإيميل: تُرسل نسخة شاملة قابلة للاستعادة (JSON مرفق بالزيارات والبيانات الأساسية والخطط والربط والإعدادات) لبريد الأدمن كل 24 ساعة في حال وجود مدخلات أو تحديثات منذ آخر نسخة، ويُستثنى أي يوم لا مدخل ولا تحديث فيه من الإرسال، وإرسالات النظام نفسه لا تُحتسب مدخلات. من إعدادات النظام: تفعيل أو تعطيل، تحديد بريد الأدمن المستلم أو تركه لبريد الأدمن الرئيسي، إرسال نسخة الآن، وعرض آخر إرسال. الاستعادة من لوحة الأدمن ← النسخ الاحتياطي باختيار ملف النسخة المرفق، وتشمل الآن الخطط وبنودها وربط المشرفين بالمدارس واستهدافهم ومجموعات المدارس. يحتاج تشغيل step34-daily-backup-email.sql مرة واحدة ونشر الدالة المحدثة."],
  "2026.12.23-11":["وضوح خط الحقول صار بمواصفات عالمية احترافية: خط موحد للحقول والقوائم والأزرار بحجم لا يقل عن 16px في الجوال لمنع تكبير iOS التلقائي، ووزن وتباين وارتفاع سطر واضح، ونص نائب مقروء، وحالة تركيز ظاهرة بإطار واضح، في كل الشاشات والثيمات."],
