@@ -753,6 +753,53 @@ body{overflow-x:clip}
 }
 @media(max-height:500px) and (orientation:landscape){#sectionNav{top:0}}
 @media print{#sectionNav{display:none!important}#formFields{display:block!important}}
+
+/* ===== field-label-proximity: الحقل قريب من اسمه، عرض متناسب مع المحتوى =====
+   التسمية والتلميح والحقل مجموعة واحدة بمسافة ثابتة صغيرة (6px)،
+   وعرض الحقل على قدر محتواه دون تمدد على كامل القسم أو فراغات كبيرة. */
+#formFields>details>.row,#formFields .row{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;padding:12px 16px}
+#formFields .row>label{flex:none;margin:0;line-height:1.5}
+#formFields .fieldHint{margin-top:2px}
+#formFields .row>input,#formFields .row>select,#formFields .row>textarea,
+#formFields .row>.combo,#formFields .row>.stepper{flex:none;width:100%;max-width:560px;min-width:0}
+#formFields .row>select{max-width:440px}
+#formFields .row>input[type=date],#formFields .row>input[type=number],
+#formFields .row>input[type=time],#formFields .row>.stepper{max-width:300px}
+#formFields .row>textarea{max-width:960px}
+#formFields .row.field-wide>.combo,#formFields .row.field-wide>input{max-width:720px}
+#formFields .row>.seg{align-self:flex-start;width:fit-content;max-width:100%}
+#formFields .row>.muted,#formFields .row>.refHint{flex:none;margin:0}
+#formFields .row>button{align-self:flex-start}
+#formFields .row>div{flex:0 0 auto!important;max-width:960px;min-width:0}
+#formFields .row>span{flex:0 0 auto!important}
+#formFields .row>textarea{flex-basis:auto!important}
+#formFields .reasonBox{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;padding:10px 16px 12px}
+#formFields .reasonBox label{flex:none;margin:0}
+#formFields .reasonBox select{flex:none;width:100%;max-width:440px}
+#formFields .reasonBox input{flex:none;width:100%;max-width:720px}
+#formFields .sigRow{flex-direction:column;flex-wrap:nowrap;gap:6px;padding:12px 16px}
+#formFields .sigRow label{flex:none;margin:0}
+#formFields .sigRow input{flex:none;width:100%;max-width:440px}
+#formFields .sigRow input[type=date]{max-width:300px}
+#formFields .dynField label{margin-bottom:4px}
+#formFields .dynField .fieldHint{margin-top:2px}
+@media(min-width:1000px){
+ #formFields details .row.field-short{display:inline-flex;flex-direction:column;width:calc(50% - 1px);vertical-align:top}
+ #formFields details .row.field-short>input,#formFields details .row.field-short>select,
+ #formFields details .row.field-short>.combo,#formFields details .row.field-short>.stepper{max-width:100%}
+}
+@media(max-width:760px){
+ #formFields>details>.row,#formFields .row,#formFields .sigRow{padding:11px 12px;gap:6px}
+ #formFields .reasonBox{padding:10px 12px 12px}
+ #formFields .row>input,#formFields .row>select,#formFields .row>textarea,
+ #formFields .row>.combo,#formFields .row>.stepper{max-width:100%}
+ #formFields .row>.seg{width:100%}
+}
+@media print{
+ #formFields .row,#formFields .sigRow{padding:8px 0;gap:4px}
+ #formFields .row>input,#formFields .row>select,#formFields .row>textarea,
+ #formFields .row>.combo{max-width:none}
+}
 </style>
 </head>
 <body>
@@ -1211,7 +1258,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-21";
+const APP_VERSION="2026.12.23-22";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -8082,6 +8129,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-22":["تقريب الحقول من أسمائها في الاستمارة كلها: صارت التسمية والتلميح والحقل مجموعة واحدة بمسافة ثابتة صغيرة، وعرض الحقل متناسبًا مع محتواه (الحقول العريضة كاسم المدرسة والأخصائي بحد أقصى مريح، والقصيرة كالتاريخ والرقم أضيق، والنصوص الطويلة أوسع) دون تمدد على كامل القسم أو فراغات كبيرة، في الجوال وسطح المكتب مع الحفاظ على الاتجاه من اليمين لليسار والأبعاد المتناسقة."],
   "2026.12.23-21":["صلاحية مستقلة جديدة «تعديل أو حذف مسودات خطط المشرفين قبل الاعتماد» للأدمن أو من تُمنح له: يرى خطط المشرفين ويعدّل بنود مسوداتهم (مدرسة وتاريخ وهدف وحالة) ويضيف بندًا أو يحذف بندًا أو يحذف المسودة كاملة، قبل الاعتماد فقط دون المساس بالمعتمدة أو قيد الاعتماد. يصل المشرف المعني إشعار فوري بما تغيّر بالتفصيل وسبب التعديل إن وُجد، ويُسجَّل كل إجراء في سجل النشاط، والإنفاذ في قاعدة البيانات بسياسات RLS على المسودات فقط. يحتاج تشغيل step38-edit-draft-plan.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-20":["صلاحية رئيس قسم جديدة: دور «رئيس قسم» وصلاحية «منح وسحب صلاحيات المشرفين ضمن حدود الأدمن» في المستخدمون والصلاحيات. الأدمن يحدد لكل رئيس قسم سقف الصلاحيات التي يستطيع منحها وسحبها من المشرفين فقط (حدود رئيس القسم)، وإدارة المستخدمين ومنح الصلاحيات وتحرير الإعدادات والنسخ الاحتياطي لا تُفوَّض أبدًا، فلا يستطيع تجاوز الأدمن الرئيسي ولا تعديل صلاحياته أو أدواره أو حسابات غير المشرفين. كل منح أو سحب يُسجَّل في سجل النشاط ويصل إشعار للمشرف المعني، والإنفاذ في قاعدة البيانات بحارس الملف الشخصي وسياسات RLS. يحتاج تشغيل step37-department-head.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-19":["تفاصيل تقويم الخطة: نقر اليوم أو البند في تقويم الفترة يفتح تفاصيله (المدرسة والتاريخ والمشرف والهدف وحالة البند والخطة)، وإغلاق التفاصيل يرجع لنفس قائمة وتقويم الخطة وموضع التمرير والفلاتر والفترة دون إعادة تحميل أو فقدان موضع."],
