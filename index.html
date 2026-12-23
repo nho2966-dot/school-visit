@@ -1258,7 +1258,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-25";
+const APP_VERSION="2026.12.23-26";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4383,6 +4383,52 @@ function notificationText(n){
     +" — "+(n.school_name||d.school||"")+" / "+(n.specialist_name||d.specialist||"")
     +" — بواسطة "+(cleanName(n.actor_name)||profileName(n.actor_id,n.actor_name||""))+" — "+fmtDateTime(n.created_at)+(d.changes&&d.changes.length?" — التغييرات: "+d.changes.join("، "):"")+(d.reason?" — السبب: "+d.reason:"");
 }
+
+const NOTIF_TITLES={visit_delete:"حُذفت زيارة",visit_update:"عُدّلت زيارة",visit_approve:"اعتُمدت زيارة",visit_unapprove:"أُلغي اعتماد زيارة",visit_restore:"استُعيدت زيارة من السلة",config_update:"حُدّثت إعدادات/بنية النظام",account_disabled:"أُوقف حسابك",account_enabled:"أُعيد تنشيط حسابك",visits_transfer:"نُقلت زيارات بين مستخدمين",plan_submitted:"أُرسلت خطة زيارات للاعتماد",plan_approved:"اعتُمدت خطة زياراتك",plan_returned:"أُعيدت خطة الزيارات إلى مسودة",plan_reminder:"تنبيه زيارة مخططة قريبة",plan_deleted:"حُذفت خطة زياراتك",plan_cancelled:"أُلغيت خطة زياراتك",plan_item_deleted:"حُذف بند من خطة زياراتك",plan_item_cancelled:"أُلغي بند من خطة زياراتك",plan_draft_edited:"عُدّلت مسودة خطة زياراتك قبل الاعتماد",plan_draft_item_added:"أُضيف بند إلى مسودة خطة زياراتك",plan_draft_item_deleted:"حذف بند من مسودة خطة زياراتك",plan_draft_deleted:"حُذفت مسودة خطة زياراتك",permissions_updated:"حُدّثت صلاحياتك",plan_review_requested:"طلب مراجعة مسودة خطة",plan_supervisor_approved:"وافق المشرف على مسودة خطته",plan_supervisor_changes:"طلب المشرف تعديل مسودة خطته"};
+function notificationParts(n){
+  const d=n.details||{};
+  const title=NOTIF_TITLES[n.event_type]||n.event_type||"إشعار نظام";
+  const bits=[];
+  const school=n.school_name||d.school||"", spec=n.specialist_name||d.specialist||"";
+  if(school) bits.push(school+(spec?" — "+spec:""));
+  if(d.visit_date) bits.push("تاريخ الزيارة: "+d.visit_date);
+  if(d.items!=null) bits.push("عدد البنود: "+d.items);
+  if(d.count!=null) bits.push("العدد: "+d.count);
+  if(d.changes&&d.changes.length) bits.push("التغييرات: "+d.changes.join("، "));
+  if(d.granted&&d.granted.length) bits.push("مُنحت: "+d.granted.join("، "));
+  if(d.revoked&&d.revoked.length) bits.push("سُحبت: "+d.revoked.join("، "));
+  if(d.note) bits.push(d.note);
+  if(d.reason) bits.push("السبب: "+d.reason);
+  if(d.review_deadline) bits.push("المهلة حتى: "+d.review_deadline);
+  return {title,desc:bits.join(" • "),
+    actor:cleanName(n.actor_name)||profileName(n.actor_id,n.actor_name||"")};
+}
+/* منع تكرار الإشعار عند المصدر: مفتاح تفرد للحدث والمستلم والمحتوى */
+function notifDedupeKey(row){
+  const d={...(row.details||{})}; delete d.version;
+  const raw=[row.user_id,row.event_type,row.visit_id||"",row.school_name||"",row.specialist_name||"",
+    JSON.stringify(d,Object.keys(d).sort())].join("|");
+  let h1=0x811c9dc5,h2=0x01000193;
+  for(let i=0;i<raw.length;i++){ const c=raw.charCodeAt(i);
+    h1=Math.imul(h1^c,0x01000193)>>>0; h2=Math.imul(h2+c,0x85ebca6b)>>>0; }
+  return "n"+h1.toString(16)+h2.toString(16);
+}
+async function insertNotifications(rows){
+  if(!rows||!rows.length) return {error:null};
+  const withKey=rows.map(r=>({...r,dedupe_key:notifDedupeKey(r)}));
+  let {error}=await sb.from("notifications").insert(withKey);
+  if(!error) return {error:null};
+  if(error.code==="23505"||/duplicate|unique/i.test(error.message||"")){
+    /* مكرر موجود: زد عدّاد التكرار وحدّث آخر وقت بدل إنشاء نسخة جديدة */
+    for(const r of withKey){ try{ await sb.rpc("bump_notification",{p_key:r.dedupe_key}); }catch(_){} }
+    return {error:null,deduped:true};
+  }
+  if(/dedupe_key|column|schema cache/i.test(error.message||"")){
+    /* قبل تشغيل step39: إدخال عادي دون كسر الإشعارات */
+    return await sb.from("notifications").insert(rows);
+  }
+  return {error};
+}
 async function createVisitNotification(eventType,snap){
   try{
     const recipients=new Set();
@@ -4394,7 +4440,7 @@ async function createVisitNotification(eventType,snap){
       actor_name:myDisplayName(),event_type:eventType,
       visit_id:snap.visit_id||null,school_name:snap.school||"",specialist_name:snap.specialist||"",
       details:{visit_date:snap.visit_date||"",visit_number:snap.visit_number||"",owner_id:snap.owner_id||null,reason:snap.reason||"",unlock_granted:!!snap.unlock_granted}}));
-    const {error}=await sb.from("notifications").insert(rows);
+    const {error}=await insertNotifications(rows);
     if(error) console.warn("notifications:",error.message);
   }catch(e){ console.warn(e); }
 }
@@ -4649,7 +4695,7 @@ async function saveAppConfig(note){
   try{ await sb.from("form_config_history").insert({config:APP_CONFIG,version:CONFIG_VERSION,note:note||"",updated_by:currentUser.id}); }catch(_){}
   try{ const rows=profilesAll.filter(p=>p.is_active&&p.id!==currentUser.id).map(p=>({user_id:p.id,actor_id:currentUser.id,
     actor_name:myDisplayName(),event_type:"config_update",details:{note:note||"",version:CONFIG_VERSION}}));
-    if(rows.length) await sb.from("notifications").insert(rows); }catch(_){}
+    if(rows.length) await insertNotifications(rows); }catch(_){}
   logActivity("config_update",{note:note||"",version:CONFIG_VERSION});
   localStorage.setItem("seenConfigVersion",String(CONFIG_VERSION));
   applyConfig(); toast("حُفظت الإعدادات وطُبّقت على الجميع ✓ (إصدار "+CONFIG_VERSION+")");
@@ -5418,9 +5464,9 @@ async function renderPlanReminders(){
   if(currentUser&&list.length){ const today=planDateStr(new Date());
     for(const it of list){ const key="planRemind_"+it.id+"_"+today;
       if(localStorage.getItem(key)) continue; localStorage.setItem(key,"1");
-      try{ await sb.from("notifications").insert({user_id:currentUser.id,actor_id:currentUser.id,
+      try{ await insertNotifications([{user_id:currentUser.id,actor_id:currentUser.id,
         actor_name:myDisplayName(),event_type:"plan_reminder",school_name:it.school_name,
-        specialist_name:it.specialist_name||"",details:{plan_item_id:it.id,visit_date:it.visit_date,goal:it.goal||""}}); }catch(_){}
+        specialist_name:it.specialist_name||"",details:{plan_item_id:it.id,visit_date:it.visit_date,goal:it.goal||""}}]); }catch(_){}
     } }
 }
 const SUP_COLORS=["#0b3d5c","#1a7f64","#b45309","#7c3aed","#be123c","#0369a1","#4d7c0f","#a21caf","#0f766e","#9a3412"];
@@ -5909,7 +5955,7 @@ async function notifyPlan(eventType,plan,extra){
     const rows=[...recipients].map(uid=>({user_id:uid,actor_id:currentUser.id,actor_name:myDisplayName(),
       event_type:eventType,details:{plan_id:plan.id,period_type:plan.period_type,
         period_start:plan.period_start,period_end:plan.period_end,supervisor_id:plan.supervisor_id,...(extra||{})}}));
-    await sb.from("notifications").insert(rows);
+    await insertNotifications(rows);
   }catch(_){}
 }
 async function changePlanStatus(newStatus){
@@ -7616,8 +7662,8 @@ async function saveUserRow(id){ if(!(hasPerm("manageUsers")||canGrantPerms())){ 
     const {error}=await sb.from("profiles").update({permissions}).eq("id",id);
     if(error){ toast("تعذّر الحفظ: "+error.message+" (تأكد من تشغيل step37-department-head.sql)",true); return; }
     logActivity("permission_grant_update",{email:pr.email,target:displayName(pr),granted,revoked,by_role:currentProfile.role});
-    try{ await sb.from("notifications").insert({user_id:id,actor_id:currentUser.id,actor_name:myDisplayName(),
-      event_type:"permissions_updated",details:{granted,revoked}}); }catch(_){}
+    try{ await insertNotifications([{user_id:id,actor_id:currentUser.id,actor_name:myDisplayName(),
+      event_type:"permissions_updated",details:{granted,revoked}}]); }catch(_){}
     toast("حُفظت صلاحيات "+displayName(pr)+" ضمن حدودك ✓");
     const {data}=await sb.from("profiles").select("*").order("created_at"); supervisors=data||[]; profilesAll=supervisors;
     renderAdmin(); return; }
@@ -7655,9 +7701,9 @@ async function toggleUserActive(id){ if(!hasPerm("manageUsers")){ denyPerm(); re
   const {error}=await sb.from("profiles").update({is_active:!pr.is_active}).eq("id",id);
   if(error){ toast("تعذّر التنفيذ: "+error.message,true); return; }
   logActivity(pr.is_active?"supervisor_disable":"supervisor_enable",{email:pr.email,reason:reason.trim()});
-  try{ await sb.from("notifications").insert({user_id:id,actor_id:currentUser.id,
+  try{ await insertNotifications([{user_id:id,actor_id:currentUser.id,
     actor_name:myDisplayName(),
-    event_type:pr.is_active?"account_disabled":"account_enabled",details:{reason:reason.trim()}}); }catch(_){}
+    event_type:pr.is_active?"account_disabled":"account_enabled",details:{reason:reason.trim()}}]); }catch(_){}
   toast(pr.is_active?"أُوقف الحساب ✓":"أُعيد تنشيط الحساب ✓");
   const {data}=await sb.from("profiles").select("*").order("created_at"); supervisors=data||[]; profilesAll=supervisors;
   renderAdmin(); }
@@ -7676,7 +7722,7 @@ async function transferUserVisits(id){ const pr=supervisors.find(x=>x.id===id); 
   const {error}=await sb.from("visits").update({supervisor_id:target.id}).eq("supervisor_id",id);
   if(error){ toast("تعذّر النقل: "+error.message,true); return; }
   logActivity("visits_transfer",{from:pr.email,to:target.email,count});
-  try{ await sb.from("notifications").insert([id,target.id].map(uid=>({user_id:uid,actor_id:currentUser.id,
+  try{ await insertNotifications([id,target.id].map(uid=>({user_id:uid,actor_id:currentUser.id,
     actor_name:myDisplayName(),event_type:"visits_transfer",
     details:{from:displayName(pr),to:displayName(target),count}}))); }catch(_){}
   toast("نُقلت الزيارات ✓"); await loadVisits(); renderAdmin(); }
@@ -8443,6 +8489,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-26":["إعادة تصميم مركز الإشعارات بأسلوب واتساب: قائمة مدمجة بشارة غير مقروء خضراء بعدد ووقت نسبي ومعاينة سطر واحد، فتح التفاصيل بالنقر والرجوع لنفس القائمة وتعليم مقروء عند الفتح، وبطاقات واضحة بعنوان قصير ووصف مختصر قابل للتوسيع، فاعل ووقت نسبي وتاريخ صحيح الاتجاه، شارة أهمية/غير مقروء، إجراءات تعليم كمقروء وحذف، فلاتر بعدّادات، وتجميع زمني (اليوم/أمس/أقدم). الإشعارات المكررة تُدمج في إشعار واحد بعدّاد تكرار وآخر وقت، ويُمنع إنشاء مكرر عند المصدر بمفتاح تفرد للحدث والمستلم. يحتاج تشغيل step39-notification-dedupe.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-25":["إصلاح فلترة سجل الزيارات: صار البحث وكل الفلاتر (المشرف والتصنيف ونوع الزيارة والولاية والمدرسة والأخصائي والعام والتقييم والحالة والتاريخ) تضيّق الزيارات والزيارات المخططة وحالة الخطة وعددها فورًا مع كل حرف وتغيير، فلا تبقى بنود مخططة خارج الفلترة ظاهرة."],
   "2026.12.23-24":["إشعار عدد بالمدة المتبقية ضمن السماحية: شارة عدّاد حيّة تتحدث كل ثانية بالمدة المتبقية من سماحية تعديل الزيارة (أو الفتح الاستثنائي) ومهلة موافقة المشرف على مسودة الخطة، تظهر للمشرف صاحبها والأدمن ورئيس القسم في سجل الزيارات والاستمارة وشاشة الخطة، وتتلون تنبيهًا قبل الانتهاء (أصفر قبل يومين وأحمر قبل يوم) مع تنبيه داخل النظام قبل الانتهاء بيوم وبساعة."],
  "2026.12.23-23":["في جدول بنود الخطة صار لكل بند مربع تحديد، مع «تحديد الكل» للبنود المعروضة بعد الفلاتر وعدّاد للمحدد، وإجراءات جماعية لحذف المحدد أو إلغائه دفعة واحدة بصلاحياتها وتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين، وزر لإلغاء التحديد."],
@@ -8728,6 +8775,39 @@ html.proUnderlineLinks a{text-decoration:underline!important;text-underline-offs
 @media print{#proBottomNav,#proRuler{display:none!important}}
 .proChatMsg{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--card);white-space:pre-wrap;line-height:1.8}
 .proChatMsg.me{background:var(--bg)}
+.notifFilters{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+.notifFilters button[aria-pressed="true"]{background:var(--navy);color:#fff;font-weight:800}
+.notifCount{display:inline-block;min-width:22px;text-align:center;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:0 6px;font-size:.75rem;font-weight:800}
+.notifFilters button[aria-pressed="true"] .notifCount{background:rgba(255,255,255,.2);color:#fff}
+.notifGroup{margin:16px 0 8px;font-size:1rem;display:flex;align-items:center;gap:8px}
+.notifGroup::after{content:"";flex:1;border-top:1px solid var(--border)}
+.notifCard{display:flex;gap:12px;align-items:flex-start;background:var(--card);color:var(--text);border:1px solid var(--border);border-inline-start:4px solid var(--border);padding:12px 14px;margin:8px 0;border-radius:12px;text-align:start}
+.notifCard.unread{border-inline-start-color:var(--accent);box-shadow:0 2px 10px rgba(0,0,0,.07)}
+.notifIcon{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:var(--bg);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:1.15rem}
+.notifBody{flex:1;min-width:0}
+.notifTitle{font-weight:800;line-height:1.6;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.notifDesc{color:var(--muted);line-height:1.8;margin-top:2px;overflow-wrap:anywhere}
+.notifMeta{color:var(--muted);font-size:.82rem;margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px}
+.notifMeta bdi{unicode-bidi:plaintext}
+.notifActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.notifActions button{min-height:36px}
+
+.notifRow{display:flex;gap:12px;align-items:center;width:100%;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:6px 0;text-align:start;cursor:pointer}
+.notifRow:hover{border-color:var(--accent)}
+.notifRow .notifIcon{flex:0 0 46px;width:46px;height:46px;font-size:1.3rem}
+.notifRowMain{flex:1;min-width:0}
+.notifRowTop{display:flex;align-items:baseline;gap:8px}
+.notifRowTitle{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notifRow.unread .notifRowTitle{font-weight:800}
+.notifRowTime{flex:0 0 auto;font-size:.75rem;color:var(--muted)}
+.notifRow.unread .notifRowTime{color:#25d366;font-weight:800}
+.notifPreview{color:var(--muted);font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.notifRow.unread .notifPreview{color:var(--text);font-weight:600}
+.notifBadge{flex:0 0 auto;min-width:22px;height:22px;border-radius:999px;background:#25d366;color:#fff;font-size:.75rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
+.notifChecks{color:#53bdeb;font-size:.8rem;letter-spacing:-2px}
+.notifDetail{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
+@media(max-width:760px){.notifCard{padding:10px}.notifIcon{flex-basis:34px;width:34px;height:34px}}
+
 </style>
 <script>
 /* ===== مركز التميز — بحث شامل، إشعارات، مؤشرات، خريطة، تقويم، تدقيق، أداء، وصول، نسخ وتقارير، مساعد ذكي ===== */
@@ -8740,7 +8820,7 @@ const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMo
 const dstr=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const parseD=s=>{const d=new Date(String(s||"").slice(0,10)+"T00:00:00");return isNaN(d)?null:d;};
 const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10:null;
-let proTab="search", proCalAnchor=new Date(), proCalFilter="", proNotifFilter="all", proAuditLimit=500, proSearchSel=0, proSearchResults=[], proInstallEvent=null, proMapDate=todayStr();
+let proTab="search", proCalAnchor=new Date(), proCalFilter="", proNotifFilter="all", proNotifDetail=null, proNotifScroll=0, proAuditLimit=500, proSearchSel=0, proSearchResults=[], proInstallEvent=null, proMapDate=todayStr();
 
 /* ---------- تنقّل: إظهار مركز التميز دون كسر show الأصلية ---------- */
 const origShow=window.show;
@@ -8856,43 +8936,174 @@ document.addEventListener("keydown",e=>{
 });
 
 /* ================= 2) مركز الإشعارات الذكي ================= */
+function notifRelTime(iso){
+  const t=new Date(iso||"").getTime(); if(!t) return "";
+  const diff=Date.now()-t, abs=Math.abs(diff), fut=diff<0;
+  const mins=Math.round(abs/60000), hrs=Math.round(abs/3600000), days=Math.round(abs/86400000);
+  let core;
+  if(mins<1) return "الآن";
+  if(mins<60) core=mins===1?"دقيقة":mins===2?"دقيقتين":mins+" دقيقة";
+  else if(hrs<24) core=hrs===1?"ساعة":hrs===2?"ساعتين":hrs+" ساعة";
+  else if(days<30) core=days===1?"يوم":days===2?"يومين":days+" يوم";
+  else core=Math.round(days/30)+" شهر";
+  return fut?"بعد "+core:"قبل "+core;
+}
+function notifAbsTime(iso){
+  const d=new Date(iso||""); if(isNaN(d)) return "";
+  return d.toLocaleString("ar-OM-u-nu-latn",{day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"});
+}
 function smartAlerts(){
-  const out=[],now=new Date(),today=todayStr();
-  try{(typeof notificationsAll!=="undefined"?notificationsAll:[]).forEach(n=>out.push({cat:"system",hot:!n.is_read,icon:"🔔",nid:n.id,
-    text:typeof notificationText==="function"?notificationText(n):(n.title||n.message||"إشعار نظام"),
-    when:n.created_at,sub:n.is_read?"مقروء":"غير مقروء"}));}catch(_){}
-  try{ if(typeof notifications==="function") notifications().forEach(t=>out.push({cat:"due",hot:true,icon:"⏰",text:t,sub:"مستحق"})); }catch(_){}
+  const out=[],today=todayStr();
+  try{(typeof notificationsAll!=="undefined"?notificationsAll:[]).forEach(n=>{
+    const parts=typeof notificationParts==="function"?notificationParts(n)
+      :{title:n.title||"إشعار نظام",desc:n.message||"",actor:""};
+    out.push({cat:"system",hot:!n.is_read,icon:"🔔",nid:n.id,nids:[n.id],
+      title:parts.title,desc:parts.desc,actor:parts.actor,
+      text:parts.title+(parts.desc?" — "+parts.desc:""),
+      when:n.last_seen_at||n.created_at,repeat:Number(n.repeat_count)||1,
+      dedupe:n.dedupe_key||("sys|"+parts.title+"|"+parts.desc+"|"+parts.actor),
+      sub:n.is_read?"مقروء":"غير مقروء"});});}catch(_){}
+  try{ if(typeof notifications==="function") notifications().forEach(t=>{
+    const clean=String(t).replace(/^[^\u0600-\u06FFA-Za-z0-9]+/,"").trim();
+    const cut=clean.indexOf(" — ");
+    out.push({cat:"due",hot:true,icon:"⏰",when:new Date().toISOString(),repeat:1,
+      title:cut>0?clean.slice(0,cut):clean,desc:cut>0?clean.slice(cut+3):"",
+      text:clean,sub:"مستحق",dedupe:"due|"+clean}); }); }catch(_){}
   try{ if(typeof planReminders==="function") planReminders().forEach(it=>out.push({cat:"plan",hot:true,icon:"📅",
-    text:"زيارة مخططة: "+it.school_name+" — "+it.visit_date+(it.goal?" — "+it.goal:""),sub:"خطة الزيارات",
-    act:"plan"})); }catch(_){}
+    title:"زيارة مخططة قريبة",desc:it.school_name+(it.goal?" — "+it.goal:""),
+    text:"زيارة مخططة: "+it.school_name+" — "+it.visit_date,sub:"خطة الزيارات",act:"plan",
+    when:it.visit_date,repeat:1,dedupe:"planrem|"+it.id+"|"+it.visit_date})); }catch(_){}
   try{(typeof visitPlans!=="undefined"?visitPlans:[]).filter(p=>p.review_status==="awaiting"&&p.status!=="approved").forEach(p=>out.push({cat:"plan",hot:true,icon:"📝",
-    text:"مسودة خطة بانتظار موافقة المشرف"+(p.review_deadline?" — المهلة حتى "+p.review_deadline:""),sub:"مراجعة خطة",act:"plan"}));}catch(_){}
+    title:"مسودة خطة بانتظار موافقة المشرف",
+    desc:p.review_deadline?"المهلة حتى "+p.review_deadline:"",
+    text:"مسودة خطة بانتظار موافقة المشرف",sub:"مراجعة خطة",act:"plan",
+    when:p.review_sent_at||p.review_deadline||new Date().toISOString(),repeat:1,
+    dedupe:"planrev|"+p.id}));}catch(_){}
   try{(typeof visits!=="undefined"?visits:[]).forEach(v=>{(v.form_data?.recommendations||[]).forEach(r=>{
     if(r.due&&r.status!=="منجزة"&&r.due<today) out.push({cat:"due",hot:true,icon:"📌",
-      text:"توصية متأخرة في "+v.school_name+": "+(r.text||"")+" (الموعد "+r.due+")",sub:"متابعة",visitId:v.id});});});}catch(_){}
+      title:"توصية متأخرة",desc:v.school_name+": "+(r.text||"")+" (الموعد "+r.due+")",
+      text:"توصية متأخرة في "+v.school_name,sub:"متابعة",visitId:v.id,
+      when:r.due,repeat:1,dedupe:"rec|"+v.id+"|"+(r.text||"")+"|"+r.due});});});}catch(_){}
   try{ if(typeof isAdminUser==="function"&&isAdminUser()){
     const pend=(typeof profilesAll!=="undefined"?profilesAll:[]).filter(p=>!p.is_active);
-    if(pend.length)out.push({cat:"system",hot:true,icon:"👥",text:"حسابات بانتظار التفعيل: "+pend.length,sub:"إدارة المشرفين"});
+    if(pend.length)out.push({cat:"system",hot:true,icon:"👥",title:"حسابات بانتظار التفعيل",
+      desc:"عددها "+pend.length,text:"حسابات بانتظار التفعيل: "+pend.length,sub:"إدارة المشرفين",
+      when:new Date().toISOString(),repeat:1,dedupe:"pendaccounts"});
     const req=(typeof unlockRequests!=="undefined"?unlockRequests:[]).filter(r=>r.status==="pending");
-    if(req.length)out.push({cat:"system",hot:true,icon:"🔓",text:"طلبات فتح زيارات بانتظار القرار: "+req.length,sub:"إدارة المشرفين"});
+    if(req.length)out.push({cat:"system",hot:true,icon:"🔓",title:"طلبات فتح زيارات بانتظار القرار",
+      desc:"عددها "+req.length,text:"طلبات فتح زيارات بانتظار القرار: "+req.length,sub:"إدارة المشرفين",
+      when:new Date().toISOString(),repeat:1,dedupe:"unlockreq"});
   }}catch(_){}
-  const seen=new Set(); return out.filter(a=>{const k=a.text; if(seen.has(k))return false; seen.add(k); return true;});
+  /* دمج المكرر في إشعار واحد بعدّاد تكرار وآخر وقت */
+  const merged=new Map();
+  out.forEach(a=>{
+    const k=a.dedupe||a.text;
+    const prev=merged.get(k);
+    if(!prev){ merged.set(k,{...a,nids:a.nids?[...a.nids]:(a.nid?[a.nid]:[])}); return; }
+    prev.repeat=(prev.repeat||1)+(a.repeat||1);
+    prev.hot=prev.hot||a.hot;
+    if(a.nid&&!prev.nids.includes(a.nid)) prev.nids.push(a.nid);
+    if(new Date(a.when||0)>new Date(prev.when||0)){ prev.when=a.when; prev.desc=a.desc||prev.desc; }
+  });
+  return [...merged.values()].sort((x,y)=>new Date(y.when||0)-new Date(x.when||0));
+}
+function notifGroupOf(iso){
+  const d=new Date(iso||""); if(isNaN(d)) return "أقدم";
+  const start=x=>{const t=new Date(x);t.setHours(0,0,0,0);return t.getTime();};
+  const diff=Math.round((start(new Date())-start(d))/86400000);
+  return diff<=0?"اليوم":diff===1?"أمس":"أقدم";
+}
+function notifCardHtml(a,i){
+  const unread=a.hot, count=a.repeat||1;
+  return '<button type="button" class="notifRow'+(unread?" unread":"")+'" onclick="proNotifOpen('+i+')" aria-label="'+E(a.title)+'">'
+    +'<span class="notifIcon" aria-hidden="true">'+a.icon+'</span>'
+    +'<span class="notifRowMain"><span class="notifRowTop"><span class="notifRowTitle">'+E(a.title)+'</span>'
+    +(a.when?'<span class="notifRowTime"><bdi>'+E(notifRelTime(a.when))+'</bdi></span>':"")
+    +'</span><span class="notifPreview" style="display:block">'
+    +(!unread&&a.cat==="system"?'<span class="notifChecks" aria-hidden="true">✓✓</span> ':"")
+    +E(a.desc||a.sub||"")+(a.actor?" — "+E(a.actor):"")+'</span></span>'
+    +(unread?'<span class="notifBadge" aria-label="غير مقروء">'+count+'</span>':"")
+    +'</button>';
+}
+function notifDetailHtml(a){
+  const catLabel={system:"النظام",due:"مستحق",plan:"الخطط"}[a.cat]||a.sub||"";
+  return '<div class="notifDetail"><div class="notifActions" style="margin:0 0 10px">'
+    +'<button type="button" class="secondary" onclick="proNotifBack()">→ رجوع للقائمة</button></div>'
+    +'<div class="notifTitle" style="font-size:1.1rem"><span class="notifIcon" aria-hidden="true">'+a.icon+'</span>'+E(a.title)
+    +(catLabel?'<span class="proTag">'+E(catLabel)+'</span>':"")
+    +((a.repeat||1)>1?'<span class="proTag warn">تكرر '+a.repeat+' مرات</span>':"")
+    +'</div>'
+    +(a.desc?'<div class="notifDesc" style="white-space:pre-wrap">'+E(a.desc)+'</div>':"")
+    +'<div class="notifMeta">'
+    +(a.actor?'<span>بواسطة <bdi>'+E(a.actor)+'</bdi></span>':"")
+    +(a.when?'<span><bdi>'+E(notifRelTime(a.when))+'</bdi></span><span><bdi>'+E(notifAbsTime(a.when))+'</bdi></span>':"")
+    +((a.repeat||1)>1?'<span>آخر مرة: <bdi>'+E(notifAbsTime(a.when))+'</bdi></span>':"")
+    +'</div><div class="notifActions">'
+    +(a.visitId?'<button type="button" class="ghost" onclick="proOpenVisitId(\''+a.visitId+'\')">فتح الزيارة</button>':"")
+    +(a.act==="plan"?'<button type="button" class="ghost" onclick="show(\'planView\')">فتح الخطة</button>':"")
+    +((a.nids&&a.nids.length)?'<button type="button" class="danger" onclick="proDeleteNotif(\''+a.nids.join(",")+'\')">حذف</button>':"")
+    +'</div></div>';
 }
 function notifHtml(){
   const all=smartAlerts();
+  window._notifAll=all;
+  if(proNotifDetail){
+    const cur=all.find(a=>(a.dedupe||a.text)===proNotifDetail);
+    if(cur) return notifDetailHtml(cur);
+    proNotifDetail=null;
+  }
+  const counts={all:all.length,unread:all.filter(a=>a.hot).length,
+    due:all.filter(a=>a.cat==="due").length,plan:all.filter(a=>a.cat==="plan").length,
+    system:all.filter(a=>a.cat==="system").length};
   const list=all.filter(a=>proNotifFilter==="all"||(proNotifFilter==="unread"?a.hot:a.cat===proNotifFilter));
-  const chip=(k,l)=>'<button type="button" class="ghost" aria-pressed="'+(proNotifFilter===k)+'" onclick="proNotifSet(\''+k+'\')">'+l+'</button>';
-  return '<div class="toolbar">'+chip("all","الكل ("+all.length+")")+chip("unread","المهم/غير المقروء")+chip("due","المستحق")+chip("plan","الخطط")+chip("system","النظام")
-    +'<span style="flex:1"></span><button type="button" class="secondary" onclick="proMarkRead()">تعليم إشعارات النظام كمقروءة</button></div>'
-    +(list.length?list.map(a=>'<div class="proResult" role="article"><span aria-hidden="true">'+a.icon+'</span><span style="flex:1">'+E(a.text)
-      +'<br><span class="muted">'+E(a.sub||"")+(a.when?" • "+E(typeof fmtDateTime==="function"?fmtDateTime(a.when):a.when):"")+'</span></span>'
-      +(a.hot?'<span class="proTag hot">يحتاج انتباهًا</span>':'<span class="proTag ok">مقروء</span>')
-      +(a.visitId?'<button type="button" class="ghost" onclick="proOpenVisitId(\''+a.visitId+'\')">فتح الزيارة</button>':"")
-      +(a.act==="plan"?'<button type="button" class="ghost" onclick="show(\'planView\')">فتح الخطة</button>':"")
-      +(a.nid&&typeof isAdminUser==="function"&&isAdminUser()?'<button type="button" class="danger" onclick="deleteNotification(\''+a.nid+'\')">حذف</button>':"")
-      +'</div>').join(""):'<div class="emptyState">لا إشعارات في هذا التصنيف. أحسنت، كل شيء تحت السيطرة.</div>');
+  window._notifList=list;
+  const chip=(k,l)=>'<button type="button" class="ghost" aria-pressed="'+(proNotifFilter===k)+'" onclick="proNotifSet(\''+k+'\')">'+l+' <span class="notifCount">'+counts[k]+'</span></button>';
+  let body="";
+  if(list.length){
+    ["اليوم","أمس","أقدم"].forEach(g=>{
+      const items=list.map((a,i)=>[a,i]).filter(([a])=>notifGroupOf(a.when)===g);
+      if(items.length) body+='<h3 class="notifGroup">'+g+' <span class="notifCount">'+items.length+'</span></h3>'
+        +items.map(([a,i])=>notifCardHtml(a,i)).join("");
+    });
+  }else body='<div class="emptyState">لا إشعارات في هذا التصنيف. أحسنت، كل شيء تحت السيطرة.</div>';
+  return '<div class="notifFilters">'+chip("all","الكل")+chip("unread","غير المقروء")+chip("due","المستحق")+chip("plan","الخطط")+chip("system","النظام")
+    +'<span style="flex:1"></span><button type="button" class="secondary" onclick="proMarkRead()">تعليم الكل كمقروء</button></div>'+body;
 }
+window.proNotifOpen=async i=>{
+  const a=(window._notifList||[])[i]; if(!a)return;
+  proNotifScroll=window.scrollY||0;
+  proNotifDetail=a.dedupe||a.text;
+  renderExcellence();
+  if(a.hot&&a.nids&&a.nids.length){
+    try{ const {error}=await sb.from("notifications").update({is_read:true}).in("id",a.nids);
+      if(!error){ notificationsAll.forEach(n=>{ if(a.nids.includes(String(n.id)))n.is_read=true; });
+        a.hot=false; if(typeof renderDashboard==="function")renderDashboard(); }
+    }catch(_){}
+  }
+};
+window.proNotifBack=()=>{ proNotifDetail=null; renderExcellence();
+  requestAnimationFrame(()=>window.scrollTo({top:proNotifScroll})); };
 window.proNotifSet=k=>{proNotifFilter=k; renderExcellence();};
+window.proNotifExpand=(btn,id)=>{ const el=$p(id); if(!el)return;
+  const open=btn.getAttribute("aria-expanded")==="true";
+  el.textContent=open?btn.dataset.short:btn.dataset.full;
+  btn.setAttribute("aria-expanded",String(!open));
+  btn.textContent=open?"عرض التفاصيل":"إخفاء التفاصيل"; };
+window.proMarkOneRead=async ids=>{
+  const list=String(ids||"").split(",").filter(Boolean); if(!list.length)return;
+  try{ const {error}=await sb.from("notifications").update({is_read:true}).in("id",list);
+    if(error)throw error;
+    notificationsAll.forEach(n=>{ if(list.includes(String(n.id)))n.is_read=true; });
+    renderExcellence(); if(typeof renderDashboard==="function")renderDashboard();
+  }catch(e){ if(typeof toast==="function")toast("تعذّر التعليم كمقروء: "+(e.message||e),true); } };
+window.proDeleteNotif=async ids=>{
+  const list=String(ids||"").split(",").filter(Boolean); if(!list.length)return;
+  if(!confirm("حذف هذا الإشعار نهائيًا؟"))return;
+  try{ const {error}=await sb.from("notifications").delete().in("id",list);
+    if(error)throw error;
+    notificationsAll=notificationsAll.filter(n=>!list.includes(String(n.id)));
+    proNotifDetail=null; renderExcellence(); if(typeof renderDashboard==="function")renderDashboard();
+  }catch(e){ if(typeof toast==="function")toast("تعذّر حذف الإشعار: "+(e.message||e),true); } };
 window.proMarkRead=async()=>{ if(typeof markNotificationsRead==="function")await markNotificationsRead(); await ensureData(); renderExcellence(); };
 window.proOpenVisitId=id=>{ const v=(typeof visits!=="undefined"?visits:[]).find(x=>x.id===id); if(v&&typeof openVisit==="function")openVisit(v); };
 
