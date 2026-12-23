@@ -1210,7 +1210,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-16";
+const APP_VERSION="2026.12.23-17";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3945,7 +3945,7 @@ async function loadActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; 
   const names={visit_create:"إنشاء زيارة",visit_update:"تعديل زيارة",visit_delete:"حذف زيارة",visit_approve:"اعتماد زيارة",visit_unapprove:"إلغاء اعتماد زيارة",
    supervisor_add:"إضافة مشرف",supervisor_enable:"تفعيل مشرف",supervisor_disable:"إيقاف مشرف",supervisor_update:"تحديث مشرف",
    import:"استيراد بيانات",email_visit:"إرسال إيميل",unlock_request:"طلب فتح",unlock_decide:"قرار فتح",
-   credentials_sent:"إرسال بيانات دخول",visit_share:"مشاركة زيارة PDF",plan_item_create:"إضافة بند خطة",plan_item_update:"تعديل بند خطة",plan_item_delete:"حذف بند خطة",plan_item_status:"تغيير حالة بند خطة",plan_item_done:"تنفيذ بند خطة",plan_submit:"إرسال خطة للاعتماد",plan_approve:"اعتماد خطة",plan_unapprove:"إلغاء اعتماد/إرجاع خطة",plan_copy_prev:"نسخ خطة سابقة",plan_import:"استيراد خطة",plan_export:"تصدير خطة",notification_email:"إشعار إيميل",password_reset_sent:"إرسال رابط استعادة",password_changed:"تغيير كلمة المرور",export_excel:"تصدير Excel",backup_json:"نسخة احتياطية",backup_email_sent:"نسخة يومية بالإيميل",backup_email_failed:"فشل النسخة اليومية",reference_update:"تعديل سجل أساسي",reference_delete:"حذف سجل أساسي"};
+   credentials_sent:"إرسال بيانات دخول",visit_share:"مشاركة زيارة PDF",plan_item_create:"إضافة بند خطة",plan_item_update:"تعديل بند خطة",plan_item_delete:"حذف بند خطة",plan_item_status:"تغيير حالة بند خطة",plan_item_done:"تنفيذ بند خطة",plan_submit:"إرسال خطة للاعتماد",plan_approve:"اعتماد خطة",plan_unapprove:"إلغاء اعتماد/إرجاع خطة",plan_delete:"حذف خطة زيارات",plan_cancel:"إلغاء خطة زيارات",plan_item_cancel:"إلغاء بند خطة",plan_copy_prev:"نسخ خطة سابقة",plan_import:"استيراد خطة",plan_export:"تصدير خطة",notification_email:"إشعار إيميل",password_reset_sent:"إرسال رابط استعادة",password_changed:"تغيير كلمة المرور",export_excel:"تصدير Excel",backup_json:"نسخة احتياطية",backup_email_sent:"نسخة يومية بالإيميل",backup_email_failed:"فشل النسخة اليومية",reference_update:"تعديل سجل أساسي",reference_delete:"حذف سجل أساسي"};
   $("activityStatus").textContent="آخر "+(data||[]).length+" نشاطًا";
   body.innerHTML=(data||[]).map(a=>{ const p=profilesAll.find(x=>x.id===a.user_id);
     return `<tr><td>${fmtDateTime(a.created_at)}</td><td>${esc(p?displayName(p):"")}</td><td>${esc(names[a.action]||a.action)}</td><td>${esc(JSON.stringify(a.details||{}))}</td></tr>`; }).join("");
@@ -4157,7 +4157,7 @@ function renderVisitHistory(){
 }
 function notificationText(n){
   const d=n.details||{};
-  return "🔔 "+({visit_delete:"حُذفت زيارة",visit_update:"عُدّلت زيارة",visit_approve:"اعتُمدت زيارة",visit_unapprove:"أُلغي اعتماد زيارة",visit_restore:"استُعيدت زيارة من السلة",config_update:"حُدّثت إعدادات/بنية النظام",account_disabled:"أُوقف حسابك",account_enabled:"أُعيد تنشيط حسابك",visits_transfer:"نُقلت زيارات بين مستخدمين",plan_submitted:"أُرسلت خطة زيارات للاعتماد",plan_approved:"اعتُمدت خطة زياراتك",plan_returned:"أُعيدت خطة الزيارات إلى مسودة",plan_reminder:"تنبيه زيارة مخططة قريبة"}[n.event_type]||n.event_type)
+  return "🔔 "+({visit_delete:"حُذفت زيارة",visit_update:"عُدّلت زيارة",visit_approve:"اعتُمدت زيارة",visit_unapprove:"أُلغي اعتماد زيارة",visit_restore:"استُعيدت زيارة من السلة",config_update:"حُدّثت إعدادات/بنية النظام",account_disabled:"أُوقف حسابك",account_enabled:"أُعيد تنشيط حسابك",visits_transfer:"نُقلت زيارات بين مستخدمين",plan_submitted:"أُرسلت خطة زيارات للاعتماد",plan_approved:"اعتُمدت خطة زياراتك",plan_returned:"أُعيدت خطة الزيارات إلى مسودة",plan_reminder:"تنبيه زيارة مخططة قريبة",plan_deleted:"حُذفت خطة زياراتك",plan_cancelled:"أُلغيت خطة زياراتك",plan_item_deleted:"حُذف بند من خطة زياراتك",plan_item_cancelled:"أُلغي بند من خطة زياراتك"}[n.event_type]||n.event_type)
     +" — "+(n.school_name||d.school||"")+" / "+(n.specialist_name||d.specialist||"")
     +" — بواسطة "+(cleanName(n.actor_name)||profileName(n.actor_id,n.actor_name||""))+" — "+fmtDateTime(n.created_at)+(d.reason?" — السبب: "+d.reason:"");
 }
@@ -4779,8 +4779,9 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
 let visitPlans=[], planItems=[], planAdhoc=false, planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
 const PLAN_STATUS={planned:"مخططة",done:"منفذة",postponed:"مؤجلة",cancelled:"ملغاة"};
 const PLAN_GOALS=["زيارة إشرافية عامة","متابعة أنظمة محوسبة","دعم فني","تدريب الأخصائي","متابعة توصيات سابقة","زيارة تقييمية","اجتماع تنسيقي"];
-function planPrivileged(){ return isAdminUser()||hasPerm("view_full_plan")||hasPerm("manage_visit_plan")||hasPerm("approve_visit_plan")||(currentProfile?.role==="senior"&&hasPerm("viewTeam")); }
+function planPrivileged(){ return isAdminUser()||hasPerm("view_full_plan")||hasPerm("manage_visit_plan")||hasPerm("approve_visit_plan")||hasPerm("delete_visit_plan")||(currentProfile?.role==="senior"&&hasPerm("viewTeam")); }
 function planManager(){ return isAdminUser()||hasPerm("manage_visit_plan"); }
+function canDeleteVisitPlan(){ return isAdminUser()||hasPerm("delete_visit_plan"); }
 function planDateStr(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function planParseDate(s){ const d=new Date(String(s)+"T00:00:00"); return isNaN(d)?null:d; }
 const PLAN_TYPE_LABEL={weekly:"أسبوعية",monthly:"شهرية",semester:"فصلية",yearly:"سنوية"};
@@ -5135,6 +5136,9 @@ function renderPlan(){
     +(sup&&(isOwner||planManager())&&(!plan||plan.status==="draft"||planManager())?'<button type="button" class="secondary" onclick="copyPrevPlan()">📋 نسخ خطة الفترة السابقة</button>':"")
     +((sup&&(isOwner||planManager()))?'<button type="button" onclick="openGeneratePlan(\''+sup+'\')">🗓️ توليد من المدارس المرتبطة</button>':"")
     +(planManager()?'<button type="button" class="secondary" onclick="openBulkGeneratePlans()">🗓️ توليد خطة لكل المشرفين</button>':"")
+    +(canDeleteVisitPlan()&&plan?'<button type="button" class="danger" onclick="openPlanDeleteModal(\'plan\',\'delete\',\''+plan.id+'\')">🗑️ حذف خطة هذا المشرف</button>'
+      +'<button type="button" class="ghost" onclick="openPlanDeleteModal(\'plan\',\'cancel\',\''+plan.id+'\')">🚫 إلغاء خطة هذا المشرف</button>':"")
+    +(canDeleteVisitPlan()?'<button type="button" class="danger" onclick="openPlanDeleteModal(\'bulk\',\'delete\')">🗑️ حذف/إلغاء خطط عدة مشرفين</button>':"")
     +((sup&&(isOwner||planManager())&&(!plan||plan.status!=="approved"||planCanEditApproved(plan)))?'<button type="button" class="secondary" onclick="openAdhocPlanItem()">⚡ إضافة زيارة مستحدثة</button>':"")
     +(plan&&plan.status==="approved"&&!planCanEditApproved(plan)?'<span class="muted">🔒 الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها ('+esc(profileName(plan.approved_by,""))+') فقط.</span>':"")
     +'</div></div>';
@@ -5166,9 +5170,12 @@ function renderPlan(){
       +(ed?'<button type="button" class="ghost" onclick="openPlanItem(\''+it.id+'\')">✏️ تعديل</button> '
         +'<button type="button" class="ghost" onclick="duplicatePlanItem(\''+it.id+'\')">📄 تكرار</button> '
         +'<button type="button" class="danger" onclick="deletePlanItem(\''+it.id+'\')">🗑️ حذف</button>'
+        +(canDeleteVisitPlan()&&it.status!=="cancelled"&&it.status!=="done"?' <button type="button" class="ghost" onclick="openPlanDeleteModal(\'item\',\'cancel\',\''+it.id+'\')">🚫 إلغاء البند</button>':"")
         :(mine?'<select onchange="setPlanItemStatus(\''+it.id+'\',this.value)" aria-label="حالة التنفيذ">'
           +Object.entries(PLAN_STATUS).map(([k,v])=>'<option value="'+k+'"'+(it.status===k?" selected":"")+">"+v+"</option>").join("")+"</select>"
-          :'<span class="muted">مقفلة</span>'))
+          :(canDeleteVisitPlan()?'<button type="button" class="danger" onclick="openPlanDeleteModal(\'item\',\'delete\',\''+it.id+'\')">🗑️ حذف البند</button>'
+            +(it.status!=="cancelled"&&it.status!=="done"?' <button type="button" class="ghost" onclick="openPlanDeleteModal(\'item\',\'cancel\',\''+it.id+'\')">🚫 إلغاء البند</button>':"")
+            :'<span class="muted">مقفلة</span>')))
       +"</td></tr>"; }).join("")+"</tbody></table></div>";
   h+="</div>";
   box.innerHTML=h;
@@ -5403,6 +5410,145 @@ function submitPlan(){ changePlanStatus("pending"); }
 function approvePlan(){ changePlanStatus("approved"); }
 function unapprovePlan(){ if(confirm("إلغاء اعتماد الخطة وإعادتها مسودة قابلة لتعديل المشرف؟")) changePlanStatus("draft"); }
 function withdrawPlan(){ changePlanStatus("draft"); }
+/* حذف/إلغاء خطة الزيارات مفردًا وجماعيًا — صلاحية delete_visit_plan */
+let planDeleteCtx=null;
+function planDeleteTargets(){
+  const per=planCurrentPeriod();
+  return visitPlans.filter(p=>p.period_type===planType&&p.period_start===per.start)
+    .map(p=>({plan:p,items:planItems.filter(it=>it.plan_id===p.id)}))
+    .sort((a,b)=>profileName(a.plan.supervisor_id,"").localeCompare(profileName(b.plan.supervisor_id,""),"ar"));
+}
+function openPlanDeleteModal(mode,action,id){
+  if(!canDeleteVisitPlan()){ toast("حذف أو إلغاء خطط الزيارات للأدمن أو صاحب صلاحية «حذف أو إلغاء خطط الزيارات» فقط.",true); return; }
+  let targets=[],title="",summary="";
+  if(mode==="item"){
+    const it=planItems.find(x=>x.id===id); if(!it) return;
+    const plan=visitPlans.find(p=>p.id===it.plan_id);
+    targets=[{plan,items:[it]}];
+    title=(action==="delete"?"🗑️ حذف بند خطة":"🚫 إلغاء بند خطة");
+    summary="البند: "+it.school_name+" بتاريخ "+it.visit_date+" — المشرف: "+profileName(it.supervisor_id,"")
+      +(action==="delete"?"\nسيُحذف البند نهائيًا من الخطة.":"\nسيتحول البند إلى «ملغاة» ويبقى في السجل.");
+  }else if(mode==="plan"){
+    const plan=visitPlans.find(p=>p.id===id); if(!plan) return;
+    const items=planItems.filter(it=>it.plan_id===plan.id);
+    targets=[{plan,items}];
+    title=(action==="delete"?"🗑️ حذف خطة مشرف":"🚫 إلغاء خطة مشرف");
+    summary="خطة "+profileName(plan.supervisor_id,"")+" ("+(PLAN_TYPE_LABEL[plan.period_type]||plan.period_type)
+      +" "+plan.period_start+" إلى "+plan.period_end+") وبنودها "+items.length+" بندًا."
+      +(action==="delete"?"\nستُحذف الخطة وبنودها نهائيًا ولا يمكن التراجع."
+        :"\nستتحول البنود المخططة والمؤجلة إلى «ملغاة» وتبقى المنفذة كما هي، دون حذف السجل.");
+  }else{
+    targets=planDeleteTargets();
+    if(!targets.length){ toast("لا توجد خطط في الفترة الحالية لحذفها أو إلغائها.",true); return; }
+    title="🗑️ حذف/إلغاء خطط عدة مشرفين";
+    summary="اختر المشرفين ثم الإجراء. الحذف نهائي للخطة وبنودها، والإلغاء يحوّل البنود المخططة والمؤجلة إلى «ملغاة» دون حذف السجل.";
+  }
+  planDeleteCtx={mode,action,targets};
+  let m=$("planDeleteModal");
+  if(!m){ m=document.createElement("div"); m.id="planDeleteModal"; m.className="modalOverlay hidden"; document.body.appendChild(m); }
+  const bulkList=mode==="bulk"
+    ?'<div style="max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px;margin:8px 0">'
+      +'<label style="display:block;margin-bottom:6px"><input type="checkbox" id="pdSelectAll" onchange="planDeleteSelectAll(this.checked)"> <b>تحديد الكل</b> ('+targets.length+' خطة)</label>'
+      +targets.map((t,i)=>'<label style="display:block;margin:4px 0"><input type="checkbox" class="pdPick" value="'+t.plan.id+'" onchange="planDeleteSummary()"> '
+        +esc(profileName(t.plan.supervisor_id,""))+" — "+t.items.length+" بندًا — حالة الخطة: "
+        +esc({draft:"مسودة",pending:"قيد الاعتماد",approved:"معتمدة"}[t.plan.status]||t.plan.status)+"</label>").join("")
+      +"</div>"
+      +'<div class="toolbar"><label><input type="radio" name="pdAction" value="delete" checked onchange="planDeleteSummary()"> 🗑️ حذف نهائي</label>'
+      +'<label><input type="radio" name="pdAction" value="cancel" onchange="planDeleteSummary()"> 🚫 إلغاء البنود فقط</label></div>'
+    :"";
+  m.innerHTML='<div class="modalBox" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><h3 style="margin-top:0">'+esc(title)+"</h3>"
+    +'<p style="white-space:pre-line">'+esc(summary)+"</p>"+bulkList
+    +'<p id="pdSummary" class="alerts" role="status"></p>'
+    +'<label style="display:block;margin:8px 0">سبب '+(action==="delete"?"الحذف":"الإلغاء")+' (اختياري، يظهر في سجل النشاط وإشعار المشرف)'
+    +'<textarea id="pdReason" rows="2" style="width:100%" placeholder="مثال: إعادة توزيع الزيارات بين المشرفين"></textarea></label>'
+    +'<div class="toolbar"><button type="button" class="danger" id="pdConfirm" onclick="confirmPlanDelete()">تأكيد</button>'
+    +'<button type="button" class="ghost" onclick="document.getElementById(\'planDeleteModal\').classList.add(\'hidden\')">تراجع</button></div></div>';
+  m.classList.remove("hidden");
+  planDeleteSummary();
+  const r=$("pdReason"); if(r) r.focus();
+}
+function planDeleteSelected(){
+  if(!planDeleteCtx) return [];
+  if(planDeleteCtx.mode!=="bulk") return planDeleteCtx.targets;
+  const picked=new Set([...document.querySelectorAll(".pdPick:checked")].map(x=>x.value));
+  return planDeleteCtx.targets.filter(t=>picked.has(t.plan.id));
+}
+function planDeleteAction(){
+  if(planDeleteCtx&&planDeleteCtx.mode==="bulk")
+    return document.querySelector('input[name="pdAction"]:checked')?.value||"delete";
+  return planDeleteCtx?.action||"delete";
+}
+function planDeleteSelectAll(on){ document.querySelectorAll(".pdPick").forEach(x=>x.checked=on); planDeleteSummary(); }
+function planDeleteSummary(){
+  const sel=planDeleteSelected(),act=planDeleteAction(),box=$("pdSummary"),btn=$("pdConfirm");
+  if(!box||!btn) return;
+  const itemCount=sel.reduce((n,t)=>n+t.items.length,0);
+  const names=sel.map(t=>profileName(t.plan.supervisor_id,"")).join("، ");
+  box.textContent=!sel.length?"اختر خطة واحدة على الأقل."
+    :(act==="delete"?"⚠️ تأكيد نهائي: حذف ":"تأكيد: إلغاء بنود ")
+      +(planDeleteCtx.mode==="item"?"بند واحد":sel.length+" خطة ("+itemCount+" بندًا)")
+      +(names?" — "+names:"")+(act==="delete"?" نهائيًا دون تراجع.":".");
+  btn.disabled=!sel.length;
+  btn.textContent=act==="delete"?"🗑️ تأكيد الحذف النهائي":"🚫 تأكيد الإلغاء";
+}
+async function confirmPlanDelete(){
+  if(!canDeleteVisitPlan()){ toast("ليست لديك صلاحية حذف أو إلغاء خطط الزيارات.",true); return; }
+  const sel=planDeleteSelected(),act=planDeleteAction(),mode=planDeleteCtx.mode;
+  if(!sel.length) return;
+  const reason=($("pdReason")?.value||"").trim();
+  const btn=$("pdConfirm"); if(btn) btn.disabled=true;
+  try{
+    if(mode==="item"){
+      const it=sel[0].items[0],plan=sel[0].plan;
+      if(act==="delete"){
+        const {error}=await sb.from("visit_plan_items").delete().eq("id",it.id);
+        if(error) throw error;
+        planItems=planItems.filter(x=>x.id!==it.id);
+        logActivity("plan_item_delete",{plan_item_id:it.id,plan_id:it.plan_id,school:it.school_name,visit_date:it.visit_date,supervisor_id:it.supervisor_id,reason});
+        if(plan) await notifyPlan("plan_item_deleted",plan,{school:it.school_name,visit_date:it.visit_date,reason});
+        toast("حُذف بند الخطة نهائيًا ✓ وأُشعر المشرف.");
+      }else{
+        const {data,error}=await sb.from("visit_plan_items").update({status:"cancelled"}).eq("id",it.id).select().single();
+        if(error) throw error;
+        planItems=planItems.map(x=>x.id===it.id?data:x);
+        logActivity("plan_item_cancel",{plan_item_id:it.id,plan_id:it.plan_id,school:it.school_name,visit_date:it.visit_date,supervisor_id:it.supervisor_id,reason});
+        if(plan) await notifyPlan("plan_item_cancelled",plan,{school:it.school_name,visit_date:it.visit_date,reason});
+        toast("أُلغي بند الخطة ✓ وأُشعر المشرف.");
+      }
+    }else if(act==="delete"){
+      const ids=sel.map(t=>t.plan.id);
+      const {error}=await sb.from("visit_plans").delete().in("id",ids);
+      if(error) throw error;
+      visitPlans=visitPlans.filter(p=>!ids.includes(p.id));
+      planItems=planItems.filter(it=>!ids.includes(it.plan_id));
+      for(const t of sel){
+        logActivity("plan_delete",{plan_id:t.plan.id,period_type:t.plan.period_type,period_start:t.plan.period_start,period_end:t.plan.period_end,supervisor_id:t.plan.supervisor_id,items:t.items.length,bulk:mode==="bulk",reason});
+        await notifyPlan("plan_deleted",t.plan,{items:t.items.length,reason});
+      }
+      toast("حُذفت "+ids.length+" خطة نهائيًا ✓ وأُشعر المشرفون المعنيون.");
+    }else{
+      const ids=sel.map(t=>t.plan.id);
+      const {data,error}=await sb.from("visit_plan_items").update({status:"cancelled"})
+        .in("plan_id",ids).in("status",["planned","postponed"]).select();
+      if(error) throw error;
+      const changed=new Map((data||[]).map(x=>[x.id,x]));
+      planItems=planItems.map(x=>changed.get(x.id)||x);
+      for(const t of sel){
+        const n=t.items.filter(it=>changed.has(it.id)).length;
+        logActivity("plan_cancel",{plan_id:t.plan.id,period_type:t.plan.period_type,period_start:t.plan.period_start,period_end:t.plan.period_end,supervisor_id:t.plan.supervisor_id,items:t.items.length,cancelled:n,bulk:mode==="bulk",reason});
+        await notifyPlan("plan_cancelled",t.plan,{items:t.items.length,cancelled:n,reason});
+      }
+      toast("أُلغيت بنود "+ids.length+" خطة ("+changed.size+" بندًا) ✓ وأُشعر المشرفون المعنيون.");
+    }
+    $("planDeleteModal").classList.add("hidden"); planDeleteCtx=null;
+    renderPlan(); renderPlanReminders(); renderRegistryPlan();
+  }catch(e){
+    toast("تعذّر "+(act==="delete"?"الحذف":"الإلغاء")+": "+e.message+" — تأكد من تشغيل step36-delete-visit-plan.sql",true);
+    if(btn) btn.disabled=false;
+  }
+}
+window.openPlanDeleteModal=openPlanDeleteModal; window.confirmPlanDelete=confirmPlanDelete;
+window.planDeleteSelectAll=planDeleteSelectAll; window.planDeleteSummary=planDeleteSummary;
 /* استيراد/تصدير الخطة */
 function downloadPlanTemplate(){
   const base={"اسم المشرف":"","بريد المشرف":"supervisor@example.com","اسم المدرسة":"مدرسة مثال","رمز المدرسة":"1234","تصنيف المدرسة":"حكومية","الولاية":"الرستاق","الأخصائي":"أخصائي مثال","الوقت":"09:00","الهدف":"زيارة إشرافية عامة","ملاحظات":"","الحالة":"مخططة","زيارة مستحدثة":"لا"};
@@ -6836,7 +6982,7 @@ const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زي
  ["exportExcel","تصدير Excel"],["sharePdf","مشاركة PDF"],["specialistEmail","إرسال إيميل للأخصائي"],
  ["manageUsers","إدارة المستخدمين"],["viewPresence","معرفة المتصلين وآخر تسجيل دخول"],["editConfig","تحرير بنية الاستمارة والإعدادات"],
  ["backup","النسخ الاحتياطي والاستعادة"],["trash","سلة المحذوفات"],["activityLog","سجل النشاط"],
- ["view_full_plan","الاطلاع على كامل خطة الزيارات"],["manage_visit_plan","إدارة خطط زيارات الجميع"],["approve_visit_plan","اعتماد خطط الزيارات"],
+ ["view_full_plan","الاطلاع على كامل خطة الزيارات"],["manage_visit_plan","إدارة خطط زيارات الجميع"],["approve_visit_plan","اعتماد خطط الزيارات"],["delete_visit_plan","حذف أو إلغاء خطط الزيارات"],
  ["linkSupervisorSchools","ربط المشرفين بالمدارس"],["importSupervisorSchools","استيراد ملف ربط مشرف بمدرسة"]];
 const PERM_TEMPLATES={
  supervisor:{createVisit:true,editOwn:true,deleteOwn:true,exportExcel:true,sharePdf:true,specialistEmail:true},
@@ -7735,6 +7881,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-17":["صلاحية مستقلة جديدة «حذف أو إلغاء خطط الزيارات» للأدمن أو من تُمنح له: حذف أو إلغاء بند خطة، أو خطة مشرف كاملة، أو خطط عدة مشرفين دفعة واحدة من شاشة خطة الزيارات، مع تأكيد واضح يبيّن العدد والأسماء وسبب اختياري يظهر في سجل النشاط وإشعار للمشرف المعني. الإلغاء يحوّل البنود المخططة والمؤجلة إلى ملغاة دون حذف السجل، والحذف يزيل الخطة وبنودها نهائيًا. الإنفاذ في قاعدة البيانات بسياسات RLS وحارس البنود، ويحتاج تشغيل step36-delete-visit-plan.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
  "2026.12.23-16":["تثبيت شريط تنقل أقسام الاستمارة أعلى الشاشة أثناء التعبئة فلا يختفي مع التمرير: شريط لاصق مدمج في سطر واحد قابل للتمرير أفقيًا مع تمييز القسم الحالي تلقائيًا وعدّاد موضع وأزرار السابق/التالي للتنقل المتسلسل. وصارت أقسام الاستمارة متسلسلة بشكل متتابع في عمود واحد 1 ثم 2 ثم 3 بترتيب RTL دون تجاور أو قفز، شاملة خطة المتابعة والتوصية الختامية والمرفقات والتوقيعات مرقّمة بالتتابع، مع تجاوب جوال لا يحجب الحقول."],
  "2026.12.23-15":["مراعاة أسس التصميم العالمية في تصميم الاستمارة كلها: تسلسل بصري واضح للعناوين والحقول والتلميحات، شبكة مسافات 8px موحدة، تباين WCAG AA للنصوص والتلميحات، أهداف لمس لا تقل عن 44px لكل الأزرار والحقول، حالات تركيز وخطأ وتعطيل واضحة لا تعتمد على اللون وحده، اتساق المكونات، وتقليل الحمل المعرفي بمسافات منتظمة بين الأقسام والحقول."],
  "2026.12.23-14":["ترتيب أقسام استمارة الزيارة بطريقة احترافية عالمية من اليمين إلى اليسار: تنقل أقسام مرقّم واضح غير مقصوص يلتف على الشاشة مع تمييز القسم الحالي أثناء التمرير، بطاقات أقسام متناسقة الأبعاد والمسافات بعناوين مرقّمة وشارات موحدة للنتيجة ونسبة الاكتمال والتنبيهات، طي وفتح سلس بسهم واضح، وعمودان متساويان في الشاشات الواسعة وعمود واحد في الجوال دون كسر الحقول أو الطباعة."],

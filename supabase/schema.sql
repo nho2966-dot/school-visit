@@ -2263,3 +2263,140 @@ from information_schema.triggers
 where trigger_schema = 'public'
   and (trigger_name like 'audit_%' or trigger_name = 'activity_log_immutable')
 order by event_object_table, trigger_name;
+
+-- step36: صلاحية «حذف أو إلغاء خطط الزيارات» (delete_visit_plan)
+-- للأدمن تلقائيًا أو من تُمنح له الصلاحية صراحة في profiles.permissions.
+-- حذف/إلغاء بند أو خطة مشرف أو خطط عدة مشرفين، بإنفاذ قاعدة البيانات.
+-- آمن لإعادة التشغيل (idempotent). شغّله مرة واحدة في Supabase SQL Editor.
+-- لا يحتوي أي أسرار.
+
+-- 1) دالة الصلاحية
+create or replace function public.can_delete_visit_plan() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (public.is_admin() or public.has_perm('delete_visit_plan'));
+$$;
+grant execute on function public.can_delete_visit_plan() to authenticated;
+
+-- 2) صاحب الصلاحية يرى خطط الجميع ليحذف/يلغي مفردًا وجماعيًا
+create or replace function public.can_view_plan(owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (
+    owner = auth.uid()
+    or public.is_admin()
+    or public.has_perm('view_full_plan')
+    or public.has_perm('manage_visit_plan')
+    or public.has_perm('approve_visit_plan')
+    or public.has_perm('delete_visit_plan')
+    or (public.has_perm('viewTeam') and public.is_team_lead_of(owner)));
+$$;
+
+-- 3) سياسات الحذف/الإلغاء: الصلاحية المستقلة أو القواعد السابقة كما هي
+drop policy if exists visit_plans_delete on public.visit_plans;
+create policy visit_plans_delete on public.visit_plans for delete
+  using (public.can_delete_visit_plan()
+         or (public.can_edit_plan(supervisor_id)
+             and (status = 'draft' or public.is_plan_manager())));
+
+drop policy if exists visit_plan_items_delete on public.visit_plan_items;
+create policy visit_plan_items_delete on public.visit_plan_items for delete
+  using (public.can_delete_visit_plan()
+         or (public.can_edit_plan(supervisor_id) and exists (
+           select 1 from public.visit_plans p where p.id = plan_id
+             and (p.status = 'draft'
+                  or (p.status = 'approved' and public.can_edit_approved_plan(p.id))))));
+
+-- الإلغاء تحديث حالة البند إلى cancelled
+drop policy if exists visit_plan_items_update on public.visit_plan_items;
+create policy visit_plan_items_update on public.visit_plan_items for update
+  using (public.can_delete_visit_plan() or public.can_edit_plan(supervisor_id))
+  with check (public.can_delete_visit_plan() or public.can_edit_plan(supervisor_id));
+
+-- 4) حارس البنود: صاحب صلاحية الحذف/الإلغاء يحذف أي بند (ولو معتمدة/قيد الاعتماد،
+--    بما فيه حذف الخطة كاملة بالحذف المتسلسل)، ويلغي فقط دون تعديل بقية الحقول.
+create or replace function public.guard_visit_plan_item() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_status text; v_review text; v_approved_by uuid; v_owner uuid; v_can_approved boolean;
+  v_delete_perm boolean := public.has_perm('delete_visit_plan');
+begin
+  if tg_op = 'DELETE' then
+    if v_delete_perm or public.is_admin() then return old; end if;
+    select status, review_status, approved_by, supervisor_id
+      into v_status, v_review, v_approved_by, v_owner
+      from public.visit_plans where id = old.plan_id;
+    if v_status = 'approved' and not (public.is_admin() or v_approved_by = auth.uid()) then
+      raise exception 'الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط';
+    end if;
+    if v_status = 'pending' and not public.is_plan_manager() then
+      raise exception 'الخطة قيد الاعتماد ومقفلة على المشرف';
+    end if;
+    if v_review = 'approved' and v_owner = auth.uid() and not public.is_plan_manager() then
+      raise exception 'وافقت على هذه المسودة وهي بانتظار الاعتماد؛ تعديلها للأدمن أو صاحب صلاحية الاعتماد';
+    end if;
+    return old;
+  end if;
+  select status, review_status, approved_by, supervisor_id
+    into v_status, v_review, v_approved_by, v_owner
+    from public.visit_plans where id = new.plan_id;
+  v_can_approved := public.is_admin() or v_approved_by = auth.uid();
+  if tg_op = 'INSERT' then
+    if v_status = 'approved' and not v_can_approved then
+      raise exception 'الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها فقط';
+    end if;
+    if v_status = 'pending' and not public.is_plan_manager() then
+      raise exception 'الخطة قيد الاعتماد ومقفلة على المشرف';
+    end if;
+    if v_review = 'approved' and v_owner = auth.uid() and not public.is_plan_manager() then
+      raise exception 'وافقت على هذه المسودة وهي بانتظار الاعتماد؛ تعديلها للأدمن أو صاحب صلاحية الاعتماد';
+    end if;
+    new.created_by := coalesce(new.created_by, auth.uid());
+    return new;
+  end if;
+  new.plan_id := old.plan_id;
+  new.supervisor_id := old.supervisor_id;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  -- صاحب صلاحية الحذف/الإلغاء وحده (ليس صاحب الخطة ولا مديرها ولا معتمدها):
+  -- يُسمح له فقط بتحويل الحالة إلى ملغاة، وبقية الحقول تُعاد كما كانت.
+  if v_delete_perm and not public.is_admin() and not public.is_plan_manager()
+     and v_owner <> auth.uid() and coalesce(v_approved_by, '00000000-0000-0000-0000-000000000000'::uuid) <> auth.uid() then
+    if new.status is distinct from old.status and new.status <> 'cancelled' then
+      raise exception 'صلاحية حذف أو إلغاء خطط الزيارات تسمح بالإلغاء فقط، لا بتغيير حالة أخرى';
+    end if;
+    new.school_name := old.school_name;
+    new.wilayat := old.wilayat;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.visit_time := old.visit_time;
+    new.goal := old.goal;
+    new.notes := old.notes;
+    new.linked_visit_id := old.linked_visit_id;
+    return new;
+  end if;
+  if (v_status = 'approved' and not v_can_approved)
+     or (v_status = 'pending' and not public.is_plan_manager())
+     or (v_review = 'approved' and v_owner = auth.uid() and not public.is_plan_manager()) then
+    new.school_name := old.school_name;
+    new.wilayat := old.wilayat;
+    new.specialist_name := old.specialist_name;
+    new.visit_date := old.visit_date;
+    new.visit_time := old.visit_time;
+    new.goal := old.goal;
+    new.notes := old.notes;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visit_plan_items_guard on public.visit_plan_items;
+create trigger visit_plan_items_guard before insert or update or delete on public.visit_plan_items
+  for each row execute function public.guard_visit_plan_item();
+
+-- تحقق: يجب أن تظهر ثلاث قيم true
+select
+  exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.proname='can_delete_visit_plan') as delete_plan_perm_ready,
+  exists(select 1 from pg_policies where schemaname='public' and tablename='visit_plans'
+         and policyname='visit_plans_delete' and qual ilike '%can_delete_visit_plan%') as delete_plan_policy_ready,
+  exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.proname='guard_visit_plan_item'
+           and pg_get_functiondef(p.oid) ilike '%delete_visit_plan%') as delete_plan_guard_ready;
