@@ -51,6 +51,23 @@ button.danger{background:var(--danger)}button:disabled{opacity:.5;cursor:not-all
 @media (prefers-reduced-motion:reduce){.planStatusBody,.planStatusChevron .chev{transition:none}}
 html.rm .planStatusBody,html.rm .planStatusChevron .chev{transition:none}
 @media print{.planStatusBody{grid-template-rows:1fr!important;opacity:1!important}.planStatusChevron{display:none}}
+/* جوال: بطاقة حالة الخطة وأزرار شريط الأدوات بارتفاع مرن؛ النص يلتف كاملًا دون قص أو تداخل
+   (تتغلب على قاعدة الارتفاع الثابت 44px وخط الحقول 16px) */
+@media screen and (max-width:760px){
+ .planStatusHead{height:auto!important;min-height:54px;max-height:none;justify-content:flex-start;align-items:flex-start;
+  padding:10px 12px;font-size:.92rem!important;line-height:1.45!important;overflow-wrap:anywhere}
+ .planStatusTitle{flex:1 1 100%}
+ .planStatusChips{flex:1 1 100%;display:flex}
+ .planStatusChips .badge{margin:0;padding:3px 10px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+ .planStatusChevron{margin-inline-start:0}
+ .planStatusBodyInner{overflow-wrap:anywhere}
+ .toolbar{grid-auto-rows:1fr}
+ .toolbar>button{height:100%!important;min-height:54px;max-height:none;padding:8px;
+  font-size:.92rem!important;line-height:1.4!important;overflow-wrap:anywhere}
+}
+@media screen and (max-width:360px){
+ .planStatusHead,.toolbar>button{font-size:.86rem!important}
+}
 .muted{color:var(--muted);font-size:.82rem}.error{color:var(--danger);font-size:.88rem}
 table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:right;vertical-align:top}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
@@ -1444,7 +1461,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-42";
+const APP_VERSION="2026.12.23-43";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -9164,6 +9181,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-43":["إصلاح تداخل بطاقة حالة الخطة وأزرارها على الجوال: صارت شارات حالة الخطة تلتف بارتفاع مرن دون تداخل، وأزرار «توليد خطة لكل المشرفين» و«حذف/إلغاء خطط عدة مشرفين» كاملة دون قص."],
   "2026.12.23-42":["في بطاقة مسودات خطط الزيارات صار لكل مسودة مربع تحديد، مع «تحديد الكل» للمسودات المعروضة وعدّاد للمحدد، وحذف المحدد دفعة واحدة بتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين وسجل نشاط، بصلاحية تعديل مسودات الخطط أو حذف خطط الزيارات، وزر لإلغاء التحديد."],
   "2026.12.23-41":["الزيارة خارج الخطة المعتمدة: لا يُسمح للمشرف بعمل زيارة خارج خطته المعتمدة، فإن حفظها حُفظت معلّقة لا معتمدة ولا تُحتسب في المؤشرات حتى يعتمدها الأدمن أو صاحب الصلاحية ضمن الخطة أو يرفضها، مع إشعار وسجل نشاط."],
   "2026.12.23-40":["إصلاح تكرار نافذة التحديث الإلزامي: يبقى التحديث إلزاميًا عند توفر إصدار أحدث فعلًا بنافذة واحدة وزر «تحديث الآن» يعمل من أول ضغطة، ولا تتكرر النافذة بعد تطبيق التحديث أو عند كون الإصدار الحالي هو الأحدث، مع حماية من حلقة إعادة التحميل إن تأخر وصول الإصدار الجديد."],
