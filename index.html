@@ -1038,7 +1038,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-1";
+const APP_VERSION="2026.12.23-2";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1105,6 +1105,42 @@ const DEFAULT_CONFIG={sections:null,sectionsPrivate:null,
  lists:{wilayats:null,awarenessPrograms:[],noteTemplates:null}};
 let APP_CONFIG=JSON.parse(JSON.stringify(DEFAULT_CONFIG));
 let CONFIG_VERSION=0, trashVisits=[];
+let CONFIG_LOADED_FROM_DB=false;
+/* حذف الشعار لا يحدث إلا بفعل صريح من الأدمن في هذه الجلسة؛ أي غياب آخر
+   (نسخة ذاكرة قديمة/افتراضية بعد تحديث، استعادة إصدار أو نسخة قديمة، حفظ مظهر/ثيم/بنية)
+   يُعامل كغياب غير مقصود وتُستعاد الشعارات من أحدث إعدادات قاعدة البيانات قبل أي حفظ. */
+const explicitLogoRemovals={left:false,right:false,ids:new Set()};
+function configAppearance(c){ if(!c||typeof c!=="object")return {};
+  c.appearance=c.appearance&&typeof c.appearance==="object"?c.appearance:{}; return c.appearance; }
+function preserveLogosFromDb(localConfig,dbConfig,removals){
+  if(!localConfig||!dbConfig)return localConfig;
+  const la=configAppearance(localConfig),da=dbConfig.appearance||{},doh=da.officialHeader||{};
+  la.officialHeader=la.officialHeader&&typeof la.officialHeader==="object"?la.officialHeader:{};
+  const loh=la.officialHeader;
+  if(doh.leftSrc&&!loh.leftSrc&&!(removals&&removals.left)){
+    loh.leftSrc=doh.leftSrc; loh.leftEnabled=doh.leftEnabled!==false;
+    if(doh.leftWidth)loh.leftWidth=doh.leftWidth;
+    if(doh.leftHeight)loh.leftHeight=doh.leftHeight;
+  }
+  if(doh.src&&!loh.src&&!(removals&&removals.right)){ loh.src=doh.src; loh.enabled=doh.enabled!==false; }
+  for(const k of ["enabled","align","width","height","leftEnabled","leftWidth","leftHeight"])
+    if(loh[k]===undefined&&doh[k]!==undefined)loh[k]=doh[k];
+  const dbLogos=Array.isArray(da.logos)?da.logos:[];
+  if(dbLogos.length){
+    const cur=Array.isArray(la.logos)?la.logos:[],ids=new Set(cur.map(l=>l&&l.id));
+    la.logos=[...cur,...dbLogos.filter(l=>l&&l.src&&!ids.has(l.id)&&!(removals&&removals.ids&&removals.ids.has(l.id)))];
+  }
+  return localConfig;
+}
+function findRecoverableLeftLogo(rows){
+  for(const r of rows||[]){
+    if(String((r&&r.note)||"").includes("حذف الشعار الأيسر"))return null;
+    const oh=(r&&r.config&&r.config.appearance&&r.config.appearance.officialHeader)||{};
+    if(oh.leftSrc)return {leftSrc:oh.leftSrc,leftEnabled:oh.leftEnabled!==false,
+      leftWidth:oh.leftWidth,leftHeight:oh.leftHeight};
+  }
+  return null;
+}
 let currentUser = null, currentProfile = null, visits = [], referenceRecords = [];
 let referenceLoadState={status:"idle",error:""}, selectedSchoolKey="", selectedSpecialistKey="", specialistScope=null, openComboKind=null;
 let currentVisit = null; // {id, created_at, supervisor_id} أو null لزيارة جديدة
@@ -2334,10 +2370,10 @@ async function afterLogin(user){
   $("navImport").classList.toggle("hidden",!isAdmin);
   $("navSupervisors").classList.toggle("hidden",!isAdmin);
   if(profile && !profile.is_active) $("userInfo").textContent+=" — ⚠️ حسابك غير مفعّل بعد، تواصل مع مدير النظام";
-  $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden");
-  show("registryView");
   await loadAppConfig();
   if(APP_CONFIG.settings.maintenance&&!isAdmin){ document.body.innerHTML='<div style="padding:40px;text-align:center;font-family:Tahoma"><h2>🛠️ وضع الصيانة</h2><p>'+esc(APP_CONFIG.settings.maintenanceMsg)+'</p></div>'; return; }
+  $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden");
+  show("registryView");
   await Promise.all([loadVisits(),loadReference()]);
 }
 function afterLogout(){
@@ -4116,24 +4152,68 @@ function applyConfig(){
 }
 function dismissBanner(){ localStorage.setItem("seenConfigVersion",String(CONFIG_VERSION)); $("appBanner").classList.add("hidden"); }
 async function loadAppConfig(){
+  let loaded=false;
   try{ const {data,error}=await sb.from("form_config").select("*").eq("id",1).maybeSingle();
-    if(!error&&data){ APP_CONFIG={...JSON.parse(JSON.stringify(DEFAULT_CONFIG)),...data.config,
+    if(!error&&data&&data.config){ APP_CONFIG={...JSON.parse(JSON.stringify(DEFAULT_CONFIG)),...data.config,
       settings:{...DEFAULT_CONFIG.settings,...(data.config.settings||{}),
         thresholds:{...DEFAULT_CONFIG.settings.thresholds,...(data.config.settings?.thresholds||{})},
         features:{...DEFAULT_CONFIG.settings.features,...(data.config.settings?.features||{})},
         autoEmail:{...DEFAULT_CONFIG.settings.autoEmail,...(data.config.settings?.autoEmail||{})}},
-      appearance:{...DEFAULT_CONFIG.appearance,...(data.config.appearance||{})}};
-      CONFIG_VERSION=data.version||0; }
-  }catch(_){ /* نسخة افتراضية مدمجة */ }
+      appearance:{...DEFAULT_CONFIG.appearance,...(data.config.appearance||{}),
+        officialHeader:{...((data.config.appearance||{}).officialHeader||{})},
+        logos:Array.isArray(data.config.appearance?.logos)?data.config.appearance.logos:[]}};
+      CONFIG_VERSION=data.version||0; loaded=true; }
+  }catch(_){ /* نسخة افتراضية مدمجة للعرض فقط؛ الحفظ محمي في saveAppConfig */ }
+  CONFIG_LOADED_FROM_DB=loaded;
+  explicitLogoRemovals.left=false; explicitLogoRemovals.right=false; explicitLogoRemovals.ids.clear();
   mergePrivateItemsV2();
+  /* إن كان الشعار الأيسر قد مُسح من الإعدادات الحية بحفظ قديم، استعده من سجل
+     الإعدادات (ما لم يكن حذفه صريحًا) واحفظه من جديد حتى لا يحتاج إعادة إرفاق. */
+  let recoveredLeft=false;
+  try{
+    const oh=APP_CONFIG.appearance?.officialHeader||{};
+    if(loaded&&!oh.leftSrc&&typeof hasPerm==="function"&&hasPerm("editConfig")){
+      const {data:hist,error:herr}=await sb.from("form_config_history")
+        .select("config,note,created_at").order("created_at",{ascending:false}).limit(50);
+      const rec=!herr?findRecoverableLeftLogo(hist):null;
+      if(rec){ APP_CONFIG.appearance=APP_CONFIG.appearance||{};
+        APP_CONFIG.appearance.officialHeader={...(APP_CONFIG.appearance.officialHeader||{}),...rec};
+        recoveredLeft=true; }
+    }
+  }catch(_){}
   applyConfig();
+  if(recoveredLeft&&await saveAppConfig("استعادة الشعار الأيسر المحفوظ"))
+    toast("استُعيد الشعار الأيسر المحفوظ ✓");
 }
 async function saveAppConfig(note){
   if(!hasPerm("editConfig")){ denyPerm(); return false; }
-  CONFIG_VERSION+=1;
-  const payload={id:1,config:APP_CONFIG,version:CONFIG_VERSION,updated_by:currentUser.id,updated_at:new Date().toISOString()};
-  const {error}=await sb.from("form_config").upsert(payload);
-  if(error){ toast("تعذّر حفظ الإعدادات: "+error.message,true); return false; }
+  /* حماية الشعارات من المسح بعد التحديث: قبل أي كتابة نقرأ أحدث إعدادات قاعدة
+     البيانات وندمج شعاراتها المحفوظة فوق نسخة الذاكرة إن غابت منها، ونكتب
+     بشرط إصدار الإعدادات الذي قرأناه حتى لا تطمس جلسة قديمة حفظًا أحدث.
+     إن تعذّرت القراءة لا نحفظ أصلًا بدل الكتابة فوق الإعدادات بنسخة افتراضية. */
+  let saved=false;
+  for(let attempt=0;attempt<2&&!saved;attempt++){
+    let latest=null;
+    try{ const {data,error}=await sb.from("form_config").select("config,version").eq("id",1).maybeSingle();
+      if(error)throw error; latest=data;
+    }catch(e){ toast("تعذّر التحقق من أحدث إعدادات محفوظة، فلم يُحفظ شيء حتى لا تُمسح الشعارات: "+(e.message||e),true); return false; }
+    if(latest&&latest.config)preserveLogosFromDb(APP_CONFIG,latest.config,explicitLogoRemovals);
+    const nextVersion=Math.max(CONFIG_VERSION,(latest&&latest.version)||0)+1;
+    const payload={id:1,config:APP_CONFIG,version:nextVersion,updated_by:currentUser.id,updated_at:new Date().toISOString()};
+    if(latest){
+      const {data,error}=await sb.from("form_config").update(payload)
+        .eq("id",1).eq("version",latest.version||0).select("version").maybeSingle();
+      if(error){ toast("تعذّر حفظ الإعدادات: "+error.message,true); return false; }
+      if(!data){ CONFIG_VERSION=Math.max(CONFIG_VERSION,latest.version||0); continue; }
+    }else{
+      const {error}=await sb.from("form_config").upsert(payload);
+      if(error){ toast("تعذّر حفظ الإعدادات: "+error.message,true); return false; }
+    }
+    CONFIG_VERSION=nextVersion; saved=true;
+  }
+  if(!saved){ toast("تغيّرت الإعدادات أثناء الحفظ؛ حدّث الصفحة ثم أعد المحاولة حتى لا تُمسح الشعارات.",true); return false; }
+  CONFIG_LOADED_FROM_DB=true;
+  explicitLogoRemovals.left=false; explicitLogoRemovals.right=false; explicitLogoRemovals.ids.clear();
   try{ await sb.from("form_config_history").insert({config:APP_CONFIG,version:CONFIG_VERSION,note:note||"",updated_by:currentUser.id}); }catch(_){}
   try{ const rows=profilesAll.filter(p=>p.is_active&&p.id!==currentUser.id).map(p=>({user_id:p.id,actor_id:currentUser.id,
     actor_name:myDisplayName(),event_type:"config_update",details:{note:note||"",version:CONFIG_VERSION}}));
@@ -4221,7 +4301,7 @@ async function showConfigHistory(){
 }
 async function restoreConfigVersion(id){ const r=(window._cfgHistory||[]).find(x=>x.id===id); if(!r) return;
   if(!confirm("استعادة إصدار "+r.version+"؟")) return;
-  APP_CONFIG=r.config; EDIT_SECTIONS=null; await saveAppConfig("استعادة إصدار "+r.version); renderAdmin(); }
+  APP_CONFIG=JSON.parse(JSON.stringify(r.config)); EDIT_SECTIONS=null; await saveAppConfig("استعادة إصدار "+r.version); renderAdmin(); }
 
 /* ---- المظهر ---- */
 function renderAppearance(){ if(!hasPerm("editConfig")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير المظهر.</p>'; return; } const a=APP_CONFIG.appearance;
@@ -4237,7 +4317,7 @@ function renderAppearance(){ if(!hasPerm("editConfig")){ $("adminContent").inner
   +'<label><input type="checkbox" id="apDark" '+(a.darkDefault?"checked":"")+'> الوضع الليلي افتراضيًا للجميع</label>'
   +'<div class="actions"><button type="button" onclick="saveAppearance()">💾 حفظ المظهر وتطبيقه على الجميع</button></div></div>';
 }
-async function saveAppearance(){ if(!hasPerm("editConfig")){ denyPerm(); return; } APP_CONFIG.appearance={font:$("apFont").value,primary:$("apPrimary").value,accent:$("apAccent").value,
+async function saveAppearance(){ if(!hasPerm("editConfig")){ denyPerm(); return; } APP_CONFIG.appearance={...(APP_CONFIG.appearance||{}),font:$("apFont").value,primary:$("apPrimary").value,accent:$("apAccent").value,
   bg:$("apBg").value,fontSize:Number($("apSize").value)||16,density:$("apDensity").value,showHeader:$("apHeader").checked,darkDefault:$("apDark").checked};
   await saveAppConfig("تحديث المظهر"); }
 
@@ -4374,7 +4454,7 @@ async function importFullBackup(){ if(!hasPerm("backup")){ denyPerm(); return; }
     +" سجلًا أساسيًا"+(mergedBackup?" (سيُدمج "+mergedBackup+" سجلًا مكررًا داخل النسخة)":"")
     +"، إعدادات: "+(data.config?"نعم":"لا")+" — تاريخ النسخة: "+esc(data.exported_at||"")+"</p>";
   if(!confirm("استعادة هذه النسخة؟ ستُحدَّث الإعدادات والبيانات الأساسية والزيارات المطابقة بالمعرّف.")) return;
-  if(data.config){ APP_CONFIG=data.config; await saveAppConfig("استعادة نسخة احتياطية"); }
+  if(data.config){ APP_CONFIG=JSON.parse(JSON.stringify(data.config)); await saveAppConfig("استعادة نسخة احتياطية"); }
   let restoreErr=false;
   if(refInfo.rows.length){ const {error}=await sb.from("reference_records").upsert(refInfo.rows,{onConflict:"kind,external_key"});
     if(error){ restoreErr=true; toast("البيانات الأساسية: "+friendlyImportError(error),true); } }
@@ -6930,7 +7010,8 @@ async function verifyLogoSaved(side){ try{
   }catch(_){ return false; } }
 async function onBarLogoFile(e,side){ const f=(e.target.files||[])[0]; if(!f)return;
   toast("⏳ جارٍ ضغط الشعار..."); try{ const src=await compressLogo(f); const oh=officialHeader();
-    if(side==="right"){ oh.src=src; oh.enabled=true; } else { oh.leftSrc=src; oh.leftEnabled=true; }
+    if(side==="right"){ oh.src=src; oh.enabled=true; explicitLogoRemovals.right=false; }
+    else { oh.leftSrc=src; oh.leftEnabled=true; explicitLogoRemovals.left=false; }
     renderLogos(); renderAppearance();
     toast("⏳ أُضيف الشعار — جارٍ حفظه وتطبيقه على الجميع...");
     const ok=await saveAppConfig(side==="left"?"إضافة الشعار الأيسر":"استبدال شعار الوزارة");
@@ -6938,10 +7019,10 @@ async function onBarLogoFile(e,side){ const f=(e.target.files||[])[0]; if(!f)ret
       toast(saved?"حُفظ الشعار وظهر في الشريط الأبيض ✓":"حُفظ، لكن تعذّر التحقق من ظهوره — حدّث الصفحة",!saved); }
     renderLogos(); renderAppearance();
   }catch(_){ toast("تعذّرت قراءة الصورة: "+f.name,true); } e.target.value=""; }
-window.restoreMinistryLogo=async function(){ const oh=officialHeader(); delete oh.src; oh.enabled=true;
+window.restoreMinistryLogo=async function(){ const oh=officialHeader(); delete oh.src; oh.enabled=true; explicitLogoRemovals.right=true;
   renderLogos(); renderAppearance(); await saveAppConfig("استعادة شعار الوزارة الافتراضي"); renderLogos(); };
 window.deleteLeftLogo=async function(){ if(!confirm("حذف الشعار الأيسر؟"))return; const oh=officialHeader();
-  delete oh.leftSrc; renderLogos(); renderAppearance();
+  delete oh.leftSrc; explicitLogoRemovals.left=true; renderLogos(); renderAppearance();
   await saveAppConfig("حذف الشعار الأيسر"); renderLogos(); renderAppearance(); };
 function renderLogoList(){
   const box=$("logoList"); if(!box)return;
@@ -6968,6 +7049,7 @@ window.moveLogo=function(id,dir){ const s=[...logos()].sort((a,b)=>(a.order||0)-
   const i=s.findIndex(x=>x.id===id),j=i+dir; if(i<0||j<0||j>=s.length)return;
   [s[i],s[j]]=[s[j],s[i]]; s.forEach((l,k)=>l.order=k); renderLogoList(); renderLogos(); };
 window.deleteLogo=function(id){ if(!confirm("حذف هذا الشعار؟"))return;
+  explicitLogoRemovals.ids.add(id);
   appearance().logos=logos().filter(l=>l.id!==id); renderLogoList(); renderLogos(); };
 async function compressLogo(file){
   const bmp=await createImageBitmap(file).catch(()=>null);
@@ -7205,6 +7287,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-2":["إصلاح حذف الشعار الأيسر بعد كل تحديث: الشعار يبقى محفوظًا في إعدادات قاعدة البيانات ويظهر بعد التحديث ومسح الكاش وإعادة الدخول في الموقع وشاشة الدخول والتقارير وPDF. صار أي حفظ إعدادات يقرأ أحدث نسخة محفوظة ويدمج شعاراتها قبل الكتابة فلا تمسحها نسخة ذاكرة قديمة أو افتراضية أو استعادة قديمة، ولا يُحذف الشعار إلا بزر الحذف الصريح. وإن كان قد مُسح سابقًا يُستعاد تلقائيًا من سجل الإعدادات عند دخول الأدمن دون إعادة إرفاق."],
  "2026.12.23-1":["إصلاح عاجل لتوقف النظام عند نافذة التحديث الإلزامي: لا تظهر النافذة الحاجبة إذا كان الإصدار الحالي هو الأحدث، وزر «تحديث الآن» صار يستجيب ويفعّل النسخة الجديدة ويمسح الكاش القديم ويعيد التحميل مرة واحدة، مع مخرج آمن للمتابعة عند فشل التحديث حتى لا يتعطل النظام."],
  "2026.12.22-31":["مركز التميز الجديد بمواصفات عالمية: بحث شامل فوري (Ctrl+K) في الزيارات والمدارس والأخصائيين والمشرفين والخطط، مركز إشعارات ذكي بالمستحقات، لوحة مؤشرات تفاعلية برسوم ومقارنات فصول وسنوات وولايات، خريطة مدارس مجمعة بالولاية مع مسارات وإحداثيات محفوظة فقط دون مواقع مخترعة، تقويم موحد للخطط والزيارات والتوصيات مع تصدير ICS، سجل تدقيق ببصمة تسلسلية وتصدير، شريط تنقل جوال سفلي وتثبيت كتطبيق وتخزين مؤقت أذكى، إمكانية وصول موسعة، نسخ احتياطي بلقطات واستعادة وتقارير دورية، ومساعد ذكي محلي يلخص الزيارة ويقترح توصيات ومتابعة ويجيب عن أسئلة البيانات. يحتاج تشغيل step30-excellence-audit.sql مرة واحدة لتسجيل تغييرات قاعدة البيانات آليًا وحماية سجل التدقيق."],
  "2026.12.22-30":["بعد معاينة مسودة خطته يستطيع المشرف تعديل بنود الخطة المرسلة له بنفسه (تاريخ/مدرسة من مدارسه المرتبطة/حذف/إضافة) من نافذة الموافقة المنبثقة أو شاشة خطة الزيارات، مع سبب تعديل اختياري يُسجَّل ويظهر للأدمن عند الموافقة. وبعد موافقته وقبل الاعتماد تبقى الخطة مسودة ظاهرة له في بند خطة الزيارات بانتظار الاعتماد، ولا تظهر في سجل الزيارات حتى تُعتمد. يحتاج تشغيل step29-plan-supervisor-edit.sql مرة واحدة."],
