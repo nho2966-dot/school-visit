@@ -849,7 +849,6 @@ body{overflow-x:clip}
 <nav class="no-print" id="mainNav" aria-label="التنقل الرئيسي">
 <div class="navUser"><span id="userInfo" class="muted" style="font-weight:700"></span><button type="button" id="editNameBtn" class="ghost" title="تعديل الاسم الظاهر في النظام" aria-label="تعديل الاسم الظاهر في النظام" onclick="showNameModal()">✏️<span class="toolLbl"> اسمي</span></button><span style="flex:1"></span><button type="button" id="themeBtn" class="ghost" title="الوضع الليلي/النهاري" aria-label="تبديل الوضع الليلي والنهاري">🌙</button><button type="button" id="signOutBtn" class="ghost">🚪 <span class="toolLbl">تسجيل </span>الخروج</button></div>
 <div class="navScroll">
-<button type="button" id="navDashboard" class="secondary">📊 لوحة المؤشرات</button>
 <button type="button" id="navRegistry" class="secondary">🗂️ سجل الزيارات</button>
 <button type="button" id="navPlan" class="secondary">📅 خطة الزيارات<span id="planBadge" class="navBadge hidden"></span></button>
 <button type="button" id="navNew">➕ زيارة جديدة</button>
@@ -857,7 +856,6 @@ body{overflow-x:clip}
 <button type="button" id="navSupervisors" class="secondary hidden">👥 إدارة المشرفين</button>
 <button type="button" id="navReference" class="secondary hidden">🏫 البيانات الأساسية</button>
 <button type="button" id="navImport" class="secondary hidden">📥 استيراد البيانات الأساسية</button>
-<button type="button" id="navActivity" class="secondary hidden">🧾 سجل النشاط</button>
 <button type="button" id="navAdmin" class="hidden">🛠️ لوحة تحكم الأدمن</button>
 </div>
 </nav>
@@ -867,13 +865,6 @@ body{overflow-x:clip}
 <div id="planBanner" class="alerts hidden no-print" style="margin:10px 0"></div>
 <!-- لوحة تحكم الأدمن -->
 <div id="adminView" class="hidden"><div class="card"><h3>🛠️ لوحة تحكم الأدمن</h3><div id="adminTabs" class="toolbar no-print"></div><div id="adminContent"></div></div></div>
-<!-- لوحة المؤشرات -->
-<div id="dashboardView" class="hidden">
-<div class="toolbar no-print"><b>📊 لوحة المؤشرات</b><span style="flex:1"></span>
-<button type="button" id="summaryPrintBtn" class="secondary">🖨️ طباعة تقرير ملخص</button>
-</div>
-<div id="dashboardContent"><p class="muted">جارٍ التحميل...</p></div>
-</div>
 <!-- لوحة المؤشرات الذكية: المقترحات العالمية العشرة -->
 <div id="excellenceView" class="hidden"><div class="card">
 <h3 style="margin-top:0">🌟 لوحة المؤشرات الذكية</h3>
@@ -882,7 +873,7 @@ body{overflow-x:clip}
 <div id="proTabContent" role="tabpanel" aria-live="polite"><p class="muted">جارٍ التحميل...</p></div>
 </div></div>
 <div id="reportView" class="hidden"><h2>تقرير ملخص — استمارة زيارة أخصائي الأنظمة المدرسية</h2><div id="reportContent"></div>
-<div class="actions no-print"><button type="button" onclick="show('dashboardView')">رجوع للوحة المؤشرات</button></div></div>
+<div class="actions no-print"><button type="button" onclick="openExcellence('indicators')">رجوع للوحة المؤشرات الذكية</button></div></div>
 
 <!-- البيانات الأساسية (للمدير) -->
 <div id="referenceView" class="hidden"><div class="card">
@@ -894,11 +885,6 @@ body{overflow-x:clip}
 <tbody id="refBody"></tbody></table></div></div></div>
 
 <!-- سجل النشاط -->
-<div id="activityView" class="hidden"><div class="card">
-<h3>🧾 سجل النشاط</h3><p class="muted">المدير يرى نشاط الجميع، وكل مشرف يرى نشاطه فقط.</p>
-<p id="activityStatus" class="muted"></p>
-<div style="overflow-x:auto"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>النشاط</th><th>التفاصيل</th></tr></thead>
-<tbody id="activityBody"></tbody></table></div></div></div>
 
 <!-- السجل -->
 <div id="registryView">
@@ -1258,7 +1244,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-28";
+const APP_VERSION="2026.12.23-29";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4186,7 +4172,6 @@ async function afterLogin(user){
   $("navImport").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navReference").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navSupervisors").classList.toggle("hidden",!(hasPerm("manageUsers")||hasPerm("viewPresence")));
-  $("navActivity").classList.toggle("hidden",!hasPerm("activityLog"));
   $("navNew").classList.toggle("hidden",!hasPerm("createVisit"));
   $("exportExcelBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
   $("exportCsvBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
@@ -4205,11 +4190,8 @@ async function afterLogin(user){
 }
 
 /* ربط الحزمة الاحترافية */
-$("navDashboard").onclick=()=>{ show("dashboardView"); renderDashboard(); };
 $("navReference").onclick=()=>{ if(!hasPerm("referenceEdit")){ denyPerm(); return; } show("referenceView"); renderReferenceAdmin(); };
-$("navActivity").onclick=()=>{ if(!hasPerm("activityLog")){ denyPerm(); return; } show("activityView"); loadActivity(); };
 $("exportExcelBtn").onclick=exportExcel;
-$("summaryPrintBtn").onclick=printSummary;
 $("templateBtn").onclick=downloadTemplate; $("templateBtn2").onclick=downloadTemplate;
 $("refSearch").addEventListener("input",renderReferenceAdmin);
 $("refWilayatFilter")?.addEventListener("change",renderReferenceAdmin);
@@ -4705,9 +4687,10 @@ const ADMIN_TABS=[["presence","🟢 المتصلون الآن","viewPresence"],[
  ["schools","🏫 ربط المشرف بالمدارس",["linkSupervisorSchools","importSupervisorSchools"]],
  ["structure","🧩 بنود الاستمارة","editConfig"],["appearance","🎨 المظهر","editConfig"],
  ["settings","⚙️ الإعدادات والإلزامية","editConfig"],["lists","📋 القوائم","editConfig"],
- ["reference","🗄️ نقل/إيقاف البيانات","referenceEdit"],["stats","📈 إحصاءات",null],
- ["activity","🧾 سجل النشاط","activityLog"],["notifications","🔔 الإشعارات",null],
- ["backup","💾 النسخ الاحتياطي","backup"],["trash","🗑️ سلة المحذوفات","trash"]];
+ ["reference","🗄️ نقل/إيقاف البيانات","referenceEdit"],
+ ["trash","🗑️ سلة المحذوفات","trash"]];
+/* تبويبات الإحصاءات وسجل النشاط والإشعارات والنسخ الاحتياطي مدمجة في لوحة المؤشرات الذكية
+   (مؤشرات تفاعلية/سجل التدقيق/مركز الإشعارات/نسخ وتقارير) فلا تتكرر هنا. */
 function allowedAdminTabs(){ return ADMIN_TABS.filter(([k,l,perm])=>isAdminUser()||(Array.isArray(perm)?perm.some(x=>hasPerm(x)):(perm&&hasPerm(perm)))); }
 function renderAdmin(){
   const tabs=allowedAdminTabs();
@@ -4715,8 +4698,7 @@ function renderAdmin(){
   if(!tabs.some(([k])=>k===adminTab)) adminTab=tabs[0][0];
   $("adminTabs").innerHTML=tabs.map(([k,l])=>'<button type="button" class="'+(adminTab===k?"tabActive":"secondary")+'" aria-current="'+(adminTab===k?"page":"false")+'" onclick="adminTab=\''+k+'\';renderAdmin()">'+l+"</button>").join("");
   ({presence:renderPresence,schools:renderSchoolLinks,users:renderUsers,structure:renderStructureEditor,appearance:renderAppearance,settings:renderSettings,trash:renderTrash,
-    reference:renderRefManage,backup:renderBackup,stats:renderStats,activity:renderAdminActivity,
-    lists:renderLists,notifications:renderNotifManage}[adminTab]||renderStructureEditor)();
+    reference:renderRefManage,lists:renderLists}[adminTab]||renderStructureEditor)();
 }
 $("navAdmin").onclick=()=>{ if(!canAdminPanel()){ denyPerm(); return; } show("adminView"); renderAdmin(); };
 window.goAdminTab=function(tab){ if(!canAdminPanel()){ denyPerm(); return; } adminTab=tab; show("adminView"); renderAdmin(); };
@@ -4921,8 +4903,8 @@ async function transferSpecialist(id){ if(!hasPerm("referenceEdit")){ denyPerm()
   toast("نُقل الأخصائي إلى "+to.trim()+" ✓ وسُجّل النقل."); await loadReference(); renderAdmin(); }
 
 /* ---- النسخ الاحتياطي ---- */
-function renderBackup(){ if(!hasPerm("backup")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية النسخ الاحتياطي.</p>'; return; }
-  $("adminContent").innerHTML='<div class="card"><p>تصدير شامل: الزيارات (مع سلة المحذوفات)، البيانات الأساسية، بنية الاستمارة والإعدادات.</p>'
+function renderBackup(boxId){ const box=$(boxId||"adminContent"); if(!box)return; if(!hasPerm("backup")){ box.innerHTML='<p class="error">ليست لديك صلاحية النسخ الاحتياطي.</p>'; return; }
+  box.innerHTML='<div class="card"><p>تصدير شامل: الزيارات (مع سلة المحذوفات)، البيانات الأساسية، بنية الاستمارة والإعدادات.</p>'
   +'<div class="actions"><button type="button" onclick="exportFullBackup()">💾 تصدير نسخة شاملة JSON</button>'
   +'<button type="button" class="secondary" onclick="exportReferenceExcel()">📗 Excel البيانات الأساسية</button>'
   +'<button type="button" class="secondary" onclick="exportExcel()">📗 Excel الزيارات</button></div>'
@@ -4976,7 +4958,7 @@ async function importFullBackup(){ if(!hasPerm("backup")){ denyPerm(); return; }
 /* ---- إحصاءات وبحث شامل ---- */
 function renderStats(){ if(!isAdminUser()){ $("adminContent").innerHTML='<p class="error">الإحصاءات الشاملة للأدمن فقط.</p>'; return; }
   $("adminContent").innerHTML='<div class="card"><h3>📈 الإحصاءات والمقارنات</h3>'
-  +'<p class="muted">الإحصاءات والمقارنات (حسب المشرف والولاية وحكومية/خاصة) في موضعها الأساسي بلوحة المؤشرات، والبحث الشامل في لوحة المؤشرات الذكية، حتى لا تتكرر البيانات في أكثر من نافذة.</p>'
+  +'<p class="muted">الإحصاءات والمقارنات (حسب المشرف والولاية وحكومية/خاصة) في موضعها الأساسي بتبويب المؤشرات التفاعلية بلوحة المؤشرات الذكية، والبحث الشامل في لوحة المؤشرات الذكية، حتى لا تتكرر البيانات في أكثر من نافذة.</p>'
   +'<div class="actions"><button type="button" onclick="show(\'dashboardView\');renderDashboard()">📊 فتح لوحة المؤشرات</button>'
   +'<button type="button" class="secondary" onclick="openExcellence(\'search\')">🔎 فتح البحث الشامل</button>'
   +'<button type="button" class="secondary" onclick="exportExcel()">تصدير تقرير مجمع Excel</button></div></div>';
@@ -7582,7 +7564,7 @@ function hasPerm(key){
   if(currentProfile.role==="admin") return true;
   return userPerms(currentProfile)[key]===true;
 }
-function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","importSupervisorSchools","manageUsers","grantPermissions","viewPresence","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
+function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","importSupervisorSchools","manageUsers","grantPermissions","viewPresence","editConfig","trash","referenceEdit"].some(k=>hasPerm(k)); }
 /* رئيس القسم: يمنح ويسحب صلاحيات المشرفين ضمن سقف يحدده الأدمن فقط */
 const NEVER_DELEGABLE=["manageUsers","grantPermissions","editConfig","backup"];
 const DELEGABLE_DEFAULT=["createVisit","editOwn","deleteOwn","viewTeam","exportExcel","sharePdf","specialistEmail","approve_visit_plan","linkSupervisorSchools"];
@@ -7856,7 +7838,7 @@ syncFs();};
 document.addEventListener("fullscreenchange",syncFs);
 
 /* مسار التنقل + حالة التنقل النشطة + شارة الإشعارات */
-const VIEWS={registryView:["سجل الزيارات","navRegistry"],dashboardView:["لوحة المؤشرات","navDashboard"],formView:["استمارة الزيارة","navNew"],importView:["استيراد البيانات الأساسية","navImport"],supervisorsView:["إدارة المشرفين","navSupervisors"],referenceView:["البيانات الأساسية","navReference"],activityView:["سجل النشاط","navActivity"],adminView:["لوحة تحكم الأدمن","navAdmin"],planView:["خطة الزيارات","navPlan"],reportView:["تقرير ملخص","navDashboard"]};
+const VIEWS={registryView:["سجل الزيارات","navRegistry"],dashboardView:["لوحة المؤشرات الذكية","navExcellence"],formView:["استمارة الزيارة","navNew"],importView:["استيراد البيانات الأساسية","navImport"],supervisorsView:["إدارة المشرفين","navSupervisors"],referenceView:["البيانات الأساسية","navReference"],activityView:["لوحة المؤشرات الذكية — سجل التدقيق","navExcellence"],adminView:["لوحة تحكم الأدمن","navAdmin"],planView:["خطة الزيارات","navPlan"],reportView:["تقرير ملخص","navExcellence"]};
 const origShow=window.show;
 if(typeof origShow==="function"){window.show=function(v){origShow(v);
  const info=VIEWS[v]; if(info){$("crumbNow").textContent=info[0];document.title=info[0]+" — استمارة زيارة أخصائي الأنظمة المدرسية";}
@@ -8417,15 +8399,10 @@ window.actClearFilters=function(){ actF={user:"",action:"",entity:"",school:"",f
   if(window._actContainer)renderActivityPro(window._actContainer); };
 window.renderAdminActivity=function(){ if(!hasPerm("activityLog")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية سجل النشاط.</p>'; return; }
   $("adminContent").innerHTML='<div class="card"><h3>🧾 سجل النشاط</h3><p class="muted">سجل النشاط والتدقيق في موضعه الأساسي بشاشة سجل النشاط (فلاتر وتصدير وطباعة)، حتى لا يتكرر في أكثر من نافذة.</p>'
-  +'<button type="button" onclick="show(\'activityView\');loadActivity()">🧾 فتح سجل النشاط</button></div>'; };
+  +'<button type="button" onclick="openExcellence(\'audit\')">🧾 فتح سجل التدقيق والنشاط</button></div>'; };
 window.exportActivity=function(){ actExport("csv"); };
 window.loadActivity=async function(){
-  const view=$("activityView"); if(!view)return;
-  let box=$("activityProBox");
-  if(!box){ box=document.createElement("div"); box.id="activityProBox"; box.className="card";
-    box.innerHTML='<h3>🧾 سجل النشاط — تتبع احترافي</h3><div id="activityProInner"></div>';
-    view.appendChild(box);
-    const old=view.querySelector(".card"); if(old&&old!==box)old.classList.add("hidden"); }
+  if(!$("activityProInner"))return;
   $("activityProInner").innerHTML='<div class="loadingState"><span class="spinner"></span> جارٍ تحميل سجل النشاط...</div>';
   await loadActivityData();
   renderActivityPro($("activityProInner"));
@@ -8489,6 +8466,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-29":["دمج المكرر داخل لوحة المؤشرات الذكية منعًا للازدواجية: حُذفت أيقونة «لوحة المؤشرات» من التنقل الرئيسي وشريط الجوال وصار محتواها (الإحصاءات وتوزيع التقييمات وأضعف المحاور والمقارنات وطباعة الملخص) داخل تبويب «مؤشرات تفاعلية»، وحُذفت أيقونة «سجل النشاط» وصار سجل النشاط والتدقيق كاملًا بفلاتره وتصديره وطباعته داخل تبويب «سجل التدقيق». وحُذفت من لوحة تحكم الأدمن التبويبات المكررة مع محتوى اللوحة (إحصاءات، سجل النشاط، الإشعارات، النسخ الاحتياطي) ودُمج التصدير والاستعادة اليدوية في تبويب «نسخ وتقارير»، فلا يظهر العنصر في مكانين والوصول إليه من تبويبه الواضح في اللوحة. الروابط القديمة للوحة المؤشرات أو سجل النشاط تُحوَّل تلقائيًا للتبويب الصحيح."],
   "2026.12.23-28":["تغيير اسم «مركز التميز» إلى «لوحة المؤشرات الذكية» في التنقل والعنوان ومسار التنقل والتبويبات والإشعارات والبحث وشريط الجوال واختصارات التطبيق، دون بقاء الاسم القديم إلا في سجل الإصدارات التاريخي."],
   "2026.12.23-27":["إصلاح شارات الأعداد غير ذات الدلالة: أُزيلت شارة لوحة المؤشرات لأن الإشعارات ليست في موضعها هناك، وصارت شارة مركز التميز وتبويب مركز الإشعارات وشريط الجوال من مصدر موحّد واحد يعدّ فقط الإشعارات غير المقروءة المدمجة والمستحقات القابلة للإجراء دون تكرار، مع تسمية توضح معناها عند التمرير ولقارئ الشاشة، وتختفي عند الصفر. فتح الإشعار يعلّمه مقروءًا فورًا ويحدّث كل الشارات لحظيًا فتختفي الشارة بمجرد فتح آخر إشعار غير مقروء. شارة خطة الزيارات صارت موسومة بأنها زيارات مخططة قريبة خلال يومي عمل."],
   "2026.12.23-26":["إعادة تصميم مركز الإشعارات بأسلوب واتساب: قائمة مدمجة بشارة غير مقروء خضراء بعدد ووقت نسبي ومعاينة سطر واحد، فتح التفاصيل بالنقر والرجوع لنفس القائمة وتعليم مقروء عند الفتح، وبطاقات واضحة بعنوان قصير ووصف مختصر قابل للتوسيع، فاعل ووقت نسبي وتاريخ صحيح الاتجاه، شارة أهمية/غير مقروء، إجراءات تعليم كمقروء وحذف، فلاتر بعدّادات، وتجميع زمني (اليوم/أمس/أقدم). الإشعارات المكررة تُدمج في إشعار واحد بعدّاد تكرار وآخر وقت، ويُمنع إنشاء مكرر عند المصدر بمفتاح تفرد للحدث والمستلم. يحتاج تشغيل step39-notification-dedupe.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
@@ -8827,10 +8805,12 @@ let proTab="search", proCalAnchor=new Date(), proCalFilter="", proNotifFilter="a
 /* ---------- تنقّل: إظهار لوحة المؤشرات الذكية دون كسر show الأصلية ---------- */
 const origShow=window.show;
 window.show=function(v){
-  if(typeof origShow==="function") origShow(v==="excellenceView"?"dashboardView":v);
+  if(v==="dashboardView"){ proTab="indicators"; v="excellenceView"; }
+  if(v==="activityView"){ proTab="audit"; v="excellenceView"; }
+  if(typeof origShow==="function") origShow(v==="excellenceView"?"registryView":v);
   const ex=$p("excellenceView"); if(ex) ex.classList.toggle("hidden",v!=="excellenceView");
   if(v==="excellenceView"){
-    ["dashboardView","registryView","formView","planView","adminView","reportView","referenceView","activityView","supervisorsView","importView"].forEach(id=>{const el=$p(id);if(el)el.classList.add("hidden");});
+    ["registryView","formView","planView","adminView","reportView","referenceView","supervisorsView","importView"].forEach(id=>{const el=$p(id);if(el)el.classList.add("hidden");});
     const c=$p("crumbNow"); if(c)c.textContent="لوحة المؤشرات الذكية";
     document.title="لوحة المؤشرات الذكية — استمارة زيارة أخصائي الأنظمة المدرسية";
     document.querySelectorAll("#mainNav button").forEach(b=>{b.classList.remove("navActive");b.removeAttribute("aria-current");});
@@ -9189,12 +9169,14 @@ function indicatorsHtml(){
   const sups=aggBy(v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):"").slice(0,8);
   const tbl=rows=>rows.length?'<div style="overflow-x:auto"><table><thead><tr><th>الفئة</th><th>الزيارات</th><th>متوسط النسبة</th></tr></thead><tbody>'
     +rows.map(r=>'<tr><td>'+E(r.label)+'</td><td>'+r.n+'</td><td>'+(r.avg==null?"—":r.avg+"%")+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">لا بيانات بعد.</p>';
-  return '<div class="proGrid">'
+  return '<div class="toolbar no-print"><b>📊 مؤشرات تفاعلية</b><span style="flex:1"></span>'
+    +'<button type="button" class="secondary" onclick="printSummary()">🖨️ طباعة تقرير ملخص</button></div>'
+    +'<div id="dashboardContent"><p class="muted">جارٍ التحميل...</p></div>'
+    +'<div class="proGrid">'
     +'<div class="proCard" style="grid-column:span 2"><h3>📈 الزيارات آخر 12 شهرًا</h3><p class="muted">انقر أي عمود لفلترة السجل على ذلك الشهر.</p>'+barChart(ms,"n","")+'</div>'
     +'<div class="proCard"><h3>📊 متوسط النسبة شهريًا</h3>'+barChart(ms.map(d=>({...d,avg:d.avg||0})),"avg","%")+'</div>'
     +'<div class="proCard"><h3>🎓 مقارنة الفصول</h3>'+tbl(sem)+'</div>'
     +'<div class="proCard"><h3>🗓️ مقارنة السنوات</h3>'+tbl(years)+'</div>'
-    +'<div class="proCard"><h3>📊 توزيع التقييمات والمقارنات</h3><p class="muted">توزيع التقييمات ومقارنات المشرفين والولايات وحكومية/خاصة في موضعها الأساسي بلوحة المؤشرات.</p><button type="button" class="secondary" onclick="show(\'dashboardView\');renderDashboard()">فتح لوحة المؤشرات</button></div>'
     +'</div>';
 }
 
@@ -9328,11 +9310,14 @@ function downloadBlob(blob,name){ const a=document.createElement("a"); a.href=UR
 function auditHash(s){ let h=5381; for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0; return h.toString(16).padStart(8,"0"); }
 function auditHtml(){
   const rows=(typeof activityAll!=="undefined"?activityAll:[])||[];
+  const canLog=typeof hasPerm==="function"&&hasPerm("activityLog");
   return '<div class="proCard"><h3>🧾 سجل التدقيق والنشاط</h3>'
-    +'<p class="muted">سجلات التدقيق والنشاط ('+rows.length+' سجلًا محمّلًا) في موضعها الأساسي بشاشة سجل النشاط، بفلاترها وتصديرها وطباعتها، حتى لا تتكرر البيانات في أكثر من نافذة. بعد تشغيل step30 تُسجَّل تغييرات الجداول الأساسية آليًا من قاعدة البيانات ويُمنع تعديل السجل أو حذفه.</p>'
-    +'<div class="toolbar"><button type="button" onclick="show(\'activityView\');loadActivity()">🧾 فتح سجل النشاط</button>'
-    +'<button type="button" class="secondary" onclick="proLoadMoreAudit()">تحميل سجل أوسع</button>'
-    +'<button type="button" class="ghost" onclick="proExportAudit()">تصدير CSV ببصمة التدقيق</button></div></div>';
+    +'<p class="muted">سجل النشاط والتدقيق كاملًا هنا في موضعه الأساسي الوحيد ('+rows.length+' سجلًا محمّلًا)، بفلاتره وتصديره وطباعته. المدير يرى نشاط الجميع، وكل مشرف يرى نشاطه فقط. بعد تشغيل step30 تُسجَّل تغييرات الجداول الأساسية آليًا من قاعدة البيانات ويُمنع تعديل السجل أو حذفه.</p>'
+    +'<div class="toolbar"><button type="button" class="secondary" onclick="proLoadMoreAudit()">تحميل سجل أوسع</button>'
+    +'<button type="button" class="ghost" onclick="proExportAudit()">تصدير CSV ببصمة التدقيق</button></div>'
+    +(canLog?'<div id="activityProInner"><p class="muted">جارٍ تحميل سجل النشاط...</p></div>'
+             :'<p class="error">ليست لديك صلاحية سجل النشاط.</p>')
+    +'</div>';
 }
 function auditTable(list,nameOf,actName){
   return list.length?'<div style="overflow-x:auto"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th><th>بصمة</th></tr></thead><tbody>'
@@ -9423,7 +9408,7 @@ function backupHtml(){
    +(canBackup?'<p class="muted">لقطة أسبوعية آلية داخل قاعدة البيانات (الأحد 02:00، آخر 12 لقطة) إضافة للتصدير والاستعادة اليدوية.</p>'
      +'<div class="toolbar"><button type="button" onclick="proSnapshotNow()">إنشاء لقطة الآن</button>'
      +'<button type="button" class="secondary" onclick="proListSnapshots()">عرض اللقطات وتنزيل/استعادة</button>'
-     +'<button type="button" class="ghost" onclick="goAdminTab(\'backup\')">التصدير والاستعادة اليدوية في لوحة الأدمن</button></div><div id="proSnapshots"></div>'
+     +'</div><div id="proSnapshots"></div><div id="manualBackupBox"></div>'
      :'<p class="muted">النسخ الاحتياطي والاستعادة لصاحب صلاحية النسخ الاحتياطي أو الأدمن.</p>')+'</div>'
    +'<div class="proCard"><h3>🗞️ تقرير دوري '+E(rep.label)+'</h3>'
    +'<div class="toolbar"><label>الدورية <select id="proReportKind" onchange="proReportKindSet(this.value)">'
@@ -9572,22 +9557,13 @@ async function renderExcellence(){
     content.innerHTML=proTab==="search"?searchTabHtml():proTab==="notif"?notifHtml():proTab==="indicators"?indicatorsHtml()
       :proTab==="map"?mapHtml():proTab==="calendar"?calendarHtml():proTab==="audit"?auditHtml()
       :proTab==="assistant"?assistantHtml():proTab==="backup"?backupHtml():perfA11yHtml();
-  }catch(e){ content.innerHTML='<p class="error">تعذّر عرض هذا القسم: '+E(e.message)+'</p>'; }
+  }catch(e){ content.innerHTML='<p class="error">تعذّر عرض هذا القسم: '+E(e.message)+'</p>'; return; }
+  if(proTab==="indicators"&&typeof renderDashboard==="function")renderDashboard();
+  if(proTab==="audit"&&typeof hasPerm==="function"&&hasPerm("activityLog")&&typeof loadActivity==="function")loadActivity();
+  if(proTab==="backup"&&typeof renderBackup==="function")renderBackup("manualBackupBox");
 }
 window.proTabSet=k=>{proTab=k; renderExcellence();};
 window.renderExcellence=renderExcellence;
-
-/* مؤشرات تفاعلية داخل لوحة المؤشرات الحالية أيضًا */
-const origRenderDashboard=window.renderDashboard;
-if(typeof origRenderDashboard==="function"){
-  window.renderDashboard=function(forReport){ origRenderDashboard(forReport);
-    try{ const box=$p(forReport?"reportContent":"dashboardContent");
-      if(box&&!box.querySelector("#proDashCharts")){
-        const div=document.createElement("div"); div.id="proDashCharts"; div.className="card";
-        div.innerHTML='<h3>📈 الرسوم الشهرية والفصلية</h3><p class="muted">رسوم الزيارات آخر 12 شهرًا ومتوسط النسبة شهريًا ومقارنات الفصول والسنوات في موضعها الأساسي بلوحة المؤشرات الذكية.</p><button type="button" class="secondary" onclick="openExcellence(\'indicators\')">فتح المؤشرات التفاعلية</button>';
-        box.appendChild(div);
-      } }catch(_){} };
-}
 
 /* شريط تنقل سفلي للجوال + شارة إشعارات */
 function syncBottomNav(view){
@@ -9600,19 +9576,18 @@ function initBottomNav(){
   if($p("proBottomNav"))return;
   const bar=document.createElement("nav"); bar.id="proBottomNav"; bar.className="no-print";
   bar.setAttribute("aria-label","تنقل الجوال السريع");
-  bar.innerHTML=[["dashboardView","📊","المؤشرات"],["registryView","🗂️","السجل"],["formView","➕","زيارة"],
+  bar.innerHTML=[["registryView","🗂️","السجل"],["formView","➕","زيارة"],
     ["planView","📅","الخطة"],["excellenceView","🌟","المؤشرات الذكية"]]
     .map(([v,i,l])=>'<button type="button" data-view="'+v+'" onclick="proBottomGo(\''+v+'\')"><span aria-hidden="true">'+i+'</span>'+l+'</button>').join("");
-  document.body.appendChild(bar); syncBottomNav("dashboardView");
+  document.body.appendChild(bar); syncBottomNav("excellenceView");
 }
 window.proBottomGo=v=>{ if(v==="formView"){ if(typeof newVisit==="function")newVisit(); return; }
-  if(v==="dashboardView"){ show(v); if(typeof renderDashboard==="function")renderDashboard(); return; }
   if(v==="planView"){ show(v); if(typeof loadPlanData==="function")loadPlanData().then(()=>typeof renderPlan==="function"&&renderPlan()); return; }
   if(v==="registryView"){ show(v); if(typeof loadVisits==="function")loadVisits(); return; }
   show(v); };
 setInterval(()=>{ try{ const app=$p("appView");
   if(app&&!app.classList.contains("hidden")){ initBottomNav();
-    const cur=["excellenceView","dashboardView","registryView","formView","planView"].find(id=>{const el=$p(id);return el&&!el.classList.contains("hidden");});
+    const cur=["excellenceView","registryView","formView","planView"].find(id=>{const el=$p(id);return el&&!el.classList.contains("hidden");});
     syncBottomNav(cur||"");
     syncNavBadges();
   } }catch(_){} },5000);
