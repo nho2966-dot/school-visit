@@ -1258,7 +1258,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-24";
+const APP_VERSION="2026.12.23-25";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2102,10 +2102,82 @@ async function loadVisits(){
   if(error){ $("registryStatus").textContent="تعذّر تحميل الزيارات: "+error.message; return; }
   visits=data||[]; renderVisits();
 }
+/* مصدر موحّد لفلترة السجل: البحث وكل الفلاتر تضيّق الزيارات والزيارات المخططة وحالة الخطة معًا */
+function registryFilterValues(){
+  const val=id=>$(id)?.value||"";
+  return {q:val("searchBox").trim(),supervisor:val("filterSupervisor"),schoolType:val("filterSchoolType"),
+    visitType:val("filterVisitType"),wilayat:val("filterWilayat"),school:val("filterSchool"),
+    specialist:val("filterSpecialist"),year:val("filterYear"),rating:val("filterRating"),
+    lock:val("filterLock"),from:val("filterFrom"),to:val("filterTo")};
+}
+function registryFiltersActive(f){ f=f||registryFilterValues();
+  return Object.values(f).some(v=>String(v||"").trim()!==""); }
+function planItemAcademicYear(it){
+  const d=String(it?.visit_date||""); if(!/^\d{4}-\d{2}/.test(d)) return "";
+  const y=Number(d.slice(0,4)),m=Number(d.slice(5,7));
+  return m>=9?y+"/"+(y+1):(y-1)+"/"+y;
+}
+function planItemSchoolType(it){
+  if(it?.school_type||it?.classification) return normSchoolType(it.school_type||it.classification);
+  return schoolTypeByName(it?.school_name);
+}
+function registryVisitMatches(v,f){
+  if(f.q&&!matchesQuery(f.q,[v.school_name,v.specialist_name,visitSupervisorName(v),v.form_data?.f_0_3,
+    v.rating,schoolTypeOfVisit(v),visitTypeLabel(visitTypeOf(v)),visitWilayat(v),v.visit_date,
+    v.form_data?.f_0_0,v.form_data?.f_1_1].filter(Boolean).join(" "))) return false;
+  if(f.supervisor&&v.supervisor_id!==f.supervisor) return false;
+  if(f.schoolType&&schoolTypeOfVisit(v)!==f.schoolType) return false;
+  if(f.visitType&&visitTypeOf(v)!==f.visitType) return false;
+  if(f.school&&v.school_name!==f.school) return false;
+  if(f.wilayat&&visitWilayat(v)!==f.wilayat) return false;
+  if(f.specialist&&v.specialist_name!==f.specialist) return false;
+  if(f.year&&v.form_data?.f_0_0!==f.year) return false;
+  if(f.rating&&v.rating!==f.rating) return false;
+  if(f.from&&(!v.visit_date||v.visit_date<f.from)) return false;
+  if(f.to&&(!v.visit_date||v.visit_date>f.to)) return false;
+  const info=deadlineInfo(v);
+  if(f.lock==="locked"&&!info.locked) return false;
+  if(f.lock==="open"&&info.locked) return false;
+  if(f.lock==="approved"&&visitStatus(v)!=="approved") return false;
+  if(f.lock==="pending"&&visitStatus(v)==="approved") return false;
+  return true;
+}
+function registryPlanItemMatches(it,f,plan){
+  plan=plan||(typeof visitPlans!=="undefined"?visitPlans.find(x=>x.id===it.plan_id):null);
+  const schoolType=planItemSchoolType(it),visitType=typeOfSchoolType(schoolType);
+  const planApproved=plan?.status==="approved";
+  if(f.q&&!matchesQuery(f.q,[it.school_name,it.specialist_name,profileName(it.supervisor_id,""),
+    it.wilayat,it.goal,it.notes,schoolType,visitTypeLabel(visitType),it.visit_date,
+    planItemAcademicYear(it),planApproved?"معتمدة":"غير معتمدة",
+    plan?planStatusMessage(plan,""):""].filter(Boolean).join(" "))) return false;
+  if(f.supervisor&&it.supervisor_id!==f.supervisor) return false;
+  if(f.schoolType&&schoolType!==f.schoolType) return false;
+  if(f.visitType&&visitType!==f.visitType) return false;
+  if(f.school&&it.school_name!==f.school) return false;
+  if(f.wilayat&&it.wilayat!==f.wilayat) return false;
+  if(f.specialist&&it.specialist_name!==f.specialist) return false;
+  if(f.year&&planItemAcademicYear(it)!==f.year) return false;
+  /* البند المخطط لا تقييم له بعد، فأي فلتر تقييم يستثنيه */
+  if(f.rating) return false;
+  if(f.from&&(!it.visit_date||it.visit_date<f.from)) return false;
+  if(f.to&&(!it.visit_date||it.visit_date>f.to)) return false;
+  /* حالة الخطة تقابل حالة الاعتماد: المعتمدة مقفلة، وغيرها بانتظار الاعتماد وقابلة للتعديل */
+  if(f.lock==="approved"&&!planApproved) return false;
+  if(f.lock==="pending"&&planApproved) return false;
+  if(f.lock==="locked"&&!planApproved) return false;
+  if(f.lock==="open"&&planApproved) return false;
+  return true;
+}
 function visibleVisits(){
-  const q=$("searchBox").value.trim();
-  if(!q) return visits;
-  return visits.filter(v=>[v.school_name,v.specialist_name,v.rating,v.form_data?.f_0_3].join(" ").includes(q));
+  const f=registryFilterValues();
+  let list=visits.filter(v=>registryVisitMatches(v,f));
+  const sort=$("sortBy").value;
+  list.sort((a,b)=> sort==="dateAsc"?String(a.visit_date||"").localeCompare(String(b.visit_date||""))
+    : sort==="pctDesc"?(b.percentage??-1)-(a.percentage??-1)
+    : sort==="pctAsc"?(a.percentage??999)-(b.percentage??999)
+    : sort==="school"?String(a.school_name||"").localeCompare(String(b.school_name||""),"ar")
+    : new Date(b.created_at)-new Date(a.created_at));
+  return list;
 }
 function renderVisits(){
   if(typeof renderRegistryPlan==="function") renderRegistryPlan();
@@ -2124,6 +2196,7 @@ function renderVisits(){
   }).join("");
   document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openVisit(visits.find(v=>v.id===b.dataset.open)));
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>deleteVisit(b.dataset.del));
+  if(typeof renderRegistryPlan==="function") renderRegistryPlan();
 }
 async function deleteVisit(id){
   if(!confirm("حذف هذه الزيارة نهائيًا؟")) return;
@@ -3598,6 +3671,8 @@ async function loadReference(){
     toast("تعذّر تحميل البيانات الأساسية (المدارس والأخصائيون). أعد المحاولة من حقل المدرسة أو الأخصائي.",true);
   }
   refreshReferenceCombos();
+  if(typeof populateFilters==="function"&&$("filterSchool")) populateFilters();
+  if(typeof renderRegistryPlan==="function") renderRegistryPlan();
   if(typeof renderReferenceAdmin==="function") renderReferenceAdmin();
 }
 function renderReferenceAdmin(){ if(!hasPerm("referenceEdit")){ denyPerm(); return; } const body=$("refBody"); if(!body) return;
@@ -3684,11 +3759,13 @@ function populateFilters(){
     el.value=[...el.options].some(o=>o.value===cur)?cur:""; };
   fill("filterWilayat",WILAYATS,"كل ولايات جنوب الباطنة");
   const w=$("filterWilayat").value;
+  const planned=(typeof planItems!=="undefined"?planItems:[]);
   const schoolNames=[...visits.filter(v=>!w||visitWilayat(v)===w).map(v=>v.school_name),
+    ...planned.filter(it=>!w||it.wilayat===w).map(it=>it.school_name),
     ...referenceRecords.filter(r=>r.kind==="school"&&(!w||r.data.wilayat===w)).map(r=>r.data.school_name)];
   fill("filterSchool",schoolNames,w?"مدارس "+w:"كل المدارس");
-  fill("filterSpecialist",visits.map(v=>v.specialist_name),"كل الأخصائيين");
-  fill("filterYear",visits.map(v=>v.form_data?.f_0_0),"كل الأعوام");
+  fill("filterSpecialist",[...visits.map(v=>v.specialist_name),...planned.map(it=>it.specialist_name)],"كل الأخصائيين");
+  fill("filterYear",[...visits.map(v=>v.form_data?.f_0_0),...planned.map(it=>planItemAcademicYear(it))],"كل الأعوام");
   const sc=$("filterSchool").value;
   $("schoolWilayatInfo").textContent=sc?("ولاية المدرسة: "+(schoolWilayat(sc)||"غير محددة")):"";
   const sup=$("filterSupervisor"),cur=sup.value;
@@ -5096,7 +5173,9 @@ async function loadPlanData(){
     visitPlans=error?[]:(data||[]); if(error) console.warn("visit_plans:",error.message); }catch(_){ visitPlans=[]; }
   try{ const {data,error}=await sb.from("visit_plan_items").select("*").order("visit_date").limit(2000);
     planItems=error?[]:(data||[]); if(error) console.warn("visit_plan_items:",error.message); }catch(_){ planItems=[]; }
-  renderPlanReminders(); renderRegistryPlan();
+  renderPlanReminders();
+  if(typeof populateFilters==="function"&&$("filterSchool")) populateFilters();
+  renderRegistryPlan();
   if(!$("planView")?.classList.contains("hidden")) renderPlan();
   if(typeof maybeShowPlanReviewPopup==="function") setTimeout(()=>maybeShowPlanReviewPopup(),400);
 }
@@ -5288,16 +5367,16 @@ function renderRegistryPlan(){
   const box=$("registryPlanBox"); if(!box) return;
   if(typeof planItems==="undefined"||!currentUser){ box.innerHTML=""; return; }
   const today=planDateStr(new Date());
-  const items=planItems.filter(it=>planItemRegistryVisible(it)
+  const f=registryFilterValues(),filtersActive=registryFiltersActive(f);
+  const items=planItems.filter(it=>registryPlanItemMatches(it,f)&&planItemRegistryVisible(it)
       &&["planned","postponed"].includes(it.status||"planned")&&it.visit_date>=today
       &&(isAdminUser()||hasPerm("approve_visit_plan")||hasPerm("view_full_plan")
          ||hasPerm("manage_visit_plan")||it.supervisor_id===currentUser.id))
     .sort((a,b)=>(a.visit_date+(a.visit_time||"")).localeCompare(b.visit_date+(b.visit_time||"")));
   const privileged=isAdminUser()||hasPerm("approve_visit_plan");
-  const statusPlans=visitPlans.filter(pl=>{
-      const hasUpcoming=planItems.some(it=>it.plan_id===pl.id
-        &&["planned","postponed"].includes(it.status||"planned")&&it.visit_date>=today);
-      return hasUpcoming&&(privileged||pl.supervisor_id===currentUser.id); })
+  const itemPlanIds=new Set(items.map(it=>it.plan_id));
+  const statusPlans=visitPlans.filter(pl=>itemPlanIds.has(pl.id)
+      &&(privileged||pl.supervisor_id===currentUser.id))
     .sort((a,b)=>String(b.period_start).localeCompare(String(a.period_start)));
   const statusHtml=statusPlans.length
     ?'<div class="alerts" style="margin:8px 0"><b>حالة الخطة:</b><ul style="margin:6px 0;padding-inline-start:18px">'
@@ -5305,10 +5384,10 @@ function renderRegistryPlan(){
         +" <span class='muted'>("+esc(PLAN_TYPE_LABEL[pl.period_type]||pl.period_type)
         +" "+esc(pl.period_start)+" إلى "+esc(pl.period_end)+")</span></li>").join("")
       +"</ul></div>":"";
-  if(!items.length&&!statusHtml){ box.innerHTML=""; return; }
+  if(!items.length&&!statusHtml&&!filtersActive){ box.innerHTML=""; return; }
   box.innerHTML='<div class="card"><h3>📅 زيارات مخططة '+(privileged?"(المعتمدة وغير المعتمدة)":"معتمدة")+' ('+items.length+')</h3>'
     +statusHtml
-    +(items.length?"":'<p class="muted">لا بنود ظاهرة هنا بعد؛ تظهر بنود الخطة في سجل الزيارات فور اعتمادها.</p>')
+    +(items.length?"":'<p class="muted">'+(filtersActive?"لا زيارات مخططة مطابقة للبحث والفلاتر الحالية.":"لا بنود ظاهرة هنا بعد؛ تظهر بنود الخطة في سجل الزيارات فور اعتمادها.")+'</p>')
     +(items.length?'<div style="overflow-x:auto"><table><thead><tr><th>التاريخ</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>المشرف</th><th>الهدف</th><th>حالة الخطة</th></tr></thead><tbody>'
     +items.map(it=>"<tr><td>"+esc(it.visit_date)+(it.visit_time?"<br>"+esc(String(it.visit_time).slice(0,5)):"")
       +"</td><td>"+esc(it.school_name)+"</td><td>"+esc(it.wilayat||"—")+"</td><td>"+esc(it.specialist_name||"—")
@@ -8364,6 +8443,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-25":["إصلاح فلترة سجل الزيارات: صار البحث وكل الفلاتر (المشرف والتصنيف ونوع الزيارة والولاية والمدرسة والأخصائي والعام والتقييم والحالة والتاريخ) تضيّق الزيارات والزيارات المخططة وحالة الخطة وعددها فورًا مع كل حرف وتغيير، فلا تبقى بنود مخططة خارج الفلترة ظاهرة."],
   "2026.12.23-24":["إشعار عدد بالمدة المتبقية ضمن السماحية: شارة عدّاد حيّة تتحدث كل ثانية بالمدة المتبقية من سماحية تعديل الزيارة (أو الفتح الاستثنائي) ومهلة موافقة المشرف على مسودة الخطة، تظهر للمشرف صاحبها والأدمن ورئيس القسم في سجل الزيارات والاستمارة وشاشة الخطة، وتتلون تنبيهًا قبل الانتهاء (أصفر قبل يومين وأحمر قبل يوم) مع تنبيه داخل النظام قبل الانتهاء بيوم وبساعة."],
  "2026.12.23-23":["في جدول بنود الخطة صار لكل بند مربع تحديد، مع «تحديد الكل» للبنود المعروضة بعد الفلاتر وعدّاد للمحدد، وإجراءات جماعية لحذف المحدد أو إلغائه دفعة واحدة بصلاحياتها وتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين، وزر لإلغاء التحديد."],
  "2026.12.23-22":["تقريب الحقول من أسمائها في الاستمارة كلها: صارت التسمية والتلميح والحقل مجموعة واحدة بمسافة ثابتة صغيرة، وعرض الحقل متناسبًا مع محتواه (الحقول العريضة كاسم المدرسة والأخصائي بحد أقصى مريح، والقصيرة كالتاريخ والرقم أضيق، والنصوص الطويلة أوسع) دون تمدد على كامل القسم أو فراغات كبيرة، في الجوال وسطح المكتب مع الحفاظ على الاتجاه من اليمين لليسار والأبعاد المتناسقة."],
