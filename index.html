@@ -1244,7 +1244,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-29";
+const APP_VERSION="2026.12.23-30";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1411,7 +1411,7 @@ function fieldHtml(si, ii, label, type){
   const isPrincipal = opts.principal!==undefined ? opts.principal
     : (PRINCIPAL_ITEMS.has(key)||(PRINCIPAL_SECTIONS.has(si)&&(type==="duty"||type==="check")));
   const badge = isPrincipal ? PRINCIPAL_BADGE : "";
-  const HINTS={"1_3":"اختر الولاية والتصنيف أولًا لتُفرز المدارس بناءً عليهما","1_4":"يُفرز مع الولاية؛ الخاصة تتحول إلى زيارة مدرسية","2_6":"عند «نعم» تظهر بطاقات الانتداب الديناميكية في القسم التالي","0_1":"يُحسب تلقائيًا من زيارات المدرسة في العام الدراسي"};
+  const HINTS={"1_3":"اختر الولاية والتصنيف وجنس الطلبة أولًا لتُفرز المدارس بناءً عليها","1_4":"يُفرز مع الولاية وجنس الطلبة؛ الخاصة تتحول إلى زيارة مدرسية","1_2":"يُفرز مع الولاية والتصنيف؛ «الكل» يعرض جميع المدارس","2_6":"عند «نعم» تظهر بطاقات الانتداب الديناميكية في القسم التالي","0_1":"يُحسب تلقائيًا من زيارات المدرسة في العام الدراسي"};
   const isReq=!!(APP_CONFIG.required||{})[id];
   const wide=(type==="duty"||type==="check"||type==="long"||key==="1_0"||key==="2_0");
   const wrap = inner => `<div class="row ${wide?"field-wide":"field-short"}" id="row_${key}"><label for="${id}">${esc(label)}${badge}${isReq?' <span class="reqStar" title="حقل إلزامي">*</span>':""}${HINTS[key]?`<span class="fieldHint">${HINTS[key]}</span>`:""}</label>${inner}</div>`;
@@ -1425,9 +1425,9 @@ function fieldHtml(si, ii, label, type){
   }
   if(key==="1_0") return wrap(comboHtml(id,"school","ابحث فوريًا باسم المدرسة أو رمزها"));
   if(key==="1_1") return wrap(comboHtml(id,"code","اكتب رمز المدرسة للفرز والتعبئة الفورية"));
-  if(key==="1_2") return wrap(segHtml(id,["ذكور","إناث","مختلط","أخرى"]));
-  if(key==="1_3") return wrap(`<select id="${id}"><option value="">كل الولايات</option>${optionsHtml(WILAYATS)}</select><span class="muted">تُفرز المدارس بالولاية والتصنيف معًا</span>`);
-  if(key==="1_4") return wrap(segHtml(id,[["","الكل"],"حكومية","خاصة"])+`<span class="muted">تُفرز المدارس بالتصنيف والولاية معًا؛ الخاصة زيارة مدرسية ببنودها</span>`);
+  if(key==="1_2") return wrap(segHtml(id,[["","الكل"],"ذكور","إناث","مختلط","أخرى"])+`<span class="muted">تُفرز المدارس والأخصائيون بجنس الطلبة مع الولاية والتصنيف</span>`);
+  if(key==="1_3") return wrap(`<select id="${id}"><option value="">كل الولايات</option>${optionsHtml(WILAYATS)}</select><span class="muted">تُفرز المدارس بالولاية والتصنيف وجنس الطلبة معًا</span>`);
+  if(key==="1_4") return wrap(segHtml(id,[["","الكل"],"حكومية","خاصة"])+`<span class="muted">تُفرز المدارس بالتصنيف والولاية وجنس الطلبة معًا؛ الخاصة زيارة مدرسية ببنودها</span>`);
   if(currentVisitType==="school"&&key==="7_2") return wrap(`<input id="${id}" type="number" readonly title="يُحسب تلقائيًا: الفعلي − البوابة" style="background:var(--bg);font-weight:bold"><span class="muted">يُحسب تلقائيًا (الفعلي − البوابة)</span>`);
   if(key==="2_0") return wrap(comboHtml(id,"specialist",currentVisitType==="school"?"ابحث فوريًا باسم مسؤول الأنظمة أو هاتفه":"ابحث فوريًا باسم الأخصائي أو رقمه الوظيفي أو هاتفه"));
   if(key==="2_1"&&currentVisitType!=="school") return wrap(comboHtml(id,"emp","اكتب الرقم الوظيفي للفرز والتعبئة الفورية"));
@@ -1527,7 +1527,7 @@ function buildForm(){
         + `<div class="dynActions no-print"><button type="button" class="secondary" onclick="addSecondment()">➕ إضافة بطاقة انتداب</button></div>`
         + sec[1].map((_,ii)=>`<input type="hidden" id="f_3_${ii}">`).join("");
     } else {
-    const order=si===1?[3,4,0,1,2].filter(i=>sec[1][i]):sec[1].map((_,i)=>i);
+    const order=si===1?[3,4,1,2,0].filter(i=>sec[1][i]):sec[1].map((_,i)=>i);
     order.forEach(ii=>{ const it=sec[1][ii]; if(it[2]?.disabled) return; html += fieldHtml(si,ii,it[0],it[1]);
       if(si===2&&ii===0&&currentVisitType!=="school") html += `<div class="row field-wide hidden" id="profileHintRow"><span class="profileHint" id="profileHint"></span></div>`
         +`<div class="row field-short"><label for="specialistEmail">البريد الإلكتروني للأخصائي (اختياري، لإرسال نتيجة الزيارة)</label><input id="specialistEmail" type="email" dir="rtl" placeholder="specialist@example.com"></div>`
@@ -2034,7 +2034,7 @@ function fillFromRecord(d){
   const map={school_name:"f_1_0",school_code:"f_1_1",student_gender:"f_1_2",wilayat:"f_1_3",school_type:"f_1_4",
     specialist_name:"f_2_0",coordinator_name:"f_2_0",employee_number:"f_2_1",experience_years:"f_2_3",
     appointment_year:"f_2_4",health_status:"f_2_5",specialist_email:"specialistEmail",specialist_phone:"specialistPhone",health_detail:"healthDetail",health_notes:"healthNotes"};
-  Object.entries(map).forEach(([k,id])=>{ if(d[k]!==undefined&&d[k]!==""&&$(id)) $(id).value=String(d[k]); });
+  Object.entries(map).forEach(([k,id])=>{ if(d[k]!==undefined&&d[k]!==""&&$(id)) $(id).value=k==="student_gender"?(normStudentGender(d[k])||String(d[k])):String(d[k]); });
   if(!d.specialist_phone&&(d.phone||d.coordinator_phone)&&$("specialistPhone")) $("specialistPhone").value=String(d.phone||d.coordinator_phone);
   if(d.qualification&&$("qualSel")&&QUALIFICATIONS.includes(d.qualification)) $("qualSel").value=d.qualification;
   if(d.specialization&&$("specSel")&&SPECIALIZATIONS.includes(d.specialization)) $("specSel").value=d.specialization;
@@ -2043,7 +2043,7 @@ function fillFromRecord(d){
   if(d.school_type){ const t=typeOfSchoolType(d.school_type);
     if(t!==currentVisitType){ switchVisitType(t,true);
       // إعادة تعبئة بيانات المدرسة/المسؤول بعد تبديل البنية
-      ["f_1_0","f_1_1","f_1_2","f_1_3"].forEach(id=>{ const k={f_1_0:"school_name",f_1_1:"school_code",f_1_2:"student_gender",f_1_3:"wilayat"}[id]; if(d[k]&&$(id)) $(id).value=String(d[k]); });
+      ["f_1_0","f_1_1","f_1_2","f_1_3"].forEach(id=>{ const k={f_1_0:"school_name",f_1_1:"school_code",f_1_2:"student_gender",f_1_3:"wilayat"}[id]; if(d[k]&&$(id)) $(id).value=k==="student_gender"?(normStudentGender(d[k])||String(d[k])):String(d[k]); });
       if((d.coordinator_name||d.specialist_name)&&$("f_2_0")) $("f_2_0").value=d.coordinator_name||d.specialist_name;
       if(d.coordinator_title&&$("f_2_1")) $("f_2_1").value=d.coordinator_title;
       if(d.coordinator_phone&&$("f_2_2")) $("f_2_2").value=d.coordinator_phone;
@@ -2292,6 +2292,16 @@ function refreshSpecialistList(specs){
 }
 function selectedWilayat(){ return String($("f_1_3")?.value||"").trim(); }
 function selectedSchoolType(){ const v=String($("f_1_4")?.value||"").trim(); return v?normSchoolType(v):""; }
+function normStudentGender(v){ const x=String(v||"").trim(); if(!x) return "";
+  if(/مختلط|مشترك|mixed|co-?ed/i.test(x)) return "مختلط";
+  if(/ذكور|بنين|أولاد|اولاد|\bmale\b|\bboys?\b/i.test(x)) return "ذكور";
+  if(/إناث|اناث|بنات|\bfemale\b|\bgirls?\b/i.test(x)) return "إناث";
+  return "أخرى"; }
+function selectedStudentGender(){ return normStudentGender($("f_1_2")?.value); }
+function recordStudentGender(d){
+  if(d?.student_gender) return normStudentGender(d.student_gender);
+  const sch=referenceRecords.find(r=>r.kind==="school"&&((d?.school_code&&String(r.data.school_code||"").trim()===String(d.school_code).trim())||(d?.school_name&&r.data.school_name===d.school_name)));
+  return normStudentGender(sch?.data.student_gender); }
 function specialistSchoolType(d){
   if(d?.school_type) return normSchoolType(d.school_type);
   const sch=referenceRecords.find(r=>r.kind==="school"&&((d?.school_code&&String(r.data.school_code||"").trim()===String(d.school_code).trim())||(d?.school_name&&r.data.school_name===d.school_name)));
@@ -2303,9 +2313,10 @@ function visibleSchools(ignoreFilters){
     const keys=new Set(assignedSchools.flatMap(a=>[a.school_key,a.school_name]));
     schools=schools.filter(r=>keys.has(r.external_key)||keys.has(r.data.school_name));
   }
-  const w=ignoreFilters?"":selectedWilayat(), t=ignoreFilters?"":selectedSchoolType();
+  const w=ignoreFilters?"":selectedWilayat(), t=ignoreFilters?"":selectedSchoolType(), g=ignoreFilters?"":selectedStudentGender();
   if(w) schools=schools.filter(r=>String(r.data.wilayat||"").trim()===w);
   if(t) schools=schools.filter(r=>normSchoolType(r.data.school_type)===t);
+  if(g) schools=schools.filter(r=>normStudentGender(r.data.student_gender)===g);
   return schools.sort((a,b)=>String(a.data.school_name||"").localeCompare(String(b.data.school_name||""),"ar"));
 }
 function specialistWilayat(d){
@@ -2319,9 +2330,10 @@ function visibleSpecialists(){
     const keys=new Set(assignedSchools.flatMap(a=>[a.school_key,a.school_name]));
     specs=specs.filter(r=>keys.has(r.data.school_name)||keys.has(r.data.school_code));
   }
-  const w=specialistScope?"":selectedWilayat(), t=specialistScope?"":selectedSchoolType();
+  const w=specialistScope?"":selectedWilayat(), t=specialistScope?"":selectedSchoolType(), g=specialistScope?"":selectedStudentGender();
   if(w) specs=specs.filter(r=>specialistWilayat(r.data)===w);
   if(t) specs=specs.filter(r=>specialistSchoolType(r.data)===t);
+  if(g) specs=specs.filter(r=>recordStudentGender(r.data)===g);
   return specs.slice().sort((a,b)=>String(a.data.specialist_name||a.data.coordinator_name||"").localeCompare(String(b.data.specialist_name||b.data.coordinator_name||""),"ar"));
 }
 function normDigits(x){ return String(x||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)); }
@@ -2342,7 +2354,7 @@ function comboRecords(kind){
     return visibleSchools().map(r=>({key:r.external_key,recKind:"school",
       value:kind==="code"?String(r.data.school_code||""):r.data.school_name||r.external_key,
       search:[r.data.school_name,r.data.school_code].filter(Boolean).join(" "),
-      sub:[kind==="code"?r.data.school_name:"",r.data.wilayat,r.data.school_code?"رمز "+r.data.school_code:"",normSchoolType(r.data.school_type)].filter(Boolean).join(" — ")}))
+      sub:[kind==="code"?r.data.school_name:"",r.data.wilayat,r.data.school_code?"رمز "+r.data.school_code:"",normSchoolType(r.data.school_type),normStudentGender(r.data.student_gender)].filter(Boolean).join(" — ")}))
       .filter(o=>o.value!=="");
   return visibleSpecialists().map(r=>{ const d=r.data,name=d.specialist_name||d.coordinator_name||r.external_key,ph=phoneOf(d);
     return {key:r.external_key,recKind:"specialist",
@@ -2353,15 +2365,15 @@ function comboRecords(kind){
 }
 function renderReferenceHints(){
   const sh=$("schoolRefHint"),ph=$("specialistRefHint"); if(!sh&&!ph) return;
-  const w=selectedWilayat(),t=selectedSchoolType(),nSch=visibleSchools().length,nAll=visibleSchools(true).length,nSpec=visibleSpecialists().length;
+  const w=selectedWilayat(),t=selectedSchoolType(),g=selectedStudentGender(),nSch=visibleSchools().length,nAll=visibleSchools(true).length,nSpec=visibleSpecialists().length;
   const scoped=!!specialistScope;
   const err=referenceLoadState.status==="error"
     ? `<span class="error">تعذّر تحميل البيانات الأساسية: ${esc(referenceLoadState.error)}</span><button type="button" class="secondary refRetry" onclick="loadReference()">إعادة المحاولة</button>` : "";
   const loading=referenceLoadState.status==="loading"?"جارٍ تحميل البيانات الأساسية... ":"";
-  const scopeTxt=t&&w?`مدارس ${esc(t)} في ${esc(w)}`:t?`مدارس ${esc(t)} (كل الولايات)`:w?`مدارس ولاية ${esc(w)} (كل التصنيفات)`:"";
+  const scopeTxt=(t||w||g)?`مدارس ${t?esc(t):"كل التصنيفات"} ${w?"في "+esc(w):"(كل الولايات)"}${g?" — جنس الطلبة: "+esc(g):""}`:"";
   const linkWarn=(typeof isAdminUser==="function"&&!isAdminUser()&&!(assignedSchools||[]).length)
     ?" ⚠️ لم يربطك الأدمن بمدارس بعد، فتظهر كل المدارس مؤقتًا.":(typeof isAdminUser==="function"&&!isAdminUser()?" — مقصورة على مدارسك المرتبطة بك.":"");
-  if(sh) sh.innerHTML=err||(loading+(scopeTxt?`${scopeTxt}: <b>${nSch}</b> من ${nAll}`:`المدارس المحمّلة (كل الولايات والتصنيفات): <b>${nSch}</b>`)
+  if(sh) sh.innerHTML=err||(loading+(scopeTxt?`${scopeTxt}: <b>${nSch}</b> من ${nAll}`:`المدارس المحمّلة (كل الولايات والتصنيفات وجنس الطلبة): <b>${nSch}</b>`)
     +` — البحث فوري مع كل حرف باسم المدرسة أو رمزها داخل المفلتر.`+linkWarn);
   if(ph) ph.innerHTML=err||(loading+`${currentVisitType==="school"?"مسؤولو الأنظمة":"الأخصائيون"}: <b>${nSpec}</b>${scoped?" (في المدرسة المختارة)":scopeTxt?" ("+scopeTxt.replace(/^مدارس /,"")+")":""} — البحث فوري مع كل حرف بالاسم أو الرقم الوظيفي أو الهاتف.`);
 }
@@ -2472,18 +2484,19 @@ document.addEventListener("input",e=>{
   renderCombo(kind,false); /* فرز فوري مع كل حرف أو رقم */
 });
 document.addEventListener("change",e=>{
-  if(e.target.id!=="f_1_3"&&e.target.id!=="f_1_4") return;
-  const w=selectedWilayat(),t=selectedSchoolType();
+  if(e.target.id!=="f_1_3"&&e.target.id!=="f_1_4"&&e.target.id!=="f_1_2") return;
+  const w=selectedWilayat(),t=selectedSchoolType(),g=selectedStudentGender();
   const schoolVal=String($("f_1_0")?.value||"").trim();
   const sch=schoolVal?referenceRecords.find(r=>r.kind==="school"&&(r.external_key===selectedSchoolKey||r.data.school_name===schoolVal)):null;
   const badW=w&&sch&&String(sch.data.wilayat||"").trim()&&String(sch.data.wilayat).trim()!==w;
   const badT=t&&sch&&normSchoolType(sch.data.school_type)!==t;
-  if(badW||badT){
-    ["f_1_0","f_1_1","f_1_2","f_2_0"].forEach(id=>{ if($(id)) $(id).value=""; });
+  const badG=g&&sch&&normStudentGender(sch.data.student_gender)&&normStudentGender(sch.data.student_gender)!==g;
+  if(badW||badT||badG){
+    ["f_1_0","f_1_1","f_2_0"].forEach(id=>{ if($(id)) $(id).value=""; });
     if($("specialistEmail")) $("specialistEmail").value="";
     if($("specialistPhone")) $("specialistPhone").value="";
     selectedSchoolKey=""; selectedSpecialistKey=""; specialistScope=null;
-    toast("المدرسة السابقة لا تطابق "+(badT?"تصنيف "+t:"")+(badT&&badW?" و":"")+(badW?"ولاية "+w:"")+" — مُسحت، اختر مدرسة من القائمة المفلترة.");
+    toast("المدرسة السابقة لا تطابق "+[badT?"تصنيف "+t:"",badW?"ولاية "+w:"",badG?"جنس طلبة "+g:""].filter(Boolean).join(" و")+" — مُسحت، اختر مدرسة من القائمة المفلترة.");
     if(typeof updateVisitNumber==="function") updateVisitNumber();
   }
   renderReferenceHints();
@@ -8466,6 +8479,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-30":["تفعيل فرز المدارس حسب جنس الطلبة: صار حقل جنس الطلبة أسفل تصنيف المدرسة مباشرة مع خيار «الكل»، ويعمل فلترًا فعليًا مع الولاية والتصنيف على قائمة المدارس والأخصائيين وعدّادهما، ويُعبَّأ تلقائيًا عند اختيار مدرسة أو أخصائي."],
   "2026.12.23-29":["دمج المكرر داخل لوحة المؤشرات الذكية منعًا للازدواجية: حُذفت أيقونة «لوحة المؤشرات» من التنقل الرئيسي وشريط الجوال وصار محتواها (الإحصاءات وتوزيع التقييمات وأضعف المحاور والمقارنات وطباعة الملخص) داخل تبويب «مؤشرات تفاعلية»، وحُذفت أيقونة «سجل النشاط» وصار سجل النشاط والتدقيق كاملًا بفلاتره وتصديره وطباعته داخل تبويب «سجل التدقيق». وحُذفت من لوحة تحكم الأدمن التبويبات المكررة مع محتوى اللوحة (إحصاءات، سجل النشاط، الإشعارات، النسخ الاحتياطي) ودُمج التصدير والاستعادة اليدوية في تبويب «نسخ وتقارير»، فلا يظهر العنصر في مكانين والوصول إليه من تبويبه الواضح في اللوحة. الروابط القديمة للوحة المؤشرات أو سجل النشاط تُحوَّل تلقائيًا للتبويب الصحيح."],
   "2026.12.23-28":["تغيير اسم «مركز التميز» إلى «لوحة المؤشرات الذكية» في التنقل والعنوان ومسار التنقل والتبويبات والإشعارات والبحث وشريط الجوال واختصارات التطبيق، دون بقاء الاسم القديم إلا في سجل الإصدارات التاريخي."],
   "2026.12.23-27":["إصلاح شارات الأعداد غير ذات الدلالة: أُزيلت شارة لوحة المؤشرات لأن الإشعارات ليست في موضعها هناك، وصارت شارة مركز التميز وتبويب مركز الإشعارات وشريط الجوال من مصدر موحّد واحد يعدّ فقط الإشعارات غير المقروءة المدمجة والمستحقات القابلة للإجراء دون تكرار، مع تسمية توضح معناها عند التمرير ولقارئ الشاشة، وتختفي عند الصفر. فتح الإشعار يعلّمه مقروءًا فورًا ويحدّث كل الشارات لحظيًا فتختفي الشارة بمجرد فتح آخر إشعار غير مقروء. شارة خطة الزيارات صارت موسومة بأنها زيارات مخططة قريبة خلال يومي عمل."],

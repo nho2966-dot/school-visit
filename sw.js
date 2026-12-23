@@ -1,4 +1,4 @@
-const CACHE = "supervisor-form-v95";
+const CACHE = "supervisor-form-v96";
 const CORE = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(CORE.map(u => c.add(u)))).then(() => self.skipWaiting()));
