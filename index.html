@@ -853,7 +853,7 @@ body{overflow-x:clip}
 <button type="button" id="navRegistry" class="secondary">🗂️ سجل الزيارات</button>
 <button type="button" id="navPlan" class="secondary">📅 خطة الزيارات<span id="planBadge" class="navBadge hidden"></span></button>
 <button type="button" id="navNew">➕ زيارة جديدة</button>
-<button type="button" id="navExcellence" class="secondary" onclick="openExcellence()">🌟 مركز التميز</button>
+<button type="button" id="navExcellence" class="secondary" onclick="openExcellence()">🌟 لوحة المؤشرات الذكية</button>
 <button type="button" id="navSupervisors" class="secondary hidden">👥 إدارة المشرفين</button>
 <button type="button" id="navReference" class="secondary hidden">🏫 البيانات الأساسية</button>
 <button type="button" id="navImport" class="secondary hidden">📥 استيراد البيانات الأساسية</button>
@@ -874,11 +874,11 @@ body{overflow-x:clip}
 </div>
 <div id="dashboardContent"><p class="muted">جارٍ التحميل...</p></div>
 </div>
-<!-- مركز التميز: المقترحات العالمية العشرة -->
+<!-- لوحة المؤشرات الذكية: المقترحات العالمية العشرة -->
 <div id="excellenceView" class="hidden"><div class="card">
-<h3 style="margin-top:0">🌟 مركز التميز</h3>
+<h3 style="margin-top:0">🌟 لوحة المؤشرات الذكية</h3>
 <p class="muted">بحث شامل فوري، مركز إشعارات ذكي، مؤشرات تفاعلية، خريطة مدارس، تقويم موحد، سجل تدقيق، مساعد ذكي، نسخ وتقارير، وإمكانية وصول وأداء.</p>
-<div id="proTabs" class="proTabs no-print" role="tablist" aria-label="أقسام مركز التميز"></div>
+<div id="proTabs" class="proTabs no-print" role="tablist" aria-label="أقسام لوحة المؤشرات الذكية"></div>
 <div id="proTabContent" role="tabpanel" aria-live="polite"><p class="muted">جارٍ التحميل...</p></div>
 </div></div>
 <div id="reportView" class="hidden"><h2>تقرير ملخص — استمارة زيارة أخصائي الأنظمة المدرسية</h2><div id="reportContent"></div>
@@ -1258,7 +1258,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-27";
+const APP_VERSION="2026.12.23-28";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4976,7 +4976,7 @@ async function importFullBackup(){ if(!hasPerm("backup")){ denyPerm(); return; }
 /* ---- إحصاءات وبحث شامل ---- */
 function renderStats(){ if(!isAdminUser()){ $("adminContent").innerHTML='<p class="error">الإحصاءات الشاملة للأدمن فقط.</p>'; return; }
   $("adminContent").innerHTML='<div class="card"><h3>📈 الإحصاءات والمقارنات</h3>'
-  +'<p class="muted">الإحصاءات والمقارنات (حسب المشرف والولاية وحكومية/خاصة) في موضعها الأساسي بلوحة المؤشرات، والبحث الشامل في مركز التميز، حتى لا تتكرر البيانات في أكثر من نافذة.</p>'
+  +'<p class="muted">الإحصاءات والمقارنات (حسب المشرف والولاية وحكومية/خاصة) في موضعها الأساسي بلوحة المؤشرات، والبحث الشامل في لوحة المؤشرات الذكية، حتى لا تتكرر البيانات في أكثر من نافذة.</p>'
   +'<div class="actions"><button type="button" onclick="show(\'dashboardView\');renderDashboard()">📊 فتح لوحة المؤشرات</button>'
   +'<button type="button" class="secondary" onclick="openExcellence(\'search\')">🔎 فتح البحث الشامل</button>'
   +'<button type="button" class="secondary" onclick="exportExcel()">تصدير تقرير مجمع Excel</button></div></div>';
@@ -5016,7 +5016,7 @@ async function saveLists(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
 function renderNotifManage(){ if(!isAdminUser()){ $("adminContent").innerHTML='<p class="error">إدارة الإشعارات للأدمن فقط.</p>'; return; }
   const unread=notificationsAll.filter(n=>!n.is_read).length;
   $("adminContent").innerHTML='<div class="card"><h3>🔔 الإشعارات</h3>'
-  +'<p class="muted">الإشعارات ('+notificationsAll.length+'، غير المقروء '+unread+') في موضعها الأساسي بمركز الإشعارات في مركز التميز، وهناك تعليمها كمقروءة وحذفها، حتى لا تتكرر في أكثر من نافذة.</p>'
+  +'<p class="muted">الإشعارات ('+notificationsAll.length+'، غير المقروء '+unread+') في موضعها الأساسي بمركز الإشعارات في لوحة المؤشرات الذكية، وهناك تعليمها كمقروءة وحذفها، حتى لا تتكرر في أكثر من نافذة.</p>'
   +'<div class="actions"><button type="button" onclick="openExcellence(\'notif\')">🔔 فتح مركز الإشعارات</button>'
   +'<button type="button" class="secondary" onclick="markNotificationsRead().then(renderAdmin)">تعليم الكل كمقروء</button></div></div>';
 }
@@ -7863,7 +7863,7 @@ if(typeof origShow==="function"){window.show=function(v){origShow(v);
  document.querySelectorAll("#mainNav button").forEach(b=>{b.classList.remove("navActive");b.removeAttribute("aria-current");});
  if(info&&$(info[1])){$(info[1]).classList.add("navActive");$(info[1]).setAttribute("aria-current","page");}
 };}
-/* لا شارة على لوحة المؤشرات: الإشعارات موضعها الأساسي مركز الإشعارات بمركز التميز،
+/* لا شارة على لوحة المؤشرات: الإشعارات موضعها الأساسي مركز الإشعارات بلوحة المؤشرات الذكية،
    وشارتها الموحدة هناك فقط (syncNavBadges) حتى لا يظهر عددان مختلفان بلا دلالة. */
 function badge(){ const btn=$("navDashboard"); if(!btn)return;
  const b=btn.querySelector(".navBadge"); if(b)b.remove(); btn.removeAttribute("title"); }
@@ -8489,6 +8489,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-28":["تغيير اسم «مركز التميز» إلى «لوحة المؤشرات الذكية» في التنقل والعنوان ومسار التنقل والتبويبات والإشعارات والبحث وشريط الجوال واختصارات التطبيق، دون بقاء الاسم القديم إلا في سجل الإصدارات التاريخي."],
   "2026.12.23-27":["إصلاح شارات الأعداد غير ذات الدلالة: أُزيلت شارة لوحة المؤشرات لأن الإشعارات ليست في موضعها هناك، وصارت شارة مركز التميز وتبويب مركز الإشعارات وشريط الجوال من مصدر موحّد واحد يعدّ فقط الإشعارات غير المقروءة المدمجة والمستحقات القابلة للإجراء دون تكرار، مع تسمية توضح معناها عند التمرير ولقارئ الشاشة، وتختفي عند الصفر. فتح الإشعار يعلّمه مقروءًا فورًا ويحدّث كل الشارات لحظيًا فتختفي الشارة بمجرد فتح آخر إشعار غير مقروء. شارة خطة الزيارات صارت موسومة بأنها زيارات مخططة قريبة خلال يومي عمل."],
   "2026.12.23-26":["إعادة تصميم مركز الإشعارات بأسلوب واتساب: قائمة مدمجة بشارة غير مقروء خضراء بعدد ووقت نسبي ومعاينة سطر واحد، فتح التفاصيل بالنقر والرجوع لنفس القائمة وتعليم مقروء عند الفتح، وبطاقات واضحة بعنوان قصير ووصف مختصر قابل للتوسيع، فاعل ووقت نسبي وتاريخ صحيح الاتجاه، شارة أهمية/غير مقروء، إجراءات تعليم كمقروء وحذف، فلاتر بعدّادات، وتجميع زمني (اليوم/أمس/أقدم). الإشعارات المكررة تُدمج في إشعار واحد بعدّاد تكرار وآخر وقت، ويُمنع إنشاء مكرر عند المصدر بمفتاح تفرد للحدث والمستلم. يحتاج تشغيل step39-notification-dedupe.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-25":["إصلاح فلترة سجل الزيارات: صار البحث وكل الفلاتر (المشرف والتصنيف ونوع الزيارة والولاية والمدرسة والأخصائي والعام والتقييم والحالة والتاريخ) تضيّق الزيارات والزيارات المخططة وحالة الخطة وعددها فورًا مع كل حرف وتغيير، فلا تبقى بنود مخططة خارج الفلترة ظاهرة."],
@@ -8734,7 +8735,7 @@ ensureLogoContainers(); renderLogos();
 })();
 
 </script>
-<!-- ===== مركز التميز: المقترحات العالمية العشرة (إصدار 2026.12.22-31) ===== -->
+<!-- ===== لوحة المؤشرات الذكية: المقترحات العالمية العشرة (إصدار 2026.12.22-31) ===== -->
 <style>
 .proTabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .proTabs button{background:var(--bg);color:var(--text);border:1px solid var(--border)}
@@ -8811,7 +8812,7 @@ html.proUnderlineLinks a{text-decoration:underline!important;text-underline-offs
 
 </style>
 <script>
-/* ===== مركز التميز — بحث شامل، إشعارات، مؤشرات، خريطة، تقويم، تدقيق، أداء، وصول، نسخ وتقارير، مساعد ذكي ===== */
+/* ===== لوحة المؤشرات الذكية — بحث شامل، إشعارات، مؤشرات، خريطة، تقويم، تدقيق، أداء، وصول، نسخ وتقارير، مساعد ذكي ===== */
 (function(){
 "use strict";
 const $p=id=>document.getElementById(id);
@@ -8823,15 +8824,15 @@ const parseD=s=>{const d=new Date(String(s||"").slice(0,10)+"T00:00:00");return 
 const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10:null;
 let proTab="search", proCalAnchor=new Date(), proCalFilter="", proNotifFilter="all", proNotifDetail=null, proNotifScroll=0, proAuditLimit=500, proSearchSel=0, proSearchResults=[], proInstallEvent=null, proMapDate=todayStr();
 
-/* ---------- تنقّل: إظهار مركز التميز دون كسر show الأصلية ---------- */
+/* ---------- تنقّل: إظهار لوحة المؤشرات الذكية دون كسر show الأصلية ---------- */
 const origShow=window.show;
 window.show=function(v){
   if(typeof origShow==="function") origShow(v==="excellenceView"?"dashboardView":v);
   const ex=$p("excellenceView"); if(ex) ex.classList.toggle("hidden",v!=="excellenceView");
   if(v==="excellenceView"){
     ["dashboardView","registryView","formView","planView","adminView","reportView","referenceView","activityView","supervisorsView","importView"].forEach(id=>{const el=$p(id);if(el)el.classList.add("hidden");});
-    const c=$p("crumbNow"); if(c)c.textContent="مركز التميز";
-    document.title="مركز التميز — استمارة زيارة أخصائي الأنظمة المدرسية";
+    const c=$p("crumbNow"); if(c)c.textContent="لوحة المؤشرات الذكية";
+    document.title="لوحة المؤشرات الذكية — استمارة زيارة أخصائي الأنظمة المدرسية";
     document.querySelectorAll("#mainNav button").forEach(b=>{b.classList.remove("navActive");b.removeAttribute("aria-current");});
     const nb=$p("navExcellence"); if(nb){nb.classList.add("navActive");nb.setAttribute("aria-current","page");}
     window.scrollTo({top:0}); renderExcellence();
@@ -9058,7 +9059,7 @@ function notifHtml(){
     +'<span style="flex:1"></span><button type="button" class="secondary" onclick="proMarkRead()">تعليم الكل كمقروء</button></div>'+body;
 }
 /* مصدر موحّد واحد لشارة الإشعارات: غير المقروء المدمج + المستحق القابل للإجراء فقط،
-   في موضعه الصحيح (مركز التميز وتبويب مركز الإشعارات وشريط الجوال)، وتختفي عند الصفر. */
+   في موضعه الصحيح (لوحة المؤشرات الذكية وتبويب مركز الإشعارات وشريط الجوال)، وتختفي عند الصفر. */
 function actionableAlerts(){ try{ return smartAlerts().filter(a=>a.hot); }catch(_){ return []; } }
 function badgeLabel(list){
   const unread=list.filter(a=>a.cat==="system").length, due=list.length-unread;
@@ -9548,7 +9549,7 @@ window.proAssistAsk=()=>{ const q=$p("proAssistQ")?.value||""; if(!q.trim())retu
   chat.innerHTML='<div class="proChatMsg me">'+E(q)+'</div><div class="proChatMsg">'+E(assistantAnswer(q))+'</div>'+chat.innerHTML;
   $p("proAssistQ").value=""; };
 
-/* ================= مركز التميز: التبويبات ================= */
+/* ================= لوحة المؤشرات الذكية: التبويبات ================= */
 const PRO_TABS=[["search","🔎 بحث شامل"],["notif","🔔 مركز الإشعارات"],["indicators","📊 مؤشرات تفاعلية"],
  ["map","🗺️ خريطة المدارس"],["calendar","🗓️ تقويم موحد"],["audit","🧾 سجل التدقيق"],
  ["assistant","🧠 مساعد ذكي"],["backup","💾 نسخ وتقارير"],["access","♿ وصول وأداء"]];
@@ -9583,7 +9584,7 @@ if(typeof origRenderDashboard==="function"){
     try{ const box=$p(forReport?"reportContent":"dashboardContent");
       if(box&&!box.querySelector("#proDashCharts")){
         const div=document.createElement("div"); div.id="proDashCharts"; div.className="card";
-        div.innerHTML='<h3>📈 الرسوم الشهرية والفصلية</h3><p class="muted">رسوم الزيارات آخر 12 شهرًا ومتوسط النسبة شهريًا ومقارنات الفصول والسنوات في موضعها الأساسي بمركز التميز.</p><button type="button" class="secondary" onclick="openExcellence(\'indicators\')">فتح المؤشرات التفاعلية</button>';
+        div.innerHTML='<h3>📈 الرسوم الشهرية والفصلية</h3><p class="muted">رسوم الزيارات آخر 12 شهرًا ومتوسط النسبة شهريًا ومقارنات الفصول والسنوات في موضعها الأساسي بلوحة المؤشرات الذكية.</p><button type="button" class="secondary" onclick="openExcellence(\'indicators\')">فتح المؤشرات التفاعلية</button>';
         box.appendChild(div);
       } }catch(_){} };
 }
@@ -9600,7 +9601,7 @@ function initBottomNav(){
   const bar=document.createElement("nav"); bar.id="proBottomNav"; bar.className="no-print";
   bar.setAttribute("aria-label","تنقل الجوال السريع");
   bar.innerHTML=[["dashboardView","📊","المؤشرات"],["registryView","🗂️","السجل"],["formView","➕","زيارة"],
-    ["planView","📅","الخطة"],["excellenceView","🌟","التميز"]]
+    ["planView","📅","الخطة"],["excellenceView","🌟","المؤشرات الذكية"]]
     .map(([v,i,l])=>'<button type="button" data-view="'+v+'" onclick="proBottomGo(\''+v+'\')"><span aria-hidden="true">'+i+'</span>'+l+'</button>').join("");
   document.body.appendChild(bar); syncBottomNav("dashboardView");
 }

@@ -13,7 +13,7 @@
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }],
   "shortcuts": [
     { "name": "زيارة جديدة", "short_name": "زيارة", "url": "./?shortcut=new" },
-    { "name": "مركز التميز", "short_name": "التميز", "url": "./?shortcut=excellence" },
+    { "name": "لوحة المؤشرات الذكية", "short_name": "المؤشرات الذكية", "url": "./?shortcut=excellence" },
     { "name": "خطة الزيارات", "short_name": "الخطة", "url": "./?shortcut=plan" }
   ]
 }
