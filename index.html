@@ -729,6 +729,14 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{opacity:.65}
 @media(max-width:760px){#formFields{gap:var(--space-2)}#formFields>details>.row{padding:var(--space-2)}#formFields .dynCard{margin:var(--space-1) 0}}
 @media print{#formFields>details>.row{padding:8px 0}}
 
+/* أزرار تنقل السابق/التالي في نهاية كل قسم */
+.secFootNav{display:flex;justify-content:space-between;gap:10px;padding:14px;border-top:1px dashed var(--border);margin-top:6px}
+.secFootNav button{min-height:48px;padding:10px 22px;font-size:1rem;font-weight:800;border-radius:14px;display:inline-flex;align-items:center;gap:8px}
+.secFootNav .secFootNext{background:var(--navy);color:#fff;border:1px solid var(--navy)}
+.secFootNav .secFootPrev{background:var(--card);color:var(--text);border:1px solid var(--border)}
+.secFootNav button:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+@media(max-width:760px){.secFootNav button{flex:1;justify-content:center;padding-inline:10px}}
+@media print{.secFootNav{display:none!important}}
 /* ===== sticky-section-nav: شريط أقسام لاصق + أقسام متسلسلة متتابعة ===== */
 :root{--mainNavH:0px;--scoreH:0px;--secNavH:64px;--formStickyTop:0px}
 body{overflow-x:clip}
@@ -1244,7 +1252,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-30";
+const APP_VERSION="2026.12.23-31";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1469,11 +1477,25 @@ function comboHtml(id,kind,placeholder){
 function sectionNavKeys(){
   return [...document.querySelectorAll("#sectionNav [data-goto-sec]")].map(b=>String(b.dataset.gotoSec));
 }
-function gotoSection(key){
+function gotoSection(key,focusIt){
   const det=$("sec_"+key);
   if(!det) return;
   det.open=true; setActiveSectionNav(key);
   det.scrollIntoView({behavior:document.documentElement.classList.contains("rm")?"auto":"smooth",block:"start"});
+  if(focusIt){ const sum=det.querySelector("summary");
+    if(sum){ sum.setAttribute("tabindex","-1"); setTimeout(()=>sum.focus({preventScroll:true}),350); } }
+}
+/* أزرار السابق/التالي في نهاية كل قسم: السابق معطّل في الأول والتالي في الأخير */
+function secFootNavHtml(key,idx,total){
+  const first=idx<=0,last=idx>=total-1;
+  return `<div class="secFootNav no-print" role="navigation" aria-label="التنقل بين أقسام الاستمارة">`
+    +`<button type="button" class="secFootPrev" data-sec-idx="${idx}" data-sec-total="${total}" ${first?"disabled":""} onclick="stepSectionFrom('${key}',-1)" aria-label="القسم السابق"><span aria-hidden="true">›</span> السابق</button>`
+    +`<button type="button" class="secFootNext" data-sec-idx="${idx}" data-sec-total="${total}" ${last?"disabled":""} onclick="stepSectionFrom('${key}',1)" aria-label="القسم التالي">التالي <span aria-hidden="true">‹</span></button></div>`;
+}
+function stepSectionFrom(key,dir){
+  const keys=sectionNavKeys(),i=keys.indexOf(String(key));
+  const j=Math.min(keys.length-1,Math.max(0,(i<0?0:i)+dir));
+  if(keys[j]!==undefined&&j!==i) gotoSection(keys[j],true);
 }
 function stepSection(dir){
   const keys=sectionNavKeys();
@@ -1534,29 +1556,29 @@ function buildForm(){
         +`<div class="row field-short"><label for="specialistPhone">هاتف الأخصائي</label>${comboHtml("specialistPhone","phone","اكتب هاتف الأخصائي للفرز والتعبئة الفورية")}</div>`; });
     }
     if(sec[1].some(it=>it[1]==="duty"||it[1]==="check")) html += `<div class="row field-wide"><label>الأدلة والشواهد — ${esc(sec[0])} <span class="fieldHint">أضف كل شاهد كشريحة مستقلة</span></label><div style="flex:1 1 100%"><div id="evidenceBox_${si}"></div></div><textarea id="evidence_${si}" data-evidence="${si}" class="hidden" aria-hidden="true" tabindex="-1"></textarea></div>`;
-    html += `</details>`;
+    html += secFootNavHtml(si,si,SECTIONS.length+extraSecs.length)+`</details>`;
   });
   html += `<details open id="sec_recs"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+1}</span><span class="secTitle">خطة المتابعة والتوصيات</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير خطة المتابعة فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports('recs')">🖨️ تقرير القسم</button></summary>
     <div id="recRows"></div>
     <div class="actions no-print" style="justify-content:flex-start;padding-inline:14px"><button type="button" class="secondary" onclick="addRec()">➕ إضافة توصية</button></div>
-    </details>
+    ${secFootNavHtml("recs",SECTIONS.length,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_final"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+2}</span><span class="secTitle">التوصية الختامية والمتابعة</span></summary>
     <div class="row"><label for="finalRecommendation">التوصية الختامية</label>
     <select id="finalRecommendation"><option value="">— اختر —</option><option>متابعة عادية</option><option>زيارة متابعة قريبة</option><option>دعم وتدريب</option><option>تصعيد للإدارة</option></select></div>
     <div class="row"><label for="nextVisitDate">تاريخ الزيارة القادمة المقترح</label><input id="nextVisitDate" type="date"></div>
-    </details>
+    ${secFootNavHtml("final",SECTIONS.length+1,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_attach"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+3}</span><span class="secTitle">مرفقات الشواهد (صور/ملفات)</span></summary>
     <div class="row no-print"><label for="attachInput">إرفاق صورة أو ملف شاهد (حتى 10MB: صور أو PDF)</label>
     <input id="attachInput" type="file" multiple accept="image/*,.pdf"></div>
     <div id="attachList"></div>
-    </details>
+    ${secFootNavHtml("attach",SECTIONS.length+2,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_sig"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+4}</span><span class="secTitle">التوقيعات</span></summary>
     <div class="sigRow"><label>توقيع المشرف القائم بالزيارة</label><input id="sig1name" placeholder="الاسم"><input id="sig1date" type="date">
     <canvas id="sigCanvas1" class="sig" width="600" height="180"></canvas>
     <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button></div>
     <div class="sigRow"><label>توقيع مدير المدرسة</label><input id="sig2name" placeholder="الاسم"><input id="sig2date" type="date">
     <canvas id="sigCanvas2" class="sig" width="600" height="180"></canvas>
-    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button></div></details>`;
+    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button></div>${secFootNavHtml("sig",SECTIONS.length+3,SECTIONS.length+extraSecs.length)}</details>`;
   $("formFields").innerHTML = html;
   if(window.__secNavObserver) window.__secNavObserver.disconnect();
   if("IntersectionObserver" in window){
@@ -2954,6 +2976,9 @@ function applyForm(data){
 function setReadOnly(ro){ readOnly=ro;
   document.querySelectorAll("#formFields input,#formFields select,#formFields textarea,#formFields button").forEach(el=>el.disabled=ro);
   document.querySelectorAll("#formFields .secPrintBtn,#sectionNav button").forEach(el=>el.disabled=false);
+  document.querySelectorAll("#formFields .secFootNav button").forEach(el=>{
+    const i=Number(el.dataset.secIdx),t=Number(el.dataset.secTotal);
+    el.disabled=el.classList.contains("secFootPrev")?i<=0:i>=t-1; });
   { const cur=document.querySelector("#sectionNav [data-goto-sec].navActive"); if(cur) setActiveSectionNav(cur.dataset.gotoSec); }
   document.querySelectorAll("#formFields canvas").forEach(c=>c.style.pointerEvents=ro?"none":"auto");
   $("saveBtn").disabled=ro; $("saveBtn").textContent=ro?"🔒 مقفلة (قراءة فقط)":"💾 حفظ الزيارة";
@@ -4347,8 +4372,13 @@ const ACTION_NAMES={visit_create:"إنشاء",visit_update:"تعديل",visit_de
   unlock_request:"طلب فتح",unlock_decide:"قرار فتح",email_visit:"إرسال إيميل للأخصائي",notification_email:"إشعار إيميل"};
 async function loadActivityData(){
   try{ const {data}=await sb.from("activity_log").select("*").order("created_at",{ascending:false}).limit(500); activityAll=data||[]; }catch(_){ activityAll=[]; }
-  try{ const {data,error}=await sb.from("notifications").select("*").order("created_at",{ascending:false}).limit(100);
-    notificationsAll=error?[]:(data||[]); }catch(_){ notificationsAll=[]; }
+  try{ /* إشعاراتي أنا فقط: الأدمن كان يرى إشعارات الجميع، وسياسة التحديث تمنع
+       تعليم إشعارات غيره كمقروءة بصمت (0 صف دون خطأ) فتعود ظاهرة بعد التحديث. */
+    let q=sb.from("notifications").select("*").order("created_at",{ascending:false}).limit(300);
+    if(currentUser?.id) q=q.eq("user_id",currentUser.id);
+    const {data,error}=await q;
+    notificationsAll=error?[]:(data||[]).filter(n=>!currentUser?.id||n.user_id===currentUser.id);
+  }catch(_){ notificationsAll=[]; }
 }
 function actorName(a){ const p=profilesAll.find(x=>x.id===a.user_id||x.id===a.actor_id);
   const stored=a.details?.actor_name||a.actor_name||"";
@@ -4461,8 +4491,13 @@ function offerEmailNotification(kind,snap){
   location.href="mailto:"+[...emails].map(encodeURIComponent).join(",")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
 }
 async function markNotificationsRead(){
-  try{ await sb.from("notifications").update({is_read:true}).eq("user_id",currentUser.id).eq("is_read",false);
-    notificationsAll.forEach(n=>n.is_read=true); renderDashboard(); }catch(_){}
+  const {error}=await sb.from("notifications").update({is_read:true})
+    .eq("user_id",currentUser.id).eq("is_read",false).select("id");
+  if(error) throw error;
+  notificationsAll.forEach(n=>n.is_read=true);
+  if(typeof markAllAlertsSeen==="function") markAllAlertsSeen();
+  if(typeof syncNavBadges==="function") syncNavBadges();
+  renderDashboard();
 }
 /* ---- بيانات الدخول واستعادة كلمة المرور ---- */
 const APP_URL=location.pathname.startsWith("/school-visit")?"https://nho2966-dot.github.io/school-visit/":location.pathname.startsWith("/school-systems-supervisor-form")?"https://nho2966-dot.github.io/school-systems-supervisor-form/":"https://nho2966-dot.github.io/school-visit/";
@@ -8479,6 +8514,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-31":["إصلاح بقاء الإشعارات ظاهرة رغم الاطلاع عليها: صار مركز الإشعارات يعرض إشعاراتك أنت فقط (كان الأدمن يرى إشعارات جميع المستخدمين وسياسة قاعدة البيانات تمنع تعليم إشعارات غيره كمقروءة بصمت فتعود بعد التحديث). فتح الإشعار يعلّمه مقروءًا نهائيًا في قاعدة البيانات مع التحقق من الحفظ وإعادة القراءة، ويشمل كل المكررات المدمجة معه، فيختفي من غير المقروء والشارات ولا يعود بعد تحديث الصفحة أو تسجيل الدخول. التنبيهات المستحقة والمخططة تُعلَّم «تم الاطلاع» عند فتحها فلا تبقى شارتها. وأُضيف في نهاية كل قسم من الاستمارة زرّا «السابق» و«التالي» واضحان للانتقال المتسلسل بتمرير سلس وتركيز، مع تعطيل السابق في القسم الأول والتالي في الأخير."],
   "2026.12.23-30":["تفعيل فرز المدارس حسب جنس الطلبة: صار حقل جنس الطلبة أسفل تصنيف المدرسة مباشرة مع خيار «الكل»، ويعمل فلترًا فعليًا مع الولاية والتصنيف على قائمة المدارس والأخصائيين وعدّادهما، ويُعبَّأ تلقائيًا عند اختيار مدرسة أو أخصائي."],
   "2026.12.23-29":["دمج المكرر داخل لوحة المؤشرات الذكية منعًا للازدواجية: حُذفت أيقونة «لوحة المؤشرات» من التنقل الرئيسي وشريط الجوال وصار محتواها (الإحصاءات وتوزيع التقييمات وأضعف المحاور والمقارنات وطباعة الملخص) داخل تبويب «مؤشرات تفاعلية»، وحُذفت أيقونة «سجل النشاط» وصار سجل النشاط والتدقيق كاملًا بفلاتره وتصديره وطباعته داخل تبويب «سجل التدقيق». وحُذفت من لوحة تحكم الأدمن التبويبات المكررة مع محتوى اللوحة (إحصاءات، سجل النشاط، الإشعارات، النسخ الاحتياطي) ودُمج التصدير والاستعادة اليدوية في تبويب «نسخ وتقارير»، فلا يظهر العنصر في مكانين والوصول إليه من تبويبه الواضح في اللوحة. الروابط القديمة للوحة المؤشرات أو سجل النشاط تُحوَّل تلقائيًا للتبويب الصحيح."],
   "2026.12.23-28":["تغيير اسم «مركز التميز» إلى «لوحة المؤشرات الذكية» في التنقل والعنوان ومسار التنقل والتبويبات والإشعارات والبحث وشريط الجوال واختصارات التطبيق، دون بقاء الاسم القديم إلا في سجل الإصدارات التاريخي."],
@@ -8948,6 +8984,14 @@ function notifAbsTime(iso){
   const d=new Date(iso||""); if(isNaN(d)) return "";
   return d.toLocaleString("ar-OM-u-nu-latn",{day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"});
 }
+/* تنبيهات مستحقة/مخططة مشتقة لا صف لها في قاعدة البيانات: يُحفظ «تم الاطلاع»
+   محليًا بمفتاح المحتوى، فتختفي شارتها بعد فتحها ولا تعود بعد التحديث أو الدخول،
+   وتعود فقط إن تغيّر محتواها فعلًا. */
+function notifSeenKey(){ return "notifSeen_"+(currentUser?.id||"anon"); }
+function notifSeenSet(){ try{ return new Set(JSON.parse(localStorage.getItem(notifSeenKey())||"[]")); }catch(_){ return new Set(); } }
+function markAlertSeen(key){ if(!key)return; const set=notifSeenSet(); set.add(key);
+  try{ localStorage.setItem(notifSeenKey(),JSON.stringify([...set].slice(-500))); }catch(_){} }
+function markAllAlertsSeen(){ try{ smartAlerts().forEach(a=>{ if(a.cat!=="system")markAlertSeen(a.dedupe||a.text); }); }catch(_){} }
 function smartAlerts(){
   const out=[],today=todayStr();
   try{(typeof notificationsAll!=="undefined"?notificationsAll:[]).forEach(n=>{
@@ -8957,6 +9001,8 @@ function smartAlerts(){
       title:parts.title,desc:parts.desc,actor:parts.actor,
       text:parts.title+(parts.desc?" — "+parts.desc:""),
       when:n.last_seen_at||n.created_at,repeat:Number(n.repeat_count)||1,
+      dedupeKey:n.dedupe_key||"",eventType:n.event_type||"",school:n.school_name||"",
+      specialist:n.specialist_name||"",actorName:n.actor_name||"",
       dedupe:n.dedupe_key||("sys|"+parts.title+"|"+parts.desc+"|"+parts.actor),
       sub:n.is_read?"مقروء":"غير مقروء"});});}catch(_){}
   try{ if(typeof notifications==="function") notifications(9999).forEach(t=>{
@@ -8988,6 +9034,8 @@ function smartAlerts(){
     if(a.nid&&!prev.nids.includes(a.nid)) prev.nids.push(a.nid);
     if(new Date(a.when||0)>new Date(prev.when||0)){ prev.when=a.when; prev.desc=a.desc||prev.desc; }
   });
+  const seen=notifSeenSet();
+  merged.forEach(a=>{ if(a.cat!=="system"&&seen.has(a.dedupe||a.text)){ a.hot=false; a.sub="تم الاطلاع"; } });
   return [...merged.values()].sort((x,y)=>new Date(y.when||0)-new Date(x.when||0));
 }
 function notifGroupOf(iso){
@@ -9085,16 +9133,33 @@ window.proNotifOpen=async i=>{
   proNotifDetail=a.dedupe||a.text;
   const ids=(a.nids||[]).map(String);
   const wasHot=a.hot;
-  if(wasHot&&ids.length){
-    /* تعليم مقروء فورًا عند الفتح وتحديث كل الشارات لحظيًا قبل انتظار الخادم،
-       فتختفي الشارة بمجرد فتح آخر إشعار غير مقروء. */
+  if(wasHot){
+    /* تعليم مقروء فورًا عند الفتح وتحديث كل الشارات لحظيًا قبل انتظار الخادم */
     notificationsAll.forEach(n=>{ if(ids.includes(String(n.id)))n.is_read=true; });
-    a.hot=false; syncNavBadges();
+    a.hot=false; if(a.cat!=="system")markAlertSeen(a.dedupe||a.text);
+    syncNavBadges();
   }
   renderExcellence();
-  if(wasHot&&ids.length){
-    try{ const {error}=await sb.from("notifications").update({is_read:true}).in("id",ids);
-      if(error)throw error;
+  if(wasHot&&a.cat==="system"&&currentUser?.id){
+    try{
+      /* كل المكررات المدمجة: بالمعرّفات، ثم بمفتاح التفرد، ثم بمطابقة المحتوى
+         قبل تشغيل step39 — مقصورة على إشعاراتي غير المقروءة. */
+      const upd=()=>sb.from("notifications").update({is_read:true})
+        .eq("user_id",currentUser.id).eq("is_read",false);
+      if(ids.length){ const {error}=await upd().in("id",ids).select("id"); if(error)throw error; }
+      if(a.dedupeKey){ const {error}=await upd().eq("dedupe_key",a.dedupeKey).select("id"); if(error)throw error; }
+      else if(a.eventType){ let q=upd().eq("event_type",a.eventType)
+          .eq("school_name",a.school||"").eq("specialist_name",a.specialist||"");
+        if(a.actorName)q=q.eq("actor_name",a.actorName);
+        const {error}=await q.select("id"); if(error)throw error; }
+      /* تحقق فعلي: إعادة قراءة الصفوف؛ بقاء أي منها غير مقروء يعني فشل الحفظ */
+      if(ids.length){ const {data,error}=await sb.from("notifications")
+          .select("id,is_read").in("id",ids).eq("user_id",currentUser.id);
+        if(error)throw error;
+        if((data||[]).some(n=>!n.is_read)) throw new Error("لم يُحفظ التعليم كمقروء"); }
+      notificationsAll.forEach(n=>{ if(ids.includes(String(n.id))||
+        (a.dedupeKey&&n.dedupe_key===a.dedupeKey))n.is_read=true; });
+      syncNavBadges();
       if(typeof renderDashboard==="function")renderDashboard();
     }catch(_){
       notificationsAll.forEach(n=>{ if(ids.includes(String(n.id)))n.is_read=false; });
@@ -9126,7 +9191,9 @@ window.proDeleteNotif=async ids=>{
     notificationsAll=notificationsAll.filter(n=>!list.includes(String(n.id)));
     proNotifDetail=null; syncNavBadges(); renderExcellence(); if(typeof renderDashboard==="function")renderDashboard();
   }catch(e){ if(typeof toast==="function")toast("تعذّر حذف الإشعار: "+(e.message||e),true); } };
-window.proMarkRead=async()=>{ if(typeof markNotificationsRead==="function")await markNotificationsRead(); await ensureData(); syncNavBadges(); renderExcellence(); };
+window.proMarkRead=async()=>{ try{ await markNotificationsRead(); }
+  catch(e){ if(typeof toast==="function")toast("تعذّر تعليم الكل كمقروء: "+(e.message||e),true); }
+  await ensureData(); syncNavBadges(); renderExcellence(); };
 window.proOpenVisitId=id=>{ const v=(typeof visits!=="undefined"?visits:[]).find(x=>x.id===id); if(v&&typeof openVisit==="function")openVisit(v); };
 
 /* ================= 3) لوحة مؤشرات تفاعلية ================= */
