@@ -33,6 +33,24 @@ button.secondary{background:var(--blue)}button.ghost{background:transparent;colo
 button.danger{background:var(--danger)}button:disabled{opacity:.5;cursor:not-allowed}
 .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0}
 .alerts{padding:10px 14px;border-radius:8px;font-size:.85rem;background:var(--warnbg);color:var(--warntext);border:1px solid var(--warnborder);margin-bottom:12px}
+/* بطاقة حالة الخطة القابلة للإظهار والطي: ملخص مضغوط عند الطي وتفاصيل مرتبة عند الإظهار */
+.planStatusCard{border:1px solid var(--warnborder);border-inline-start:5px solid var(--accent);border-radius:12px;background:linear-gradient(180deg,var(--warnbg),var(--surface));color:var(--warntext);margin:8px 0 12px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.planStatusHead{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:transparent;color:inherit;text-align:right;padding:10px 14px;cursor:pointer;font-family:inherit}
+.planStatusHead:hover{background:rgba(127,127,127,.08)}
+.planStatusHead:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.planStatusTitle{font-weight:800;font-size:.95rem}
+.planStatusChips{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.planStatusChevron{margin-inline-start:auto;display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:.82rem;white-space:nowrap}
+.planStatusChevron .chev{display:inline-block;transition:transform .35s ease;font-size:1rem;line-height:1}
+.planStatusCard.collapsed .planStatusChevron .chev{transform:rotate(-90deg)}
+.planStatusBody{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .38s ease,opacity .3s ease}
+.planStatusCard.collapsed .planStatusBody{grid-template-rows:0fr;opacity:0}
+.planStatusBodyInner{overflow:hidden;min-height:0;padding:0 14px}
+.planStatusCard:not(.collapsed) .planStatusBodyInner{padding-bottom:12px}
+.planStatusBodyInner ol{margin:4px 0;padding-inline-start:20px;line-height:1.9}
+@media (prefers-reduced-motion:reduce){.planStatusBody,.planStatusChevron .chev{transition:none}}
+html.rm .planStatusBody,html.rm .planStatusChevron .chev{transition:none}
+@media print{.planStatusBody{grid-template-rows:1fr!important;opacity:1!important}.planStatusChevron{display:none}}
 .muted{color:var(--muted);font-size:.82rem}.error{color:var(--danger);font-size:.88rem}
 table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:right;vertical-align:top}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
@@ -1387,7 +1405,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-34";
+const APP_VERSION="2026.12.23-35";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5746,6 +5764,54 @@ function planPeriodStatusText(per,sup,exactPlan){
   if(orphan) parts.push("📝 توجد "+orphan+" بنود مخططة في هذه الفترة سجلّ خطتها غير ظاهر في البيانات المحمّلة.");
   return parts.join(" ")+" إجمالي بنود الفترة الظاهرة في التقويم والقائمة: "+periodItems.length+".";
 }
+/* بطاقة حالة الخطة القابلة للإظهار والطي بمظهر احترافي: ملخص مضغوط عند الطي
+   (عدد الخطط وحالاتها وبنود الفترة) وتفاصيل مرتبة عند الإظهار، مع حفظ تفضيل الطي. */
+function planPeriodPlans(per,sup,exactPlan){
+  const byPlan=new Map();
+  for(const it of planPeriodItems(per,sup)){
+    const pl=(visitPlans||[]).find(x=>x.id===it.plan_id); if(!pl) continue;
+    if(!byPlan.has(pl.id)) byPlan.set(pl.id,{plan:pl,count:0});
+    byPlan.get(pl.id).count++;
+  }
+  if(!byPlan.size&&exactPlan) byPlan.set(exactPlan.id,{plan:exactPlan,count:0});
+  return [...byPlan.values()];
+}
+function planStatusSummaryChips(planEntries,totalItems){
+  const plans=(planEntries||[]).map(e=>e.plan||e);
+  const n=fn=>plans.filter(fn).length;
+  const chips=['<span class="badge">🗂️ الخطط: '+plans.length+'</span>'];
+  const approved=n(p=>p.status==="approved"),pending=n(p=>p.status==="pending"),
+    awaiting=n(p=>p.status!=="approved"&&p.status!=="pending"&&p.review_status==="awaiting"),
+    draft=n(p=>p.status!=="approved"&&p.status!=="pending"&&p.review_status!=="awaiting");
+  if(approved)chips.push('<span class="badge">✅ معتمدة: '+approved+'</span>');
+  if(pending)chips.push('<span class="badge">⏳ قيد الاعتماد: '+pending+'</span>');
+  if(awaiting)chips.push('<span class="badge">📝 بانتظار موافقة المشرف: '+awaiting+'</span>');
+  if(draft)chips.push('<span class="badge">📝 مسودة: '+draft+'</span>');
+  if(totalItems!==undefined&&totalItems!==null)chips.push('<span class="badge">📅 بنود الفترة: '+totalItems+'</span>');
+  return chips.join("");
+}
+function planStatusCollapsedPref(context){
+  try{ return localStorage.getItem("planStatusCollapsed:"+context)==="1"; }catch(e){ return false; }
+}
+window.togglePlanStatus=function(btn){
+  const card=btn.closest(".planStatusCard"); if(!card) return;
+  const collapsed=!card.classList.contains("collapsed");
+  card.classList.toggle("collapsed",collapsed);
+  btn.setAttribute("aria-expanded",String(!collapsed));
+  const lbl=btn.querySelector(".planStatusToggleLbl");
+  if(lbl)lbl.textContent=collapsed?"إظهار التفاصيل":"طيّ التفاصيل";
+  try{ localStorage.setItem("planStatusCollapsed:"+(card.dataset.planStatusContext||"plan"),collapsed?"1":"0"); }catch(e){}
+};
+function planStatusCardHtml(context,planEntries,totalItems,detailHtml){
+  const collapsed=planStatusCollapsedPref(context);
+  const bodyId="planStatusBody_"+context;
+  return '<div class="planStatusCard'+(collapsed?" collapsed":"")+'" data-plan-status-context="'+esc(context)+'" role="status">'
+    +'<button type="button" class="planStatusHead no-print" aria-expanded="'+String(!collapsed)+'" aria-controls="'+bodyId+'" onclick="togglePlanStatus(this)">'
+    +'<span class="planStatusTitle">📌 حالة الخطة</span>'
+    +'<span class="planStatusChips">'+planStatusSummaryChips(planEntries,totalItems)+'</span>'
+    +'<span class="planStatusChevron"><span class="planStatusToggleLbl">'+(collapsed?"إظهار التفاصيل":"طيّ التفاصيل")+'</span><span class="chev" aria-hidden="true">▾</span></span></button>'
+    +'<div class="planStatusBody" id="'+bodyId+'"><div class="planStatusBodyInner">'+detailHtml+'</div></div></div>';
+}
 function renderRegistryPlan(){
   const box=$("registryPlanBox"); if(!box) return;
   if(typeof planItems==="undefined"||!currentUser){ box.innerHTML=""; return; }
@@ -5762,11 +5828,11 @@ function renderRegistryPlan(){
       &&(privileged||pl.supervisor_id===currentUser.id))
     .sort((a,b)=>String(b.period_start).localeCompare(String(a.period_start)));
   const statusHtml=statusPlans.length
-    ?'<div class="alerts" style="margin:8px 0"><b>حالة الخطة:</b><ul style="margin:6px 0;padding-inline-start:18px">'
-      +statusPlans.map(pl=>"<li>"+esc(planStatusMessage(pl,privileged?profileName(pl.supervisor_id,""):""))
+    ?planStatusCardHtml("registry",statusPlans,items.length,
+      '<ol>'+statusPlans.map(pl=>"<li>"+esc(planStatusMessage(pl,privileged?profileName(pl.supervisor_id,""):""))
         +" <span class='muted'>("+esc(PLAN_TYPE_LABEL[pl.period_type]||pl.period_type)
         +" "+esc(pl.period_start)+" إلى "+esc(pl.period_end)+")</span></li>").join("")
-      +"</ul></div>":"";
+      +"</ol>"):"";
   if(!items.length&&!statusHtml&&!filtersActive){ box.innerHTML=""; return; }
   box.innerHTML='<div class="card"><h3>📅 زيارات مخططة '+(privileged?"(المعتمدة وغير المعتمدة)":"معتمدة")+' ('+items.length+')</h3>'
     +statusHtml
@@ -5983,8 +6049,9 @@ function renderPlan(){
   const isOwner=sup&&sup===currentUser.id;
   let h='<div class="card"><div class="toolbar"><b>📅 خطة الزيارات — '+esc(planPeriodLabel(per))+'</b><span style="flex:1"></span>'
     +'<span class="badge">'+esc(PLAN_TYPE_LABEL[planType]||planType)+"</span></div>"
-    +'<div class="alerts" role="status"><b>حالة الخطة:</b> '+esc(statusTxt)
-    +(plan&&planGraceBadge(plan)?"<br>"+planGraceBadge(plan):"")+"</div>"
+    +planStatusCardHtml("plan",planPeriodPlans(per,sup,plan),planPeriodItems(per,sup).length,
+      '<p style="margin:4px 0;line-height:1.9">'+esc(statusTxt)+"</p>"
+      +(plan&&planGraceBadge(plan)?"<p style='margin:4px 0'>"+planGraceBadge(plan)+"</p>":""))
     +'<div class="toolbar no-print">'
     +(sup&&(isOwner||planManager()||canEditDraftPlan())&&(!plan||plan.status==="draft")?'<button type="button" onclick="openPlanItem()">➕ إضافة بند</button>':"")
     +(plan&&planIsDraft(plan)&&canEditDraftPlan()&&!isOwner?'<button type="button" class="danger" onclick="deleteDraftPlan(\''+plan.id+'\')">🗑️ حذف مسودة خطة هذا المشرف</button>':"")
@@ -8821,6 +8888,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-35":["حالة الخطة صارت بطاقة قابلة للإظهار والطي بمظهر احترافي في شاشة خطة الزيارات وسجل الزيارات: عند الطي يظهر ملخص مضغوط بعدد الخطط وحالاتها (معتمدة/قيد الاعتماد/بانتظار موافقة المشرف/مسودة) وعدد بنود الفترة، وعند الإظهار تظهر التفاصيل مرتبة، بحركة سلسة ويُحفظ تفضيل الطي على الجهاز فيبقى كما تركته."],
   "2026.12.23-34":["أسباب عدم التفعيل الكامل صارت مشتقة من نص البند المقيّم نفسه وتختلف من بند لآخر: يُحلَّل نص البند وقسمه فتظهر عبارات خاصة به أولًا (مثال بند المشاركة في خطة المدرسة: لم يُشرَك في إعداد الخطة، والخطة لا تتضمن مهام الأنظمة؛ وبند الغياب: تأخر إدخال الغياب والأعذار في البوابة)، ثم عبارات الأدمن المرتبطة بالقسم أو النوع، مع بقاء خيار «أخرى (إضافة يدوية)» وتحكم الأدمن الكامل في عباراته من القوائم."],
   "2026.12.23-33":["توليد التوصيات بالذكاء الاصطناعي من التحليل الذكي للاستمارة: زر «توليد التوصيات بالتحليل الذكي» في خطة المتابعة يحلّل بنود الاستمارة وأسباب عدم التفعيل ونسب الأقسام محليًا داخل المتصفح دون إرسال أي بيانات خارجًا، ويقترح توصيات مرتبة بالأولوية (بنود «لا» ثم «جزئيًا» وأضعف الأقسام) بمسؤول وموعد نهائي مقترحين، مع معاينة واختيار وتعديل قبل الإدراج. وتقويم ميلادي معتمد بشكل احترافي وواجهة عربية لاختيار الموعد النهائي وتاريخ الزيارة القادمة بأسماء شهور وأيام عربية واتجاه صحيح من اليمين لليسار، مع عرض التاريخ المختار بالعربية."],
   "2026.12.23-32":["أسباب عدم التفعيل الكامل صارت مولّدة بحسب نوع البند وقسمه: عند اختيار «جزئيًا» أو «لا» تظهر عبارات مقترحة مخصصة لقسم البند ونوعه (بنود جزئيًا/بنود نعم-لا) إضافة إلى عبارات عامة، مع خيار «أخرى (إضافة يدوية)» لكتابة سبب خاص. وللأدمن تحكم كامل من لوحة التحكم ← القوائم: إضافة أي عبارة وتعديلها وحذفها وربطها بكل البنود أو بنوع بند أو بقسم محدد، واستعادة العبارات الافتراضية، وتُحفظ في إعدادات النظام فتظهر لكل المستخدمين."],
