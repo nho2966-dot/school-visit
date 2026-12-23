@@ -2573,3 +2573,82 @@ select
   exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
          where n.nspname='public' and p.proname='guard_profile_update'
            and pg_get_functiondef(p.oid) ilike '%grantPermissions%') as dept_head_guard_ready;
+-- step38: صلاحية «تعديل أو حذف مسودات خطط المشرفين قبل الاعتماد» (edit_draft_plan)
+-- للأدمن تلقائيًا أو من تُمنح له الصلاحية صراحة في profiles.permissions.
+-- تعمل على المسودات فقط (status='draft')، لا المعتمدة ولا قيد الاعتماد.
+-- آمن لإعادة التشغيل. يُشغَّل مرة واحدة في Supabase ← SQL Editor ← Run.
+-- لا يحتوي أي أسرار.
+
+-- 1) دالة الصلاحية
+create or replace function public.can_edit_draft_plan() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (public.is_admin() or public.has_perm('edit_draft_plan'));
+$$;
+grant execute on function public.can_edit_draft_plan() to authenticated;
+
+-- 2) صاحب الصلاحية يرى خطط الجميع ليصل لمسوداتهم
+create or replace function public.can_view_plan(owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_active_user() and (
+    owner = auth.uid()
+    or public.is_admin()
+    or public.has_perm('view_full_plan')
+    or public.has_perm('manage_visit_plan')
+    or public.has_perm('approve_visit_plan')
+    or public.has_perm('delete_visit_plan')
+    or public.has_perm('edit_draft_plan')
+    or (public.has_perm('viewTeam') and public.is_team_lead_of(owner)));
+$$;
+
+-- 3) حذف خطة: الصلاحية الجديدة على المسودات فقط، إضافة للسابق
+drop policy if exists visit_plans_delete on public.visit_plans;
+create policy visit_plans_delete on public.visit_plans for delete
+  using (public.can_delete_visit_plan()
+         or (public.can_edit_draft_plan() and status = 'draft')
+         or (public.can_edit_plan(supervisor_id)
+             and (status = 'draft' or public.is_plan_manager())));
+
+-- 4) بنود المسودة: إضافة وتعديل وحذف بصلاحية المسودات، إضافة للسابق
+drop policy if exists visit_plan_items_insert on public.visit_plan_items;
+create policy visit_plan_items_insert on public.visit_plan_items for insert
+  with check ((public.can_edit_plan(supervisor_id) or public.can_edit_draft_plan())
+    and exists (
+      select 1 from public.visit_plans p
+      where p.id = plan_id and p.supervisor_id = supervisor_id
+        and (p.status = 'draft'
+             or (p.status = 'approved' and public.can_edit_approved_plan(p.id)
+                 and public.can_edit_plan(supervisor_id)))));
+
+drop policy if exists visit_plan_items_update on public.visit_plan_items;
+create policy visit_plan_items_update on public.visit_plan_items for update
+  using (public.can_delete_visit_plan() or public.can_edit_plan(supervisor_id)
+         or (public.can_edit_draft_plan() and exists (
+               select 1 from public.visit_plans p
+               where p.id = plan_id and p.status = 'draft')))
+  with check (public.can_delete_visit_plan() or public.can_edit_plan(supervisor_id)
+         or (public.can_edit_draft_plan() and exists (
+               select 1 from public.visit_plans p
+               where p.id = plan_id and p.status = 'draft'
+                 and p.supervisor_id = supervisor_id)));
+
+drop policy if exists visit_plan_items_delete on public.visit_plan_items;
+create policy visit_plan_items_delete on public.visit_plan_items for delete
+  using (public.can_delete_visit_plan()
+         or (public.can_edit_draft_plan() and exists (
+               select 1 from public.visit_plans p
+               where p.id = plan_id and p.status = 'draft'))
+         or (public.can_edit_plan(supervisor_id) and exists (
+               select 1 from public.visit_plans p where p.id = plan_id
+                 and (p.status = 'draft'
+                      or (p.status = 'approved' and public.can_edit_approved_plan(p.id))))));
+
+notify pgrst, 'reload schema';
+
+-- تحقق: يجب أن تظهر ثلاث قيم true
+select
+  exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.proname='can_edit_draft_plan') as edit_draft_perm_ready,
+  exists(select 1 from pg_policies where schemaname='public' and tablename='visit_plans'
+         and policyname='visit_plans_delete' and qual ilike '%can_edit_draft_plan%') as edit_draft_plan_policy_ready,
+  exists(select 1 from pg_policies where schemaname='public' and tablename='visit_plan_items'
+         and policyname='visit_plan_items_update' and qual ilike '%can_edit_draft_plan%') as edit_draft_item_policy_ready;
