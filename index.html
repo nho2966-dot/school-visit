@@ -1444,7 +1444,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-40";
+const APP_VERSION="2026.12.23-41";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2419,6 +2419,13 @@ async function saveVisit(){
   if(!data.f_1_0?.trim()){ $("saveStatus").textContent="⚠️ أدخل اسم المدرسة قبل الحفظ."; return; }
   const row={form_data:data,school_name:data.f_1_0.trim(),specialist_name:(data.f_2_0||"").trim(),
     visit_date:data.f_0_2||null,total_score:s.tot,percentage:s.cnt?s.pct:null,rating:s.rating};
+  const offPlan=!isAdminUser()&&!approvedPlanMatch(row.school_name,row.visit_date,currentUser.id)
+    &&!(pendingPlanItemId&&(typeof planItems!=="undefined"?planItems:[]).some(it=>it.id===pendingPlanItemId
+      &&(typeof visitPlans!=="undefined"?visitPlans:[]).some(pl=>pl.id===it.plan_id&&pl.status==="approved")));
+  if(offPlan&&(!currentVisit||!visitSuspended(currentVisit))){
+    if(!confirm("⚠️ هذه الزيارة خارج خطتك المعتمدة (لا بند معتمد لهذه المدرسة في هذا التاريخ).\n\nلا يُسمح بعمل زيارة خارج الخطة المعتمدة؛ إن تابعت ستُحفظ معلّقة لا معتمدة ولا تُحتسب حتى يعتمدها الأدمن أو صاحب الصلاحية ضمن الخطة أو يرفضها.\n\nمتابعة الحفظ كزيارة معلّقة؟")) return;
+  }
+  if(offPlan||(currentVisit&&visitSuspended(currentVisit))) row.status="suspended";
   $("saveBtn").disabled=true; $("saveStatus").textContent="جارٍ الحفظ...";
   let res;
   if(currentVisit) res=await sb.from("visits").update(row).eq("id",currentVisit.id).select().single();
@@ -3277,7 +3284,7 @@ function copyAsTemplate(v){ const d=JSON.parse(JSON.stringify(migrateFormData(v.
   newVisit(d); toast("نُسخت الزيارة كقالب لزيارة جديدة."); }
 function openVisit(v){ currentVisit=v; pendingFiles=[]; currentVisitType=visitTypeOf(v); useStructure(v.form_data?._sections||sectionsForType(currentVisitType),currentVisitType); applyForm(v.form_data);
   const info=deadlineInfo(v),editable=!info.locked&&info.mine;
-  $("visitMeta").innerHTML=esc("تاريخ أول حفظ: "+fmtDateTime(v.created_at)+" — "+info.text+" — الحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة"}[visitStatus(v)]||visitStatus(v))
+  $("visitMeta").innerHTML=esc("تاريخ أول حفظ: "+fmtDateTime(v.created_at)+" — "+info.text+" — الحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة",suspended:"معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(v)]||visitStatus(v))
     +(v.admin_comment?" — تعليق المدير: "+v.admin_comment:"")+(info.mine?"":" — زيارة مشرف آخر (قراءة فقط)"))
     +(visitGraceBadge(v)?" "+visitGraceBadge(v):"");
   $("saveStatus").textContent=""; formDirty=false;
@@ -4035,14 +4042,14 @@ function renderVisits(){
     return `<tr><td>${esc(v.school_name||"—")}</td><td>${esc(schoolTypeOfVisit(v))}</td><td>${esc(visitTypeLabel(visitTypeOf(v)))}</td><td>${esc(v.specialist_name||"—")}</td><td>${esc(visitSupervisorName(v)||"—")}</td>
      <td>${esc(v.form_data?.f_0_1||"—")}</td>
      <td>${esc(v.visit_date||"—")}</td><td>${esc(v.rating||"—")}${v.percentage!=null?" ("+v.percentage+"%)":""}</td>
-     <td>${fmtDateTime(v.created_at)}</td><td${info.warn?' style="color:#b45309;font-weight:700"':""}>${esc(info.text)}<br>${visitGraceBadge(v)}${visitGraceBadge(v)?"<br>":""}<span class="muted">${({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة ✓"}[visitStatus(v)]||"")}</span>${reportEmailBadge(v)}</td>
+     <td>${fmtDateTime(v.created_at)}</td><td${info.warn?' style="color:#b45309;font-weight:700"':""}>${esc(info.text)}<br>${visitGraceBadge(v)}${visitGraceBadge(v)?"<br>":""}<span class="muted">${({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة ✓",suspended:"⏸️ معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(v)]||"")}</span>${reportEmailBadge(v)}</td>
      <td>${esc(lastOpText(v.id))}</td>
      <td class="no-print"><div style="display:flex;gap:5px;flex-wrap:wrap">
       <button type="button" class="secondary" data-open="${v.id}">${editable?"فتح/تعديل":"فتح"}</button>
       <button type="button" class="ghost" data-copy="${v.id}">نسخ كقالب</button>
       ${APP_CONFIG.settings.features.specialistEmail&&hasPerm("specialistEmail")?`<button type="button" class="ghost" data-email="${v.id}">📧 إرسال PDF بالإيميل</button>`:""}
       <button type="button" class="ghost" data-sharepdf="${v.id}">📤 مشاركة PDF</button>
-      ${hasPerm("approve")&&visitStatus(v)!=="approved"?`<button type="button" class="ghost" data-approve="${v.id}">اعتماد</button>`:""}
+      ${hasPerm("approve")&&visitStatus(v)!=="approved"?`<button type="button" class="ghost" data-approve="${v.id}">${visitSuspended(v)?"اعتماد ضمن الخطة":"اعتماد"}</button>`:""}${hasPerm("approve")&&visitSuspended(v)?`<button type="button" class="ghost" data-reject-offplan="${v.id}">رفض المعلّقة</button>`:""}
       ${hasPerm("unapprove")&&visitStatus(v)==="approved"?`<button type="button" class="ghost" data-unapprove="${v.id}">↩️ إلغاء الاعتماد</button>`:""}
       ${info.locked&&info.mine?`<button type="button" class="ghost" data-unlock="${v.id}">طلب فتح</button>`:""}
       ${((editable&&hasPerm("deleteOwn"))||hasPerm("deleteAny"))?`<button type="button" class="danger" data-del="${v.id}">حذف</button>`:""}
@@ -4050,7 +4057,7 @@ function renderVisits(){
   }).join("");
   const bind=(attr,fn)=>document.querySelectorAll("["+attr+"]").forEach(b=>b.onclick=()=>fn(visits.find(v=>v.id===b.getAttribute(attr))));
   bind("data-open",openVisit); bind("data-copy",copyAsTemplate); bind("data-email",emailVisit); bind("data-sharepdf",shareVisitPdf);
-  bind("data-approve",approveVisit); bind("data-unapprove",unapproveVisit); bind("data-unlock",requestUnlock);
+  bind("data-approve",approveVisit); bind("data-reject-offplan",rejectSuspendedVisit); bind("data-unapprove",unapproveVisit); bind("data-unlock",requestUnlock);
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>deleteVisit(b.dataset.del));
 }
 async function deleteVisit(id){
@@ -4059,7 +4066,7 @@ async function deleteVisit(id){
   const canDelete=v&&(hasPerm("deleteAny")||(hasPerm("deleteOwn")&&!info.locked&&info.mine));
   if(!canDelete){ toast("لا يمكنك حذف هذه الزيارة: الحذف للمشرف ضمن فترة السماحية، وللأدمن في جميع الأوقات.",true); return; }
   const msg=isAdminUser()
-    ? "⚠️ تأكيد حذف الأدمن\n\nسيُحذف نهائيًا:\nالمدرسة: "+(v.school_name||"")+"\nالأخصائي: "+(v.specialist_name||"")+"\nتاريخ الزيارة: "+(v.visit_date||"")+"\nرقم الزيارة: "+(v.form_data?.f_0_1||"")+"\nالحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة"}[visitStatus(v)]||"")+"\n\nلا يمكن التراجع. هل أنت متأكد؟"
+    ? "⚠️ تأكيد حذف الأدمن\n\nسيُحذف نهائيًا:\nالمدرسة: "+(v.school_name||"")+"\nالأخصائي: "+(v.specialist_name||"")+"\nتاريخ الزيارة: "+(v.visit_date||"")+"\nرقم الزيارة: "+(v.form_data?.f_0_1||"")+"\nالحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة",suspended:"معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(v)]||"")+"\n\nلا يمكن التراجع. هل أنت متأكد؟"
     : "حذف هذه الزيارة نهائيًا؟\nالمدرسة: "+(v.school_name||"")+" — الأخصائي: "+(v.specialist_name||"")+" — التاريخ: "+(v.visit_date||"");
   if(!confirm(msg)) return;
   const snapshot={visit_id:id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",visit_number:v.form_data?.f_0_1||"",owner_id:v.supervisor_id};
@@ -4072,11 +4079,45 @@ async function deleteVisit(id){
   await loadVisits();
   offerEmailNotification("حذف",snapshot);
 }
+/* الزيارة خارج الخطة المعتمدة: مطابقة بند خطة معتمدة لنفس المشرف والمدرسة والتاريخ */
+function approvedPlanMatch(school,date,supId){
+  if(!school||!date) return null;
+  return (typeof planItems!=="undefined"?planItems:[]).find(it=>it.supervisor_id===(supId||currentUser?.id)
+    &&it.school_name===school&&it.visit_date===date&&it.status!=="cancelled"
+    &&(typeof visitPlans!=="undefined"?visitPlans:[]).some(pl=>pl.id===it.plan_id&&pl.status==="approved"))||null; }
+function visitSuspended(v){ return visitStatus(v)==="suspended"; }
+async function approveSuspendedIntoPlan(v){
+  /* اعتماد المعلّقة ضمن الخطة: بند مستحدث منفذ في خطة معتمدة تغطي تاريخها أو خطة معتمدة جديدة */
+  try{
+    let plan=(typeof visitPlans!=="undefined"?visitPlans:[]).find(pl=>pl.supervisor_id===v.supervisor_id
+      &&pl.status==="approved"&&pl.period_start<=v.visit_date&&pl.period_end>=v.visit_date);
+    if(!plan){ const {data,error}=await sb.from("visit_plans").insert({supervisor_id:v.supervisor_id,
+      period_type:"weekly",period_start:v.visit_date,period_end:v.visit_date,status:"approved",
+      approved_by:currentUser.id,approved_at:new Date().toISOString()}).select().single();
+      if(error) throw error; plan=data; visitPlans.push(plan); }
+    const {data:item,error}=await sb.from("visit_plan_items").insert({plan_id:plan.id,
+      supervisor_id:v.supervisor_id,school_name:v.school_name,specialist_name:v.specialist_name||"",
+      visit_date:v.visit_date,goal:"زيارة خارج الخطة اعتُمدت ضمن الخطة",status:"done",
+      is_adhoc:true,linked_visit_id:v.id,created_by:currentUser.id}).select().single();
+    if(error) throw error; planItems.push(item);
+  }catch(e){ console.warn("approve into plan:",e.message); }
+}
+async function rejectSuspendedVisit(v){ if(!v||!hasPerm("approve")||!visitSuspended(v)) return;
+  const reason=prompt("رفض الزيارة المعلّقة خارج الخطة\n\nالمدرسة: "+(v.school_name||"")+"\nالتاريخ: "+(v.visit_date||"")
+    +"\n\nلن تُحتسب الزيارة. سبب الرفض (يصل للمشرف):",""); if(reason===null) return;
+  const {error}=await sb.from("visits").update({status:"rejected",admin_comment:reason.trim()}).eq("id",v.id);
+  if(error){ toast("تعذّر الرفض: "+error.message,true); return; }
+  toast("رُفضت الزيارة المعلّقة ولن تُحتسب ✓");
+  await logActivity("visit_offplan_reject",{visit_id:v.id,school:v.school_name,owner_id:v.supervisor_id,reason:reason.trim()});
+  await createVisitNotification("visit_offplan_rejected",{visit_id:v.id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",owner_id:v.supervisor_id,reason:reason.trim()});
+  await loadVisits(); }
 async function approveVisit(v){ if(!v||!hasPerm("approve")) return;
   const comment=prompt("تعليق المدير على الاعتماد (اختياري):","")??null; if(comment===null) return;
   const {error}=await sb.from("visits").update({status:"approved",approved_by:currentUser.id,approved_at:new Date().toISOString(),admin_comment:comment}).eq("id",v.id);
   if(error){ toast("تعذّر الاعتماد: "+error.message,true); return; }
-  toast("اعتُمدت الزيارة وقُفلت ✓"); await logActivity("visit_approve",{visit_id:v.id,school:v.school_name,owner_id:v.supervisor_id});
+  if(visitSuspended(v)) await approveSuspendedIntoPlan(v);
+  toast(visitSuspended(v)?"اعتُمدت الزيارة المعلّقة ضمن الخطة وقُفلت ✓":"اعتُمدت الزيارة وقُفلت ✓");
+  await logActivity(visitSuspended(v)?"visit_offplan_approve":"visit_approve",{visit_id:v.id,school:v.school_name,owner_id:v.supervisor_id});
   await createVisitNotification("visit_approve",{visit_id:v.id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",owner_id:v.supervisor_id});
   await loadVisits(); if(currentVisit?.id===v.id) openVisit(visits.find(x=>x.id===v.id)); }
 async function unapproveVisit(v){ if(!v||!hasPerm("unapprove")||visitStatus(v)!=="approved") return;
@@ -4149,8 +4190,9 @@ async function saveVisit(){
   $("visitMeta").innerHTML=esc("تاريخ أول حفظ: "+fmtDateTime(currentVisit.created_at)+" — "+deadlineInfo(currentVisit).text)
     +(visitGraceBadge(currentVisit)?" "+visitGraceBadge(currentVisit):"");
   $("saveStatus").textContent="تم الحفظ ✓ "+new Date().toLocaleTimeString("ar-OM");
-  toast("حُفظت الزيارة ✓ ("+visitTypeLabel(currentVisitType)+")");
-  await logActivity(isNew?"visit_create":"visit_update",{visit_id:currentVisit.id,school:currentVisit.school_name,specialist:currentVisit.specialist_name,visit_date:currentVisit.visit_date,visit_number:data.f_0_1||"",owner_id:currentVisit.supervisor_id});
+  toast(visitSuspended(currentVisit)?"⏸️ حُفظت الزيارة معلّقة خارج الخطة؛ لا تُحتسب حتى تُعتمد ضمن الخطة.":"حُفظت الزيارة ✓ ("+visitTypeLabel(currentVisitType)+")");
+  if(visitSuspended(currentVisit)) await createVisitNotification("visit_offplan_suspended",{visit_id:currentVisit.id,school:currentVisit.school_name||"",specialist:currentVisit.specialist_name||"",visit_date:currentVisit.visit_date||"",owner_id:currentVisit.supervisor_id});
+  await logActivity(visitSuspended(currentVisit)?"visit_offplan_suspended":(isNew?"visit_create":"visit_update"),{visit_id:currentVisit.id,school:currentVisit.school_name,specialist:currentVisit.specialist_name,visit_date:currentVisit.visit_date,visit_number:data.f_0_1||"",owner_id:currentVisit.supervisor_id});
   if(!isNew) await createVisitNotification("visit_update",{visit_id:currentVisit.id,school:currentVisit.school_name||"",specialist:currentVisit.specialist_name||"",visit_date:currentVisit.visit_date||"",visit_number:data.f_0_1||"",owner_id:currentVisit.supervisor_id});
   await updateSpecialistProfile(data);
   await uploadVisitReportPdf(currentVisit);
@@ -4164,7 +4206,7 @@ function exportRows(){ return visibleVisits().map(v=>{ const d=v.form_data||{};
   return {"المدرسة":v.school_name,"تصنيف المدرسة":schoolTypeOfVisit(v),"نوع الزيارة":visitTypeLabel(visitTypeOf(v)),"رمز المدرسة":d.f_1_1||"","الولاية":d.f_1_3||"","الأخصائي/مسؤول الأنظمة":v.specialist_name,
    "الرقم الوظيفي":visitTypeOf(v)==="school"?"":(d.f_2_1||d.employee_number||""),"هاتف الأخصائي/مسؤول الأنظمة":d.specialist_phone||(visitTypeOf(v)==="school"?d.f_2_2||"":""),"بريد الأخصائي":d.specialist_email||"","المشرف":visitSupervisorName(v)||cleanName(d.f_0_3)||"","العام الدراسي":d.f_0_0||"","رقم الزيارة":d.f_0_1||"",
    "تاريخ الزيارة":v.visit_date||"","النقاط":v.total_score??"","النسبة %":v.percentage??"","التقييم":v.rating||"",
-   "الحالة":({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة"}[visitStatus(v)]||""),
+   "الحالة":({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة",suspended:"معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(v)]||""),
    "التوصية الختامية":d.final_recommendation||"","الزيارة القادمة":d.next_visit_date||"",
    "التوصيات":(d.recommendations||[]).map(r=>r.text+" ("+r.status+")").join("؛ "),
    "أسباب عدم التفعيل الكامل":visitSections(v).flatMap((sec,si)=>sec[1].map((it,ii)=>{ const r=reasonText(itemReason(d,si,ii));
@@ -4286,7 +4328,7 @@ async function downloadLatestBackup(){
   toast("نُزّلت أحدث لقطة نسخة احتياطية ("+fmtDateTime(data.created_at)+") ✓"); }
 function renderDashboard(forReport){
   const box=$(forReport?"reportContent":"dashboardContent"); if(!box) return;
-  const list=visibleVisits(),pcts=list.map(v=>v.percentage).filter(x=>x!=null);
+  const list=visibleVisits().filter(v=>!["suspended","rejected"].includes(visitStatus(v))),pcts=list.map(v=>v.percentage).filter(x=>x!=null);
   const avg=pcts.length?Math.round(pcts.reduce((a,b)=>a+b,0)/pcts.length*10)/10:0;
   const now=new Date(),monthList=list.filter(v=>{ const d=new Date(v.visit_date||v.created_at);
     return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth(); });
@@ -4387,7 +4429,7 @@ async function loadActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; 
   const names={visit_create:"إنشاء زيارة",visit_update:"تعديل زيارة",visit_delete:"حذف زيارة",visit_approve:"اعتماد زيارة",visit_unapprove:"إلغاء اعتماد زيارة",
    supervisor_add:"إضافة مشرف",permission_grant_update:"منح/سحب صلاحيات (رئيس قسم)",permissions_updated:"تحديث الصلاحيات",supervisor_enable:"تفعيل مشرف",supervisor_disable:"إيقاف مشرف",supervisor_update:"تحديث مشرف",
    import:"استيراد بيانات",email_visit:"إرسال إيميل",unlock_request:"طلب فتح",unlock_decide:"قرار فتح",
-   credentials_sent:"إرسال بيانات دخول",visit_share:"مشاركة زيارة PDF",plan_item_create:"إضافة بند خطة",plan_item_update:"تعديل بند خطة",plan_item_delete:"حذف بند خطة",plan_item_status:"تغيير حالة بند خطة",plan_item_done:"تنفيذ بند خطة",plan_submit:"إرسال خطة للاعتماد",plan_approve:"اعتماد خطة",plan_unapprove:"إلغاء اعتماد/إرجاع خطة",plan_delete:"حذف خطة زيارات",plan_cancel:"إلغاء خطة زيارات",plan_item_cancel:"إلغاء بند خطة",plan_draft_edit:"تعديل مسودة خطة مشرف",plan_draft_item_add:"إضافة بند لمسودة مشرف",plan_draft_item_delete:"حذف بند من مسودة مشرف",plan_draft_delete:"حذف مسودة خطة مشرف",plan_copy_prev:"نسخ خطة سابقة",plan_import:"استيراد خطة",plan_export:"تصدير خطة",notification_email:"إشعار إيميل",password_reset_sent:"إرسال رابط استعادة",password_changed:"تغيير كلمة المرور",export_excel:"تصدير Excel",backup_json:"نسخة احتياطية",backup_email_sent:"نسخة يومية بالإيميل",backup_email_failed:"فشل النسخة اليومية",reference_update:"تعديل سجل أساسي",reference_delete:"حذف سجل أساسي"};
+   credentials_sent:"إرسال بيانات دخول",visit_share:"مشاركة زيارة PDF",plan_item_create:"إضافة بند خطة",plan_item_update:"تعديل بند خطة",plan_item_delete:"حذف بند خطة",plan_item_status:"تغيير حالة بند خطة",plan_item_done:"تنفيذ بند خطة",plan_submit:"إرسال خطة للاعتماد",plan_approve:"اعتماد خطة",plan_unapprove:"إلغاء اعتماد/إرجاع خطة",plan_delete:"حذف خطة زيارات",plan_cancel:"إلغاء خطة زيارات",plan_item_cancel:"إلغاء بند خطة",plan_draft_edit:"تعديل مسودة خطة مشرف",plan_draft_item_add:"إضافة بند لمسودة مشرف",plan_draft_item_delete:"حذف بند من مسودة مشرف",plan_draft_delete:"حذف مسودة خطة مشرف",plan_copy_prev:"نسخ خطة سابقة",plan_import:"استيراد خطة",plan_export:"تصدير خطة",notification_email:"إشعار إيميل",password_reset_sent:"إرسال رابط استعادة",password_changed:"تغيير كلمة المرور",export_excel:"تصدير Excel",backup_json:"نسخة احتياطية",backup_email_sent:"نسخة يومية بالإيميل",backup_email_failed:"فشل النسخة اليومية",reference_update:"تعديل سجل أساسي",reference_delete:"حذف سجل أساسي",visit_offplan_suspended:"حفظ زيارة معلّقة خارج الخطة",visit_offplan_approve:"اعتماد زيارة معلّقة ضمن الخطة",visit_offplan_reject:"رفض زيارة معلّقة خارج الخطة"};
   $("activityStatus").textContent="آخر "+(data||[]).length+" نشاطًا";
   body.innerHTML=(data||[]).map(a=>{ const p=profilesAll.find(x=>x.id===a.user_id);
     return `<tr><td>${fmtDateTime(a.created_at)}</td><td>${esc(p?displayName(p):"")}</td><td>${esc(names[a.action]||a.action)}</td><td>${esc(JSON.stringify(a.details||{}))}</td></tr>`; }).join("");
@@ -4773,12 +4815,12 @@ function renderVisitHistory(){
 }
 function notificationText(n){
   const d=n.details||{};
-  return "🔔 "+({visit_delete:"حُذفت زيارة",visit_update:"عُدّلت زيارة",visit_approve:"اعتُمدت زيارة",visit_unapprove:"أُلغي اعتماد زيارة",visit_restore:"استُعيدت زيارة من السلة",config_update:"حُدّثت إعدادات/بنية النظام",account_disabled:"أُوقف حسابك",account_enabled:"أُعيد تنشيط حسابك",visits_transfer:"نُقلت زيارات بين مستخدمين",plan_submitted:"أُرسلت خطة زيارات للاعتماد",plan_approved:"اعتُمدت خطة زياراتك",plan_returned:"أُعيدت خطة الزيارات إلى مسودة",plan_reminder:"تنبيه زيارة مخططة قريبة",plan_deleted:"حُذفت خطة زياراتك",plan_cancelled:"أُلغيت خطة زياراتك",plan_item_deleted:"حُذف بند من خطة زياراتك",plan_item_cancelled:"أُلغي بند من خطة زياراتك",plan_draft_edited:"عُدّلت مسودة خطة زياراتك قبل الاعتماد",plan_draft_item_added:"أُضيف بند إلى مسودة خطة زياراتك",plan_draft_item_deleted:"حُذف بند من مسودة خطة زياراتك",plan_draft_deleted:"حُذفت مسودة خطة زياراتك",permissions_updated:"حُدّثت صلاحياتك"}[n.event_type]||n.event_type)
+  return "🔔 "+({visit_delete:"حُذفت زيارة",visit_update:"عُدّلت زيارة",visit_approve:"اعتُمدت زيارة",visit_unapprove:"أُلغي اعتماد زيارة",visit_restore:"استُعيدت زيارة من السلة",config_update:"حُدّثت إعدادات/بنية النظام",account_disabled:"أُوقف حسابك",account_enabled:"أُعيد تنشيط حسابك",visits_transfer:"نُقلت زيارات بين مستخدمين",plan_submitted:"أُرسلت خطة زيارات للاعتماد",plan_approved:"اعتُمدت خطة زياراتك",plan_returned:"أُعيدت خطة الزيارات إلى مسودة",plan_reminder:"تنبيه زيارة مخططة قريبة",plan_deleted:"حُذفت خطة زياراتك",plan_cancelled:"أُلغيت خطة زياراتك",plan_item_deleted:"حُذف بند من خطة زياراتك",plan_item_cancelled:"أُلغي بند من خطة زياراتك",plan_draft_edited:"عُدّلت مسودة خطة زياراتك قبل الاعتماد",plan_draft_item_added:"أُضيف بند إلى مسودة خطة زياراتك",plan_draft_item_deleted:"حُذف بند من مسودة خطة زياراتك",plan_draft_deleted:"حُذفت مسودة خطة زياراتك",permissions_updated:"حُدّثت صلاحياتك",visit_offplan_suspended:"زيارة معلّقة خارج الخطة بانتظار الاعتماد",visit_offplan_rejected:"رُفضت زيارة معلّقة خارج الخطة"}[n.event_type]||n.event_type)
     +" — "+(n.school_name||d.school||"")+" / "+(n.specialist_name||d.specialist||"")
     +" — بواسطة "+(cleanName(n.actor_name)||profileName(n.actor_id,n.actor_name||""))+" — "+fmtDateTime(n.created_at)+(d.changes&&d.changes.length?" — التغييرات: "+d.changes.join("، "):"")+(d.reason?" — السبب: "+d.reason:"");
 }
 
-const NOTIF_TITLES={visit_delete:"حُذفت زيارة",visit_update:"عُدّلت زيارة",visit_approve:"اعتُمدت زيارة",visit_unapprove:"أُلغي اعتماد زيارة",visit_restore:"استُعيدت زيارة من السلة",config_update:"حُدّثت إعدادات/بنية النظام",account_disabled:"أُوقف حسابك",account_enabled:"أُعيد تنشيط حسابك",visits_transfer:"نُقلت زيارات بين مستخدمين",plan_submitted:"أُرسلت خطة زيارات للاعتماد",plan_approved:"اعتُمدت خطة زياراتك",plan_returned:"أُعيدت خطة الزيارات إلى مسودة",plan_reminder:"تنبيه زيارة مخططة قريبة",plan_deleted:"حُذفت خطة زياراتك",plan_cancelled:"أُلغيت خطة زياراتك",plan_item_deleted:"حُذف بند من خطة زياراتك",plan_item_cancelled:"أُلغي بند من خطة زياراتك",plan_draft_edited:"عُدّلت مسودة خطة زياراتك قبل الاعتماد",plan_draft_item_added:"أُضيف بند إلى مسودة خطة زياراتك",plan_draft_item_deleted:"حذف بند من مسودة خطة زياراتك",plan_draft_deleted:"حُذفت مسودة خطة زياراتك",permissions_updated:"حُدّثت صلاحياتك",plan_review_requested:"طلب مراجعة مسودة خطة",plan_supervisor_approved:"وافق المشرف على مسودة خطته",plan_supervisor_changes:"طلب المشرف تعديل مسودة خطته"};
+const NOTIF_TITLES={visit_delete:"حُذفت زيارة",visit_update:"عُدّلت زيارة",visit_approve:"اعتُمدت زيارة",visit_unapprove:"أُلغي اعتماد زيارة",visit_restore:"استُعيدت زيارة من السلة",config_update:"حُدّثت إعدادات/بنية النظام",account_disabled:"أُوقف حسابك",account_enabled:"أُعيد تنشيط حسابك",visits_transfer:"نُقلت زيارات بين مستخدمين",plan_submitted:"أُرسلت خطة زيارات للاعتماد",plan_approved:"اعتُمدت خطة زياراتك",plan_returned:"أُعيدت خطة الزيارات إلى مسودة",plan_reminder:"تنبيه زيارة مخططة قريبة",plan_deleted:"حُذفت خطة زياراتك",plan_cancelled:"أُلغيت خطة زياراتك",plan_item_deleted:"حُذف بند من خطة زياراتك",plan_item_cancelled:"أُلغي بند من خطة زياراتك",plan_draft_edited:"عُدّلت مسودة خطة زياراتك قبل الاعتماد",plan_draft_item_added:"أُضيف بند إلى مسودة خطة زياراتك",plan_draft_item_deleted:"حذف بند من مسودة خطة زياراتك",plan_draft_deleted:"حُذفت مسودة خطة زياراتك",permissions_updated:"حُدّثت صلاحياتك",visit_offplan_suspended:"زيارة معلّقة خارج الخطة بانتظار الاعتماد",visit_offplan_rejected:"رُفضت زيارتك المعلّقة خارج الخطة",plan_review_requested:"طلب مراجعة مسودة خطة",plan_supervisor_approved:"وافق المشرف على مسودة خطته",plan_supervisor_changes:"طلب المشرف تعديل مسودة خطته"};
 function notificationParts(n){
   const d=n.details||{};
   const title=NOTIF_TITLES[n.event_type]||n.event_type||"إشعار نظام";
@@ -5460,7 +5502,7 @@ setInterval(()=>{ if(!currentUser) return;
   if(currentVisit&&!$("formView").classList.contains("hidden")){
     const info=deadlineInfo(currentVisit);
     $("visitMeta").textContent="تاريخ أول حفظ: "+fmtDateTime(currentVisit.created_at)+" — "+info.text
-      +" — الحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة"}[visitStatus(currentVisit)]||"");
+      +" — الحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة",suspended:"معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(currentVisit)]||"");
   } },60000);
 /* تسجيل خدمة العامل وتطبيق التحديث الصامت في قسم التحديثات أسفل الملف، دون شريط أو نافذة مكررة هنا. */
 
@@ -9016,6 +9058,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-41":["الزيارة خارج الخطة المعتمدة: لا يُسمح للمشرف بعمل زيارة خارج خطته المعتمدة، فإن حفظها حُفظت معلّقة لا معتمدة ولا تُحتسب في المؤشرات حتى يعتمدها الأدمن أو صاحب الصلاحية ضمن الخطة أو يرفضها، مع إشعار وسجل نشاط."],
   "2026.12.23-40":["إصلاح تكرار نافذة التحديث الإلزامي: يبقى التحديث إلزاميًا عند توفر إصدار أحدث فعلًا بنافذة واحدة وزر «تحديث الآن» يعمل من أول ضغطة، ولا تتكرر النافذة بعد تطبيق التحديث أو عند كون الإصدار الحالي هو الأحدث، مع حماية من حلقة إعادة التحميل إن تأخر وصول الإصدار الجديد."],
   "2026.12.23-39":["إصلاح قص بطاقات لوحة المؤشرات الذكية على الجوال: صارت البطاقات عمودًا واحدًا بعرض الشاشة دون تمرير أفقي أو قص، بما فيها متوسط النسبة شهريًا ومقارنة الفصول ومقارنة السنوات، والرسوم والجداول داخلها متناسبة مع عرض البطاقة."],
   "2026.12.23-38":["إصلاح تداخل نصوص أزرار التنقل على الجوال: صارت أزرار التنقل الرئيسي وتبويبات الأدمن ولوحة المؤشرات الذكية بارتفاع مرن موحد الصفوف ونص يلتف كاملًا داخل الزر دون قص أو تداخل، فتظهر «لوحة المؤشرات الذكية» و«البيانات الأساسية» و«استيراد البيانات الأساسية» و«لوحة تحكم الأدمن» كاملة بأبعاد متناسقة."],

@@ -2652,3 +2652,50 @@ select
          and policyname='visit_plans_delete' and qual ilike '%can_edit_draft_plan%') as edit_draft_plan_policy_ready,
   exists(select 1 from pg_policies where schemaname='public' and tablename='visit_plan_items'
          and policyname='visit_plan_items_update' and qual ilike '%can_edit_draft_plan%') as edit_draft_item_policy_ready;
+-- step40: الزيارة خارج الخطة المعتمدة تُعلّق حتى اعتمادها ضمن الخطة (آمن لإعادة التشغيل)
+alter table public.visits drop constraint if exists visits_status_check;
+alter table public.visits add constraint visits_status_check
+  check (status in ('draft','submitted','approved','suspended','rejected'));
+
+create or replace function public.visit_in_approved_plan(p_sup uuid, p_school text, p_date date)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.visit_plan_items it
+    join public.visit_plans pl on pl.id = it.plan_id
+    where it.supervisor_id = p_sup and it.school_name = p_school
+      and it.visit_date = p_date and it.status <> 'cancelled'
+      and pl.status = 'approved');
+$$;
+
+create or replace function public.guard_visit_offplan() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- الأدمن وصاحب صلاحية الاعتماد يقرران الاعتماد/الرفض؛ غيرهما لا يفلت من التعليق
+  if auth.uid() is not null and not public.is_admin()
+     and not public.has_perm('approve') then
+    if tg_op = 'INSERT' then
+      if not public.visit_in_approved_plan(new.supervisor_id, new.school_name, new.visit_date) then
+        new.status := 'suspended';
+        new.approved_by := null; new.approved_at := null;
+      end if;
+    elsif old.status = 'suspended' then
+      new.status := 'suspended';
+    elsif (new.school_name is distinct from old.school_name
+           or new.visit_date is distinct from old.visit_date)
+          and not public.visit_in_approved_plan(new.supervisor_id, new.school_name, new.visit_date) then
+      new.status := 'suspended';
+      new.approved_by := null; new.approved_at := null;
+    end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists visits_zz_offplan_guard on public.visits;
+create trigger visits_zz_offplan_guard before insert or update on public.visits
+  for each row execute function public.guard_visit_offplan();
+
+select
+  exists(select 1 from pg_constraint where conname='visits_status_check'
+    and pg_get_constraintdef(oid) ilike '%suspended%') as offplan_status_ok,
+  exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.proname='visit_in_approved_plan') as offplan_match_ok,
+  exists(select 1 from pg_trigger where tgname='visits_zz_offplan_guard') as offplan_guard_ok;
