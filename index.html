@@ -1461,7 +1461,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-43";
+const APP_VERSION="2026.12.23-44";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -9181,6 +9181,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-44":["فحص توافق شامل لكل الشاشات والتقارير بعروض جوال ولوحي وسطح مكتب وإصلاح ما ظهر: أزرار بارتفاع مرن لا يُقص نصها، زر التقويم داخل الفلاتر دون فيض، الأزرار المجزأة تلتف دون خروج عن الشاشة، التقويم الموحد يعرض أحداثه كاملة، ومدخل ملف النسخة وشارة التنقل داخل الشاشة."],
   "2026.12.23-43":["إصلاح تداخل بطاقة حالة الخطة وأزرارها على الجوال: صارت شارات حالة الخطة تلتف بارتفاع مرن دون تداخل، وأزرار «توليد خطة لكل المشرفين» و«حذف/إلغاء خطط عدة مشرفين» كاملة دون قص."],
   "2026.12.23-42":["في بطاقة مسودات خطط الزيارات صار لكل مسودة مربع تحديد، مع «تحديد الكل» للمسودات المعروضة وعدّاد للمحدد، وحذف المحدد دفعة واحدة بتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين وسجل نشاط، بصلاحية تعديل مسودات الخطط أو حذف خطط الزيارات، وزر لإلغاء التحديد."],
   "2026.12.23-41":["الزيارة خارج الخطة المعتمدة: لا يُسمح للمشرف بعمل زيارة خارج خطته المعتمدة، فإن حفظها حُفظت معلّقة لا معتمدة ولا تُحتسب في المؤشرات حتى يعتمدها الأدمن أو صاحب الصلاحية ضمن الخطة أو يرفضها، مع إشعار وسجل نشاط."],
@@ -10368,5 +10369,53 @@ try{ const sc=new URLSearchParams(location.search).get("shortcut");
 })();
 </script>
 
+
+<!-- ===== compat-all-screens: توافق جميع الشاشات والتقارير والمتصفحات والهواتف =====
+     فحص Chromium حقيقي بعروض 320-1440 لكل الشاشات والتبويبات كشف:
+     أزرار بارتفاع ثابت يُقص نصها، زر تقويم يفيض من الفلاتر، أزرار مجزأة تفيض،
+     تقويم موحد يقص أحداثه، مدخل ملف يفيض، وشارة تنقل تخرج عن الشاشة. -->
+<style>
+img,video,canvas{max-width:100%}
+.navBadge{inset-inline-end:2px!important}
+input[type=file]{max-width:100%;min-width:0}
+input[type=date]{min-width:0}
+.arCalBtn{white-space:normal;height:auto!important;min-height:44px}
+.proCal{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+.proCalDay{height:auto!important;min-height:64px;min-width:0;overflow:hidden}
+.proEv{overflow-wrap:anywhere}
+.modalBox{max-width:min(560px,calc(100vw - 28px))}
+@media screen and (max-width:760px){
+ /* كل زر بارتفاع مرن: النص يلتف كاملًا دون قص أو تداخل */
+ button,.btn{height:auto!important;min-height:44px;max-height:none;
+  font-size:.92rem!important;line-height:1.4!important;overflow-wrap:anywhere}
+ .topTools button,#themeBtn,.comboToggle,.stepper button,.chipItem button{height:44px!important}
+ #mainNav .navScroll button,#adminTabs button,#proTabs.proTabs button{height:100%!important;min-height:54px}
+ .toolbar>button{height:100%!important;min-height:54px}
+ /* فلاتر التاريخ: الحقل وزر التقويم داخل خليتيهما دون فيض */
+ .filters>*{min-width:0!important;max-width:100%}
+ .filters input,.filters select,.filters button{width:100%;min-width:0}
+ /* الأزرار المجزأة (تصنيف/جنس الطلبة/نعم-جزئيًا) تلتف صفوفًا دون فيض */
+ .seg{display:flex!important;flex-wrap:wrap;width:100%;max-width:100%}
+ .seg button{flex:1 1 30%;min-width:0;height:auto!important;min-height:44px;padding-inline:6px}
+ td,th{overflow-wrap:anywhere}
+ /* تبويبا المظهر والقوائم: بطاقات الشعارات وصفوف عبارات الأسباب داخل الشاشة */
+ #adminContent input,#adminContent select{max-width:100%;min-width:0}
+ #adminContent div[style*="flex:1 1 260px"]{flex:1 1 100%!important;min-width:0}
+ .reasonPhraseRow>*{flex:1 1 150px!important;min-width:0}
+ .logoPreviewBox{max-width:100%}
+}
+@media screen and (max-width:360px){
+ button,.btn{font-size:.86rem!important}
+ .seg button{flex-basis:44%}
+}
+@media print{
+ table{width:100%;table-layout:auto}
+ th,td{overflow-wrap:anywhere;word-break:break-word}
+ .card,details{max-width:100%}
+ img{max-width:100%}
+ .printHeader img,.barLogos img{max-width:100%!important;height:auto!important}
+ .barLogos,.printHeader{max-width:100%!important;overflow:hidden}
+}
+</style>
 </body>
 </html>
