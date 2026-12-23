@@ -1405,7 +1405,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-35";
+const APP_VERSION="2026.12.23-36";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5812,6 +5812,57 @@ function planStatusCardHtml(context,planEntries,totalItems,detailHtml){
     +'<span class="planStatusChevron"><span class="planStatusToggleLbl">'+(collapsed?"إظهار التفاصيل":"طيّ التفاصيل")+'</span><span class="chev" aria-hidden="true">▾</span></span></button>'
     +'<div class="planStatusBody" id="'+bodyId+'"><div class="planStatusBodyInner">'+detailHtml+'</div></div></div>';
 }
+/* مسودات الخطط: تظهر دائمًا في شاشة الخطة ولو كانت بنودها خارج الفترة المعروضة،
+   مع عرض بنودها في فترتها وتقويمها وقائمتها وأيقونات تعديل وحذف بصلاحياتها. */
+function draftPlansForView(sup){
+  return (visitPlans||[]).filter(p=>planIsDraft(p)
+    &&(sup?p.supervisor_id===sup:(planPrivileged()||p.supervisor_id===currentUser.id)))
+    .sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)));
+}
+function openDraftPlan(planId){
+  const plan=(visitPlans||[]).find(p=>p.id===planId); if(!plan) return;
+  const its=(planItems||[]).filter(it=>it.plan_id===planId).sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
+  planType=plan.period_type||"weekly";
+  planAnchor=its[0]?.visit_date||plan.period_start;
+  if(planPrivileged()) planSupFilter=plan.supervisor_id;
+  planStatusFilter=""; planSchoolTypeFilter="";
+  renderPlan();
+  $("planContent")?.scrollIntoView({behavior:"smooth",block:"start"});
+};
+function editDraftPlan(planId){
+  openDraftPlan(planId);
+  const its=(planItems||[]).filter(it=>it.plan_id===planId&&planEditableItem(it))
+    .sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
+  if(its.length) openPlanItem(its[0].id);
+  else toast("لا بنود قابلة للتعديل في هذه المسودة بصلاحياتك، أو لا بنود فيها بعد.",true);
+};
+window.openDraftPlan=openDraftPlan; window.editDraftPlan=editDraftPlan;
+function draftPlansHtml(sup){
+  const drafts=draftPlansForView(sup);
+  if(!drafts.length) return "";
+  return '<div class="card no-print"><h3>📝 مسودات خطط الزيارات ('+drafts.length+')</h3>'
+    +'<p class="muted" style="margin:4px 0 8px">تظهر المسودات هنا دائمًا ولو كانت بنودها خارج الفترة المعروضة أعلاه؛ اضغط «عرض بنودها» لتظهر في فترتها وتقويمها وقائمتها.</p>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">'
+    +drafts.map(plan=>{
+      const its=(planItems||[]).filter(it=>it.plan_id===plan.id).sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
+      const range=its.length?(its[0].visit_date+" إلى "+its[its.length-1].visit_date):"لا بنود بعد";
+      const canEdit=its.some(it=>planEditableItem(it));
+      const canDelete=canEditDraftPlan()||canDeleteVisitPlan();
+      return '<div style="border:1px solid var(--border);border-inline-start:5px solid var(--accent);border-radius:12px;padding:10px 12px;background:var(--surface)">'
+        +'<b>📝 مسودة '+esc(profileName(plan.supervisor_id,""))+'</b><br>'
+        +'<span class="badge">'+esc(PLAN_TYPE_LABEL[plan.period_type]||plan.period_type)+'</span> '
+        +'<span class="badge">البنود: '+its.length+'</span> '
+        +(plan.review_status==="awaiting"?'<span class="badge">⏳ بانتظار موافقة المشرف</span>'
+          :plan.review_status==="approved"?'<span class="badge">✅ وافق المشرف — بانتظار الاعتماد</span>'
+          :plan.review_status==="changes_requested"?'<span class="badge">✏️ طلب المشرف تعديلًا</span>':'<span class="badge">مسودة</span>')
+        +'<div class="muted" style="margin:6px 0">فترة الخطة: '+esc(plan.period_start)+' إلى '+esc(plan.period_end)+'<br>تواريخ البنود: '+esc(range)+'</div>'
+        +'<div class="toolbar" style="margin:0">'
+        +'<button type="button" onclick="openDraftPlan(\''+plan.id+'\')">👁️ عرض بنودها</button>'
+        +(canEdit?'<button type="button" class="ghost" onclick="editDraftPlan(\''+plan.id+'\')" title="تعديل بنود المسودة" aria-label="تعديل مسودة خطة '+esc(profileName(plan.supervisor_id,""))+'">✏️ تعديل</button>':"")
+        +(canDelete?'<button type="button" class="danger" onclick="deleteDraftPlan(\''+plan.id+'\')" title="حذف المسودة كاملة" aria-label="حذف مسودة خطة '+esc(profileName(plan.supervisor_id,""))+'">🗑️ حذف المسودة</button>':"")
+        +'</div></div>'; }).join("")
+    +'</div></div>';
+}
 function renderRegistryPlan(){
   const box=$("registryPlanBox"); if(!box) return;
   if(typeof planItems==="undefined"||!currentUser){ box.innerHTML=""; return; }
@@ -6076,6 +6127,7 @@ function renderPlan(){
     +((sup&&(isOwner||planManager())&&(!plan||plan.status!=="approved"||planCanEditApproved(plan)))?'<button type="button" class="secondary" onclick="openAdhocPlanItem()">⚡ إضافة زيارة مستحدثة</button>':"")
     +(plan&&plan.status==="approved"&&!planCanEditApproved(plan)?'<span class="muted">🔒 الخطة معتمدة؛ تعديلها للأدمن أو من اعتمدها ('+esc(profileName(plan.approved_by,""))+') فقط.</span>':"")
     +'</div></div>';
+  h+=draftPlansHtml(sup);
   // تقويم الفترة
   const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
     while(d<=end){ days.push(planDateStr(d)); d.setDate(d.getDate()+1); } }
@@ -6086,13 +6138,22 @@ function renderPlan(){
       return '<div role="button" tabindex="0" data-plan-focus="day-'+ds+'" title="انقر لعرض تفاصيل بنود اليوم" onclick="openPlanDayDetails(\''+ds+'\',this)" onkeydown="planCalKeydown(event,\'day\',\''+ds+'\')" ondragover="event.preventDefault()" ondrop="planCalDrop(event,\''+ds+'\')" style="border:1px solid var(--border);border-radius:10px;padding:8px;cursor:pointer;'+(isToday?"outline:2px solid var(--accent);":"")+(d.getDay()>4?"opacity:.65;":"")+'">'
         +"<b>"+dayNames[d.getDay()]+" "+d.getDate()+"/"+(d.getMonth()+1)+"</b>"
         +(di.length?di.map(it=>'<div role="button" tabindex="0" data-plan-focus="item-'+it.id+'" draggable="'+(planEditableItem(it)?"true":"false")+'" ondragstart="planCalDragStart(event,\''+it.id+'\')" onclick="event.stopPropagation();openPlanItemDetails(\''+it.id+'\',\'\',this)" onkeydown="event.stopPropagation();planCalKeydown(event,\'item\',\''+it.id+'\')" title="انقر لعرض التفاصيل، واسحب لنقل البند ليوم آخر" style="margin-top:5px;border-inline-start:5px solid '+supervisorColor(it.supervisor_id)+';padding-inline-start:6px;cursor:pointer"><span class="badge">'+esc(PLAN_STATUS[it.status]||it.status)+"</span> "+esc(it.school_name)
-          +(planPrivileged()&&!sup?"<br><span class='muted'>"+esc(profileName(it.supervisor_id,""))+"</span>":"")+"</div>").join("")
+          +(planPrivileged()&&!sup?"<br><span class='muted'>"+esc(profileName(it.supervisor_id,""))+"</span>":"")
+          +(planEditableItem(it)?'<span class="no-print" style="display:inline-flex;gap:4px;margin-inline-start:6px">'
+            +'<button type="button" class="ghost" style="padding:2px 8px" title="تعديل البند" aria-label="تعديل بند '+esc(it.school_name)+'" onclick="event.stopPropagation();openPlanItem(\''+it.id+'\')">✏️</button>'
+            +'<button type="button" class="danger" style="padding:2px 8px" title="حذف البند" aria-label="حذف بند '+esc(it.school_name)+'" onclick="event.stopPropagation();deletePlanItem(\''+it.id+'\')">🗑️</button></span>':"")
+          +"</div>").join("")
           :'<div class="muted" style="margin-top:5px">—</div>')+"</div>"; }).join("")+"</div></div>";
   h+=planAchievementHtml();
   // قائمة البنود
   planItemSelection=new Set([...planItemSelection].filter(id=>items.some(it=>it.id===id)));
   h+='<div class="card"><h3>بنود الخطة ('+items.length+')</h3>';
-  if(!items.length) h+='<p class="muted">لا توجد بنود في هذه الفترة. أضف بندًا أو استورد الخطة من Excel.</p>';
+  if(!items.length){ const drafts=draftPlansForView(sup);
+    const draftItems=drafts.reduce((n,p)=>n+(planItems||[]).filter(it=>it.plan_id===p.id).length,0);
+    h+='<p class="muted">لا توجد بنود في هذه الفترة.'
+      +(draftItems?' لكن توجد '+drafts.length+' مسودة خطة فيها '+draftItems+' بندًا خارج هذه الفترة — ظاهرة في بطاقة «مسودات خطط الزيارات» أعلاه، واضغط «عرض بنودها» لتظهر هنا وفي التقويم.'
+        :' أضف بندًا أو استورد الخطة من Excel.')
+      +'</p>'; }
   else h+='<div class="toolbar no-print" role="group" aria-label="تحديد بنود الخطة وإجراءات جماعية">'
     +'<label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="planSelectAll" onchange="toggleSelectAllPlanItems(this.checked)"> <b>تحديد الكل</b> <span class="muted">(المعروض بعد الفلاتر)</span></label>'
     +'<span id="planSelCount" class="badge" role="status">لم يُحدد أي بند بعد</span>'
@@ -8888,6 +8949,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-36":["إصلاح عدم ظهور مسودة الزيارات وأيقونات حذفها وتعديلها: صارت مسودات خطط الزيارات تظهر دائمًا في بطاقة خاصة بشاشة الخطة ولو كانت بنودها خارج الفترة المعروضة (كمسودة فصلية أثناء عرض أسبوع خالٍ)، بعدد بنودها وتواريخها وحالتها، مع أزرار «عرض بنودها» فتظهر في فترتها وتقويمها وقائمتها، و«تعديل» و«حذف المسودة» بصلاحياتهما. وأضيفت أيقونتا تعديل وحذف على بنود تقويم الفترة نفسها، ورسالة الفترة الخالية توضح وجود مسودات خارجها وعدد بنودها."],
   "2026.12.23-35":["حالة الخطة صارت بطاقة قابلة للإظهار والطي بمظهر احترافي في شاشة خطة الزيارات وسجل الزيارات: عند الطي يظهر ملخص مضغوط بعدد الخطط وحالاتها (معتمدة/قيد الاعتماد/بانتظار موافقة المشرف/مسودة) وعدد بنود الفترة، وعند الإظهار تظهر التفاصيل مرتبة، بحركة سلسة ويُحفظ تفضيل الطي على الجهاز فيبقى كما تركته."],
   "2026.12.23-34":["أسباب عدم التفعيل الكامل صارت مشتقة من نص البند المقيّم نفسه وتختلف من بند لآخر: يُحلَّل نص البند وقسمه فتظهر عبارات خاصة به أولًا (مثال بند المشاركة في خطة المدرسة: لم يُشرَك في إعداد الخطة، والخطة لا تتضمن مهام الأنظمة؛ وبند الغياب: تأخر إدخال الغياب والأعذار في البوابة)، ثم عبارات الأدمن المرتبطة بالقسم أو النوع، مع بقاء خيار «أخرى (إضافة يدوية)» وتحكم الأدمن الكامل في عباراته من القوائم."],
   "2026.12.23-33":["توليد التوصيات بالذكاء الاصطناعي من التحليل الذكي للاستمارة: زر «توليد التوصيات بالتحليل الذكي» في خطة المتابعة يحلّل بنود الاستمارة وأسباب عدم التفعيل ونسب الأقسام محليًا داخل المتصفح دون إرسال أي بيانات خارجًا، ويقترح توصيات مرتبة بالأولوية (بنود «لا» ثم «جزئيًا» وأضعف الأقسام) بمسؤول وموعد نهائي مقترحين، مع معاينة واختيار وتعديل قبل الإدراج. وتقويم ميلادي معتمد بشكل احترافي وواجهة عربية لاختيار الموعد النهائي وتاريخ الزيارة القادمة بأسماء شهور وأيام عربية واتجاه صحيح من اليمين لليسار، مع عرض التاريخ المختار بالعربية."],
