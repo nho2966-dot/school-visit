@@ -1258,7 +1258,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-22";
+const APP_VERSION="2026.12.23-23";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4824,7 +4824,7 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
 
 
 /* ================= خطة الزيارات ================= */
-let visitPlans=[], planItems=[], planAdhoc=false, planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
+let visitPlans=[], planItems=[], planItemSelection=new Set(), planBulkCtx=null, planAdhoc=false, planType="weekly", planAnchor=null, planSupFilter="", planStatusFilter="", planSchoolTypeFilter="", planImportRows=[], pendingPlanItemId=null, planEditingId=null;
 const PLAN_STATUS={planned:"مخططة",done:"منفذة",postponed:"مؤجلة",cancelled:"ملغاة"};
 const PLAN_GOALS=["زيارة إشرافية عامة","متابعة أنظمة محوسبة","دعم فني","تدريب الأخصائي","متابعة توصيات سابقة","زيارة تقييمية","اجتماع تنسيقي"];
 function planPrivileged(){ return isAdminUser()||hasPerm("view_full_plan")||hasPerm("manage_visit_plan")||hasPerm("approve_visit_plan")||hasPerm("delete_visit_plan")||hasPerm("edit_draft_plan")||((currentProfile?.role==="senior"||currentProfile?.role==="department_head")&&hasPerm("viewTeam")); }
@@ -4868,6 +4868,130 @@ function planEditableItem(it){ const p=visitPlans.find(x=>x.id===it.plan_id);
   if(p&&p.status==="pending") return planManager();
   if(p&&p.review_status==="approved"&&it.supervisor_id===currentUser.id&&!planManager()) return false;
   return planManager()||it.supervisor_id===currentUser.id; }
+
+/* تحديد بنود الخطة: مربع لكل بند و«تحديد الكل» للمعروض بعد الفلاتر */
+function planItemBulkEligible(it){
+  // قابل للتحديد إن كان للمستخدم إجراء جماعي عليه: حذف بصلاحيته أو إلغاء
+  return canDeleteVisitPlan()||planEditableItem(it);
+}
+function planItemCanBulkDelete(it){ return canDeleteVisitPlan()||planEditableItem(it); }
+function planItemCanBulkCancel(it){
+  return it.status!=="done"&&it.status!=="cancelled"&&(canDeleteVisitPlan()||planEditableItem(it));
+}
+function planSelectedItems(){
+  const visible=new Set(planVisibleItems().map(it=>it.id));
+  return planItems.filter(it=>planItemSelection.has(it.id)&&visible.has(it.id));
+}
+function updatePlanSelectionBar(){
+  const items=planVisibleItems();
+  const eligible=items.filter(planItemBulkEligible);
+  const sel=planSelectedItems();
+  const selEligible=sel.filter(planItemBulkEligible);
+  const all=$("planSelectAll"),head=$("planSelectAllHead");
+  const allChecked=eligible.length>0&&eligible.every(it=>planItemSelection.has(it.id));
+  const someChecked=eligible.some(it=>planItemSelection.has(it.id));
+  [all,head].forEach(c=>{ if(c){ c.checked=allChecked; c.indeterminate=!allChecked&&someChecked; c.disabled=!eligible.length; } });
+  const cnt=$("planSelCount");
+  if(cnt) cnt.textContent=sel.length?("المحدد: "+sel.length+" من "+items.length+" بندًا معروضًا"):"لم يُحدد أي بند بعد";
+  const del=$("planBulkDeleteBtn"),can=$("planBulkCancelBtn"),clr=$("planBulkClearBtn");
+  if(del) del.disabled=!sel.some(planItemCanBulkDelete);
+  if(can) can.disabled=!sel.some(planItemCanBulkCancel);
+  if(clr) clr.disabled=!sel.length;
+  document.querySelectorAll(".planItemPick").forEach(c=>{
+    const row=c.closest("tr");
+    if(row) row.style.background=c.checked?"var(--surface-muted,rgba(37,99,235,.08))":"";
+  });
+}
+function togglePlanItemSelect(id,checked){
+  if(checked) planItemSelection.add(id); else planItemSelection.delete(id);
+  updatePlanSelectionBar();
+}
+function toggleSelectAllPlanItems(checked){
+  planVisibleItems().filter(planItemBulkEligible).forEach(it=>{
+    if(checked) planItemSelection.add(it.id); else planItemSelection.delete(it.id);
+  });
+  document.querySelectorAll(".planItemPick").forEach(c=>{ c.checked=planItemSelection.has(c.value); });
+  updatePlanSelectionBar();
+}
+function clearPlanItemSelection(){
+  planItemSelection.clear();
+  document.querySelectorAll(".planItemPick").forEach(c=>{ c.checked=false; });
+  updatePlanSelectionBar();
+}
+function openBulkPlanItems(action){
+  const sel=planSelectedItems();
+  const eligible=sel.filter(action==="delete"?planItemCanBulkDelete:planItemCanBulkCancel);
+  if(!eligible.length){ toast(action==="delete"?"لا بنود محددة تستطيع حذفها بصلاحياتك.":"لا بنود محددة قابلة للإلغاء بصلاحياتك (المنفذة والملغاة مستثناة).",true); return; }
+  const excluded=sel.length-eligible.length;
+  planBulkCtx={action,items:eligible};
+  let m=$("planDeleteModal");
+  if(!m){ m=document.createElement("div"); m.id="planDeleteModal"; m.className="modalOverlay hidden"; document.body.appendChild(m); }
+  const title=action==="delete"?"🗑️ حذف البنود المحددة":"🚫 إلغاء البنود المحددة";
+  const names=[...new Set(eligible.map(it=>profileName(it.supervisor_id,"")))].join("، ");
+  const list=eligible.slice(0,12).map(it=>esc(it.school_name)+" — "+esc(it.visit_date)).join("<br>")
+    +(eligible.length>12?"<br>… و"+(eligible.length-12)+" بندًا آخر":"");
+  m.innerHTML='<div class="modalBox" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><h3 style="margin-top:0">'+esc(title)+"</h3>"
+    +'<p class="alerts" role="status">'+(action==="delete"?"⚠️ تأكيد نهائي: حذف ":"تأكيد: إلغاء ")
+    +eligible.length+" بندًا محددًا"+(names?" — "+esc(names):"")
+    +(action==="delete"?" نهائيًا دون تراجع.":"، فتتحول إلى «ملغاة» وتبقى في السجل.")
+    +(excluded?"<br>مستثنى "+excluded+" بند محدد لا تشمله صلاحيتك لهذا الإجراء.":"")+"</p>"
+    +'<p style="max-height:220px;overflow:auto;line-height:1.9">'+list+"</p>"
+    +'<label style="display:block;margin:8px 0">سبب '+(action==="delete"?"الحذف":"الإلغاء")+' (اختياري، يظهر في سجل النشاط وإشعار المشرف)'
+    +'<textarea id="pdReason" rows="2" style="width:100%" placeholder="مثال: إعادة توزيع الزيارات بين المشرفين"></textarea></label>'
+    +'<div class="toolbar"><button type="button" class="danger" id="pdConfirm" onclick="confirmBulkPlanItems()">'
+    +(action==="delete"?"🗑️ تأكيد الحذف النهائي":"🚫 تأكيد الإلغاء")+"</button>"
+    +'<button type="button" class="ghost" onclick="document.getElementById(\'planDeleteModal\').classList.add(\'hidden\')">تراجع</button></div></div>';
+  m.classList.remove("hidden");
+  const r=$("pdReason"); if(r) r.focus();
+}
+async function confirmBulkPlanItems(){
+  if(!planBulkCtx) return;
+  const {action,items}=planBulkCtx;
+  // إعادة فحص الصلاحية لحظة التنفيذ
+  const eligible=items.filter(action==="delete"?planItemCanBulkDelete:planItemCanBulkCancel);
+  if(!eligible.length){ toast("لا بنود قابلة للتنفيذ بصلاحياتك.",true); return; }
+  const reason=($("pdReason")?.value||"").trim();
+  const btn=$("pdConfirm"); if(btn) btn.disabled=true;
+  const ids=eligible.map(it=>it.id);
+  try{
+    let doneIds=[];
+    if(action==="delete"){
+      const {data,error}=await sb.from("visit_plan_items").delete().in("id",ids).select("id");
+      if(error) throw error;
+      doneIds=(data||[]).map(x=>x.id);
+      planItems=planItems.filter(x=>!doneIds.includes(x.id));
+    }else{
+      const {data,error}=await sb.from("visit_plan_items").update({status:"cancelled"})
+        .in("id",ids).in("status",["planned","postponed"]).select();
+      if(error) throw error;
+      doneIds=(data||[]).map(x=>x.id);
+      const changed=new Map((data||[]).map(x=>[x.id,x]));
+      planItems=planItems.map(x=>changed.get(x.id)||x);
+    }
+    const done=eligible.filter(it=>doneIds.includes(it.id));
+    for(const it of done)
+      logActivity(action==="delete"?"plan_item_delete":"plan_item_cancel",
+        {plan_item_id:it.id,plan_id:it.plan_id,school:it.school_name,visit_date:it.visit_date,
+         supervisor_id:it.supervisor_id,bulk_selected:true,reason});
+    // إشعار واحد لكل خطة/مشرف معني
+    const byPlan=new Map();
+    done.forEach(it=>{ if(!byPlan.has(it.plan_id)) byPlan.set(it.plan_id,[]); byPlan.get(it.plan_id).push(it); });
+    for(const [planId,its] of byPlan){
+      const plan=visitPlans.find(p=>p.id===planId);
+      if(plan) await notifyPlan(action==="delete"?"plan_item_deleted":"plan_item_cancelled",plan,
+        {items:its.length,bulk_selected:true,reason,
+         changes:its.map(it=>(action==="delete"?"حُذف بند: ":"أُلغي بند: ")+it.school_name+" بتاريخ "+it.visit_date)});
+    }
+    doneIds.forEach(id=>planItemSelection.delete(id));
+    $("planDeleteModal").classList.add("hidden"); planBulkCtx=null;
+    toast((action==="delete"?"حُذف ":"أُلغي ")+done.length+" بندًا محددًا ✓ وأُشعر المشرفون المعنيون."
+      +(done.length<eligible.length?" تعذّر تنفيذ "+(eligible.length-done.length)+" بندًا بصلاحيات قاعدة البيانات.":""));
+    renderPlan(); renderPlanReminders(); renderRegistryPlan();
+  }catch(e){
+    toast("تعذّر "+(action==="delete"?"الحذف":"الإلغاء")+" الجماعي: "+e.message,true);
+    if(btn) btn.disabled=false;
+  }
+}
 function planOwnerCanEditDraft(plan){ return !!plan&&plan.supervisor_id===currentUser.id
   &&plan.status==="draft"&&["awaiting","changes_requested","none",undefined].includes(plan.review_status); }
 async function loadPlanData(){
@@ -5336,12 +5460,24 @@ function renderPlan(){
           :'<div class="muted" style="margin-top:5px">—</div>')+"</div>"; }).join("")+"</div></div>";
   h+=planAchievementHtml();
   // قائمة البنود
+  planItemSelection=new Set([...planItemSelection].filter(id=>items.some(it=>it.id===id)));
   h+='<div class="card"><h3>بنود الخطة ('+items.length+')</h3>';
   if(!items.length) h+='<p class="muted">لا توجد بنود في هذه الفترة. أضف بندًا أو استورد الخطة من Excel.</p>';
-  else h+='<div style="overflow-x:auto"><table><thead><tr><th>التاريخ</th><th>المشرف</th><th>المدرسة</th><th>التصنيف / نوع الزيارة</th><th>الولاية</th><th>الأخصائي/مسؤول الأنظمة</th><th>الهدف</th><th>الحالة</th><th class="no-print">إجراءات</th></tr></thead><tbody>'
+  else h+='<div class="toolbar no-print" role="group" aria-label="تحديد بنود الخطة وإجراءات جماعية">'
+    +'<label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="planSelectAll" onchange="toggleSelectAllPlanItems(this.checked)"> <b>تحديد الكل</b> <span class="muted">(المعروض بعد الفلاتر)</span></label>'
+    +'<span id="planSelCount" class="badge" role="status">لم يُحدد أي بند بعد</span>'
+    +'<button type="button" class="danger" id="planBulkDeleteBtn" disabled onclick="openBulkPlanItems(\'delete\')">🗑️ حذف المحدد</button>'
+    +'<button type="button" class="ghost" id="planBulkCancelBtn" disabled onclick="openBulkPlanItems(\'cancel\')">🚫 إلغاء المحدد</button>'
+    +'<button type="button" class="ghost" id="planBulkClearBtn" disabled onclick="clearPlanItemSelection()">إلغاء التحديد</button>'
+    +'</div>'
+    +'<div style="overflow-x:auto"><table><thead><tr><th class="no-print" style="width:44px"><input type="checkbox" id="planSelectAllHead" aria-label="تحديد كل بنود الخطة المعروضة" onchange="toggleSelectAllPlanItems(this.checked)"></th><th>التاريخ</th><th>المشرف</th><th>المدرسة</th><th>التصنيف / نوع الزيارة</th><th>الولاية</th><th>الأخصائي/مسؤول الأنظمة</th><th>الهدف</th><th>الحالة</th><th class="no-print">إجراءات</th></tr></thead><tbody>'
     +items.map(it=>{ const ed=planEditableItem(it),mine=it.supervisor_id===currentUser.id;
       const linked=it.linked_visit_id?visits.find(v=>v.id===it.linked_visit_id):null;
-      return "<tr><td>"+esc(it.visit_date)+(it.visit_time?"<br>"+esc(String(it.visit_time).slice(0,5)):"")+"</td>"
+      const bulkOk=planItemBulkEligible(it);
+      return "<tr><td class=\"no-print\"><input type=\"checkbox\" class=\"planItemPick\" value=\""+it.id+"\""
+      +(planItemSelection.has(it.id)?" checked":"")+(bulkOk?"":" disabled")
+      +" aria-label=\"تحديد بند "+esc(it.school_name)+"\" title=\""+(bulkOk?"تحديد هذا البند للإجراءات الجماعية":"لا إجراء جماعي متاح لك على هذا البند بصلاحياتك")+"\" onchange=\"togglePlanItemSelect('"+it.id+"',this.checked)\"></td>"
+      +"<td>"+esc(it.visit_date)+(it.visit_time?"<br>"+esc(String(it.visit_time).slice(0,5)):"")+"</td>"
       +"<td>"+esc(profileName(it.supervisor_id,""))+"</td><td>"+esc(it.school_name)+"</td><td>"+esc(schoolTypeByName(it.school_name))+"<br><span class=muted>"+esc(visitTypeLabel(typeOfSchoolType(schoolTypeByName(it.school_name))))+"</span></td><td>"+esc(it.wilayat||"—")+"</td>"
       +"<td>"+esc(it.specialist_name||"—")+"</td><td>"+(it.is_adhoc?"<span class='badge'>⚡ مستحدثة</span> ":"")+esc(it.goal||"—")+(it.notes?"<br><span class='muted'>"+esc(it.notes)+"</span>":"")+"</td>"
       +"<td>"+esc(PLAN_STATUS[it.status]||it.status)+(linked?"<br><span class='muted'>مرتبطة بزيارة "+esc(linked.visit_date||"")+"</span>":"")+"</td>"
@@ -5359,6 +5495,7 @@ function renderPlan(){
       +"</td></tr>"; }).join("")+"</tbody></table></div>";
   h+="</div>";
   box.innerHTML=h;
+  updatePlanSelectionBar();
 }
 async function ensurePlan(supId,type,dateStr){
   const per=planPeriod(dateStr,type);
@@ -8129,7 +8266,8 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
-  "2026.12.23-22":["تقريب الحقول من أسمائها في الاستمارة كلها: صارت التسمية والتلميح والحقل مجموعة واحدة بمسافة ثابتة صغيرة، وعرض الحقل متناسبًا مع محتواه (الحقول العريضة كاسم المدرسة والأخصائي بحد أقصى مريح، والقصيرة كالتاريخ والرقم أضيق، والنصوص الطويلة أوسع) دون تمدد على كامل القسم أو فراغات كبيرة، في الجوال وسطح المكتب مع الحفاظ على الاتجاه من اليمين لليسار والأبعاد المتناسقة."],
+  "2026.12.23-23":["في جدول بنود الخطة صار لكل بند مربع تحديد، مع «تحديد الكل» للبنود المعروضة بعد الفلاتر وعدّاد للمحدد، وإجراءات جماعية لحذف المحدد أو إلغائه دفعة واحدة بصلاحياتها وتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين، وزر لإلغاء التحديد."],
+ "2026.12.23-22":["تقريب الحقول من أسمائها في الاستمارة كلها: صارت التسمية والتلميح والحقل مجموعة واحدة بمسافة ثابتة صغيرة، وعرض الحقل متناسبًا مع محتواه (الحقول العريضة كاسم المدرسة والأخصائي بحد أقصى مريح، والقصيرة كالتاريخ والرقم أضيق، والنصوص الطويلة أوسع) دون تمدد على كامل القسم أو فراغات كبيرة، في الجوال وسطح المكتب مع الحفاظ على الاتجاه من اليمين لليسار والأبعاد المتناسقة."],
   "2026.12.23-21":["صلاحية مستقلة جديدة «تعديل أو حذف مسودات خطط المشرفين قبل الاعتماد» للأدمن أو من تُمنح له: يرى خطط المشرفين ويعدّل بنود مسوداتهم (مدرسة وتاريخ وهدف وحالة) ويضيف بندًا أو يحذف بندًا أو يحذف المسودة كاملة، قبل الاعتماد فقط دون المساس بالمعتمدة أو قيد الاعتماد. يصل المشرف المعني إشعار فوري بما تغيّر بالتفصيل وسبب التعديل إن وُجد، ويُسجَّل كل إجراء في سجل النشاط، والإنفاذ في قاعدة البيانات بسياسات RLS على المسودات فقط. يحتاج تشغيل step38-edit-draft-plan.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-20":["صلاحية رئيس قسم جديدة: دور «رئيس قسم» وصلاحية «منح وسحب صلاحيات المشرفين ضمن حدود الأدمن» في المستخدمون والصلاحيات. الأدمن يحدد لكل رئيس قسم سقف الصلاحيات التي يستطيع منحها وسحبها من المشرفين فقط (حدود رئيس القسم)، وإدارة المستخدمين ومنح الصلاحيات وتحرير الإعدادات والنسخ الاحتياطي لا تُفوَّض أبدًا، فلا يستطيع تجاوز الأدمن الرئيسي ولا تعديل صلاحياته أو أدواره أو حسابات غير المشرفين. كل منح أو سحب يُسجَّل في سجل النشاط ويصل إشعار للمشرف المعني، والإنفاذ في قاعدة البيانات بحارس الملف الشخصي وسياسات RLS. يحتاج تشغيل step37-department-head.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
   "2026.12.23-19":["تفاصيل تقويم الخطة: نقر اليوم أو البند في تقويم الفترة يفتح تفاصيله (المدرسة والتاريخ والمشرف والهدف وحالة البند والخطة)، وإغلاق التفاصيل يرجع لنفس قائمة وتقويم الخطة وموضع التمرير والفلاتر والفترة دون إعادة تحميل أو فقدان موضع."],
