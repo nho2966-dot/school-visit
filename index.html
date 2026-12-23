@@ -1210,7 +1210,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-17";
+const APP_VERSION="2026.12.23-18";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4981,6 +4981,34 @@ function planStatusMessage(plan,ownerName){
   if(review) return "📝 "+who+" مسودة قبل الاعتماد — "+review;
   return "📝 "+who+" مسودة ولم تُعتمد بعد — لم تُرسل للاعتماد بعد، ولا تظهر بنودها للمشرف في سجل الزيارات ولا التنبيهات حتى تُعتمد.";
 }
+// مصدر موحّد لحالة الخطة: يُشتق من بنود الفترة نفسها التي يعرضها التقويم والقائمة،
+// لا من خطة مطابقة لنوع الفترة وبدايتها فقط؛ فقد تقع بنود خطة شهرية/فصلية داخل أسبوع معروض.
+function planPeriodItems(per,sup){
+  return (planItems||[]).filter(it=>it.visit_date>=per.start&&it.visit_date<=per.end
+    &&(!sup||it.supervisor_id===sup));
+}
+function planPeriodStatusText(per,sup,exactPlan){
+  const periodItems=planPeriodItems(per,sup);
+  if(!periodItems.length){
+    if(exactPlan) return planStatusMessage(exactPlan,sup===currentUser.id?"":profileName(sup,""))
+      +" عدد بنودها في هذه الفترة: 0.";
+    return sup?"ℹ️ لا توجد خطة بعد لهذه الفترة (ستُنشأ كمسودة عند إضافة أول بند)"
+      :"ℹ️ لا توجد خطط ولا بنود في هذه الفترة.";
+  }
+  const byPlan=new Map(); let orphan=0;
+  for(const it of periodItems){
+    const pl=(visitPlans||[]).find(x=>x.id===it.plan_id);
+    if(!pl){ orphan++; continue; }
+    if(!byPlan.has(pl.id)) byPlan.set(pl.id,{plan:pl,count:0});
+    byPlan.get(pl.id).count++;
+  }
+  const parts=[...byPlan.values()].map(({plan:pl,count})=>
+    planStatusMessage(pl,(!sup||sup!==currentUser.id)?profileName(pl.supervisor_id,""):"")
+    +" ("+(PLAN_TYPE_LABEL[pl.period_type]||pl.period_type)+" "+pl.period_start+" إلى "+pl.period_end
+    +" — "+count+" من بنودها في هذه الفترة)");
+  if(orphan) parts.push("📝 توجد "+orphan+" بنود مخططة في هذه الفترة سجلّ خطتها غير ظاهر في البيانات المحمّلة.");
+  return parts.join(" ")+" إجمالي بنود الفترة الظاهرة في التقويم والقائمة: "+periodItems.length+".";
+}
 function renderRegistryPlan(){
   const box=$("registryPlanBox"); if(!box) return;
   if(typeof planItems==="undefined"||!currentUser){ box.innerHTML=""; return; }
@@ -5010,7 +5038,7 @@ function renderRegistryPlan(){
     +items.map(it=>"<tr><td>"+esc(it.visit_date)+(it.visit_time?"<br>"+esc(String(it.visit_time).slice(0,5)):"")
       +"</td><td>"+esc(it.school_name)+"</td><td>"+esc(it.wilayat||"—")+"</td><td>"+esc(it.specialist_name||"—")
       +"</td><td>"+esc(profileName(it.supervisor_id,""))+"</td><td>"+(it.is_adhoc?"<span class='badge'>⚡ مستحدثة</span> ":"")
-      +esc(it.goal||"—")+"</td><td>"+esc(planStatusMessage(visitPlans.find(x=>x.id===it.plan_id),""))+"</td></tr>").join("")
+      +esc(it.goal||"—")+"</td><td>"+esc((()=>{const pl=visitPlans.find(x=>x.id===it.plan_id);return pl?planStatusMessage(pl,""):"📝 بند مخطط — سجلّ خطته غير ظاهر في البيانات المحمّلة.";})())+"</td></tr>").join("")
     +"</tbody></table></div>":"")
     +'<p class="muted">بنود الخطة غير المعتمدة لا تظهر للمشرف هنا ولا في التنبيهات، وتظهر فور اعتماد الخطة من الأدمن أو صاحب صلاحية الاعتماد.</p></div>';
 }
@@ -5107,13 +5135,12 @@ function renderPlan(){
       .map(p=>'<option value="'+p.id+'">'+esc(displayName(p))+" — "+esc(roleLabel(p))+"</option>").join("");
     supSel.value=cur||""; planSupFilter=supSel.value; }
   $("planTypeSel").value=planType; $("planStatusFilter").value=planStatusFilter; if($("planSchoolTypeFilter")) $("planSchoolTypeFilter").value=planSchoolTypeFilter;
-  const statusTxt=!sup?"ℹ️ اختر مشرفًا لعرض حالة خطته واعتمادها"
-    :!plan?"ℹ️ لا توجد خطة بعد لهذه الفترة (ستُنشأ كمسودة عند إضافة أول بند)"
-    :planStatusMessage(plan,sup===currentUser.id?"":profileName(sup,""))
-      +(plan.status==="approved"?" الخطة مقفلة على المشرف، وبنودها ظاهرة في سجل الزيارات والتنبيهات."
+  const statusTxt=planPeriodStatusText(per,sup,plan)
+    +(plan?(plan.status==="approved"?" الخطة مقفلة على المشرف، وبنودها ظاهرة في سجل الزيارات والتنبيهات."
         :plan.status==="pending"?" بنودها لا تظهر للمشرف في سجل الزيارات ولا التنبيهات حتى تُعتمد."
         :plan.review_status==="approved"?" الخطة مسودة ظاهرة في بند خطة الزيارات بانتظار الاعتماد، ولا تظهر في سجل الزيارات حتى تُعتمد."
-        :" المشرف يستطيع تعديل بنود المسودة المرسلة له (تاريخ/مدرسة من مدارسه/حذف/إضافة) مع سبب تعديل اختياري يظهر للأدمن، ثم الموافقة عليها.");
+        :" المشرف يستطيع تعديل بنود المسودة المرسلة له (تاريخ/مدرسة من مدارسه/حذف/إضافة) مع سبب تعديل اختياري يظهر للأدمن، ثم الموافقة عليها."):"")
+    +(!sup&&planPeriodItems(per,sup).length?" اختر مشرفًا من الفلتر لاعتماد خطته أو تعديلها.":"");
   const canApprove=hasPerm("approve_visit_plan")||isAdminUser();
   const isOwner=sup&&sup===currentUser.id;
   let h='<div class="card"><div class="toolbar"><b>📅 خطة الزيارات — '+esc(planPeriodLabel(per))+'</b><span style="flex:1"></span>'
@@ -7881,6 +7908,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-18":["إصلاح تناقض حالة الخطة مع تقويم الفترة: صارت حالة الخطة تُشتق من بنود الفترة نفسها التي يعرضها التقويم والقائمة، فتظهر الحالة الحقيقية وعدد البنود إن وُجدت بنود (ولو كانت لخطة شهرية أو فصلية تقع داخل الأسبوع المعروض)، ولا تظهر رسالة «لا توجد خطة بعد» إلا عند خلو الفترة فعلًا."],
  "2026.12.23-17":["صلاحية مستقلة جديدة «حذف أو إلغاء خطط الزيارات» للأدمن أو من تُمنح له: حذف أو إلغاء بند خطة، أو خطة مشرف كاملة، أو خطط عدة مشرفين دفعة واحدة من شاشة خطة الزيارات، مع تأكيد واضح يبيّن العدد والأسماء وسبب اختياري يظهر في سجل النشاط وإشعار للمشرف المعني. الإلغاء يحوّل البنود المخططة والمؤجلة إلى ملغاة دون حذف السجل، والحذف يزيل الخطة وبنودها نهائيًا. الإنفاذ في قاعدة البيانات بسياسات RLS وحارس البنود، ويحتاج تشغيل step36-delete-visit-plan.sql مرة واحدة (وهو مضمّن في الملف المدمج step35)."],
  "2026.12.23-16":["تثبيت شريط تنقل أقسام الاستمارة أعلى الشاشة أثناء التعبئة فلا يختفي مع التمرير: شريط لاصق مدمج في سطر واحد قابل للتمرير أفقيًا مع تمييز القسم الحالي تلقائيًا وعدّاد موضع وأزرار السابق/التالي للتنقل المتسلسل. وصارت أقسام الاستمارة متسلسلة بشكل متتابع في عمود واحد 1 ثم 2 ثم 3 بترتيب RTL دون تجاور أو قفز، شاملة خطة المتابعة والتوصية الختامية والمرفقات والتوقيعات مرقّمة بالتتابع، مع تجاوب جوال لا يحجب الحقول."],
  "2026.12.23-15":["مراعاة أسس التصميم العالمية في تصميم الاستمارة كلها: تسلسل بصري واضح للعناوين والحقول والتلميحات، شبكة مسافات 8px موحدة، تباين WCAG AA للنصوص والتلميحات، أهداف لمس لا تقل عن 44px لكل الأزرار والحقول، حالات تركيز وخطأ وتعطيل واضحة لا تعتمد على اللون وحده، اتساق المكونات، وتقليل الحمل المعرفي بمسافات منتظمة بين الأقسام والحقول."],
