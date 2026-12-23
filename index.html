@@ -1444,7 +1444,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-39";
+const APP_VERSION="2026.12.23-40";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -5462,14 +5462,7 @@ setInterval(()=>{ if(!currentUser) return;
     $("visitMeta").textContent="تاريخ أول حفظ: "+fmtDateTime(currentVisit.created_at)+" — "+info.text
       +" — الحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة"}[visitStatus(currentVisit)]||"");
   } },60000);
-if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
-  navigator.serviceWorker.register("sw.js").then(reg=>{
-    reg.addEventListener("updatefound",()=>{ const w=reg.installing; if(!w) return;
-      w.addEventListener("statechange",()=>{ if(w.state==="installed"&&navigator.serviceWorker.controller){
-        const b=$("appBanner"); b.innerHTML="🔔 يوجد تحديث/تعديل جديد في النظام <button type='button' onclick='location.reload()'>تحديث الآن</button>";
-        b.classList.remove("hidden"); } }); });
-  }).catch(()=>{});
-}
+/* تسجيل خدمة العامل وتطبيق التحديث الصامت في قسم التحديثات أسفل الملف، دون شريط أو نافذة مكررة هنا. */
 
 
 /* ================= خطة الزيارات ================= */
@@ -9023,6 +9016,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-40":["إصلاح تكرار نافذة التحديث الإلزامي: يبقى التحديث إلزاميًا عند توفر إصدار أحدث فعلًا بنافذة واحدة وزر «تحديث الآن» يعمل من أول ضغطة، ولا تتكرر النافذة بعد تطبيق التحديث أو عند كون الإصدار الحالي هو الأحدث، مع حماية من حلقة إعادة التحميل إن تأخر وصول الإصدار الجديد."],
   "2026.12.23-39":["إصلاح قص بطاقات لوحة المؤشرات الذكية على الجوال: صارت البطاقات عمودًا واحدًا بعرض الشاشة دون تمرير أفقي أو قص، بما فيها متوسط النسبة شهريًا ومقارنة الفصول ومقارنة السنوات، والرسوم والجداول داخلها متناسبة مع عرض البطاقة."],
   "2026.12.23-38":["إصلاح تداخل نصوص أزرار التنقل على الجوال: صارت أزرار التنقل الرئيسي وتبويبات الأدمن ولوحة المؤشرات الذكية بارتفاع مرن موحد الصفوف ونص يلتف كاملًا داخل الزر دون قص أو تداخل، فتظهر «لوحة المؤشرات الذكية» و«البيانات الأساسية» و«استيراد البيانات الأساسية» و«لوحة تحكم الأدمن» كاملة بأبعاد متناسقة."],
   "2026.12.23-37":["التقويم صار محدّثًا بمظهر احترافي موحّد أينما وجد في الموقع: كل حقول التاريخ (الاستمارة والفلاتر والخطة والتوليد وسجل النشاط وغيرها) بجانبها زر «التقويم الميلادي» ونص التاريخ بالعربية، وتقويم فترة الخطة والتقويم الموحد ومعاينة توزيع التوليد بالمظهر الميلادي العربي نفسه بأسماء شهور وأيام عربية وتمييز اليوم وعطلة نهاية الأسبوع."],
@@ -9132,64 +9126,66 @@ let whatsNewShown=false;
 let mandatoryUpdating=false;
 function markUpdateSeen(){ try{localStorage.setItem("seenWhatsNewVersion",APP_VERSION);
   localStorage.setItem("seenConfigVersion",String(CONFIG_VERSION));}catch(_){} }
-function showUpdateSafeExit(){ const ex=$("wnSafeExit"); if(ex)ex.classList.remove("hidden"); }
 function updateTimeout(ms){ return new Promise(res=>setTimeout(res,ms)); }
+let silentUpdateReloading=false;
+function silentUpdateDecision(raw,current,now){
+  /* raw بصيغة "الإصدار:وقت ضغط زر التحديث". بعد التطبيق (إصدار مختلف) لا نافذة،
+     وإن عادت الصفحة بالإصدار نفسه لا تتكرر النافذة قبل 10 دقائق (تأخر نشر). */
+  if(!raw)return "apply";
+  const i=raw.lastIndexOf(":"); if(i<0)return "apply";
+  const from=raw.slice(0,i), at=Number(raw.slice(i+1))||0;
+  if(from!==current)return "applied";
+  return (now-at<10*60*1000)?"wait":"apply";
+}
+function reloadForSilentUpdate(){
+  if(silentUpdateReloading)return; silentUpdateReloading=true;
+  const u=new URL(location.href); u.searchParams.set("_upd",String(Date.now()));
+  location.replace(u.toString());
+}
+let pendingUpdateWorker=null;
 async function applyMandatoryUpdate(btn,statusEl){
+  /* زر «تحديث الآن»: يعمل من أول ضغطة — تفعيل النسخة المنتظرة ثم إعادة تحميل واحدة،
+     دون انتظار فحص تحديث جديد ودون مسح كاش شامل. */
   if(mandatoryUpdating)return; mandatoryUpdating=true;
   if(btn){btn.disabled=true;btn.textContent="⏳ جارٍ التحديث…";}
   if(statusEl)statusEl.textContent="جارٍ تطبيق الإصدار الجديد، لا تغلق الصفحة…";
   markUpdateSeen();
-  /* مخرج آمن: إن لم يحدث إعادة تحميل خلال المهلة لا يبقى النظام محجوبًا */
-  const failSafe=setTimeout(()=>{
-    mandatoryUpdating=false;
-    if(btn){btn.disabled=false;btn.textContent="🔄 إعادة محاولة التحديث";}
-    if(statusEl)statusEl.textContent="لم يكتمل التحديث خلال المهلة. أعد المحاولة، أو تابع دون تحديث الآن ولن يتعطل النظام.";
-    showUpdateSafeExit();
-  },9000);
+  try{sessionStorage.setItem("silentUpdateAttempt",APP_VERSION+":"+Date.now());}catch(_){}
+  let worker=pendingUpdateWorker;
   try{
-    if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
-      let reg=await navigator.serviceWorker.getRegistration().catch(()=>null);
-      if(!reg)reg=await navigator.serviceWorker.register("sw.js").catch(()=>null);
-      if(reg){
-        await Promise.race([reg.update().catch(()=>{}),updateTimeout(4000)]);
-        const w=reg.waiting||reg.installing;
-        if(w)w.postMessage({type:"SKIP_WAITING"});
-        await Promise.race([
-          new Promise(res=>navigator.serviceWorker.addEventListener("controllerchange",res,{once:true})),
-          updateTimeout(2500)]);
-      }
+    if(!worker&&"serviceWorker" in navigator&&location.protocol.startsWith("http")){
+      const reg=await Promise.race([navigator.serviceWorker.getRegistration().catch(()=>null),updateTimeout(1000)]);
+      if(reg)worker=reg.waiting||reg.installing;
     }
-    /* مسح الكاش القديم كله؛ النسخة الجديدة تعيد بناء كاشها عند التحميل من الشبكة */
-    if("caches" in window){
-      await Promise.race([
-        caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).catch(()=>{}),
-        updateTimeout(3000)]);
-    }
-    const u=new URL(location.href); u.searchParams.set("_upd",String(Date.now()));
-    location.replace(u.toString());
-  }catch(e){
-    clearTimeout(failSafe);
-    mandatoryUpdating=false;
-    if(btn){btn.disabled=false;btn.textContent="🔄 إعادة محاولة التحديث";}
-    if(statusEl)statusEl.textContent="تعذّر التحديث: "+(e&&e.message?e.message:e)+" — أعد المحاولة، أو تابع دون تحديث الآن.";
-    showUpdateSafeExit();
-  }
+  }catch(_){}
+  if(worker)try{worker.postMessage({type:"SKIP_WAITING"});}catch(_){}
+  if("serviceWorker" in navigator)
+    navigator.serviceWorker.addEventListener("controllerchange",reloadForSilentUpdate,{once:true});
+  /* إن لم يصل حدث تبديل المتحكم (فعّلت النسخة نفسها عند التثبيت) تُعاد الصفحة بعد مهلة قصيرة. */
+  setTimeout(reloadForSilentUpdate,1200);
 }
 function showWhatsNew(extra,forceMandatory){
+  /* لا نافذة بعد تطبيق التحديث، ولا تكرار إن عادت الصفحة بالإصدار نفسه بعد ضغط الزر. */
+  if(!forceMandatory)try{
+    const raw=sessionStorage.getItem("silentUpdateAttempt")||"";
+    const decision=silentUpdateDecision(raw,APP_VERSION,Date.now());
+    if(decision==="applied"){ sessionStorage.removeItem("silentUpdateAttempt"); markUpdateSeen(); return; }
+    if(decision==="wait")return;
+  }catch(_){}
   const seenVer=localStorage.getItem("seenWhatsNewVersion");
   const seenCfg=Number(localStorage.getItem("seenConfigVersion")||0);
   const items=CHANGELOG[APP_VERSION]||[];
   const isNewVer=seenVer!==APP_VERSION;
   const isNewCfg=CONFIG_VERSION>seenCfg;
-  /* الإلزامي فقط عند وجود نسخة أحدث بانتظار التفعيل فعلًا (forceMandatory من خدمة العامل).
-     أما كون الإصدار الحالي لم يُشاهد بعد فيعني أن الصفحة تعمل به أصلًا، فلا حجب. */
+  /* الحجب فقط عند إصدار أحدث بانتظار التفعيل فعلًا (forceMandatory من خدمة العامل).
+     كون الحالي لم يُشاهد بعد يعني أن الصفحة تعمل به أصلًا، فمستجدات غير حاجبة فقط. */
   const mandatory=!!forceMandatory;
+  if(mandatory&&$("whatsNewModal")?.dataset.mandatory==="1")return $("whatsNewModal");
   if(whatsNewShown&&!mandatory)return;
-  if(!isNewVer&&!isNewCfg&&!extra&&!forceMandatory)return;
-  if(mandatory&&$("whatsNewModal"))return $("whatsNewModal");
+  if(!isNewVer&&!isNewCfg&&!extra&&!mandatory)return;
   whatsNewShown=true;
   const old=$("whatsNewModal"); if(old)old.remove();
-  const m=document.createElement("div"); m.id="whatsNewModal"; m.className="modalOverlay no-print";
+  const m=document.createElement("div"); m.id="whatsNewModal"; m.className="modalOverlay no-print"; if(mandatory)m.dataset.mandatory="1";
   if(mandatory)m.style.zIndex="100000";
   m.setAttribute("role","alertdialog"); m.setAttribute("aria-modal","true");
   m.setAttribute("aria-label",mandatory?"تحديث إلزامي للنظام":"مستجدات النظام");
@@ -9197,7 +9193,7 @@ function showWhatsNew(extra,forceMandatory){
   if(extra)h+="<p>"+esc(extra)+"</p>";
   else if(mandatory)h+="<p>يتوفر إصدار جديد من النظام ويجب تطبيقه قبل المتابعة، ولا يمكن استخدام النسخة القديمة.</p>";
   else if(isNewVer)h+="<p>تم تحديث النظام إلى الإصدار الحالي <b>"+esc(APP_VERSION)+"</b>، وهذه مستجداته:</p>";
-  if(isNewVer&&items.length)h+="<p><b>إصدار "+esc(APP_VERSION)+":</b></p><ul style='line-height:1.9;margin:6px 0'>"
+  if(!mandatory&&isNewVer&&items.length)h+="<p><b>إصدار "+esc(APP_VERSION)+":</b></p><ul style='line-height:1.9;margin:6px 0'>"
     +items.map(i=>"<li>"+esc(i)+"</li>").join("")+"</ul>";
   if(isNewCfg)h+="<p>عدّل مدير النظام إعدادات أو بنية الاستمارة أو الثيم أو الشعارات (إصدار إعدادات "+CONFIG_VERSION+")، وطُبّق التعديل عليك تلقائيًا.</p>";
   const ann=APP_CONFIG?.settings?.announcement;
@@ -9205,7 +9201,6 @@ function showWhatsNew(extra,forceMandatory){
   h+='<p id="wnStatus" class="muted" role="status"></p><div class="actions">'
     +(mandatory
       ? '<button type="button" id="wnUpdate">🔄 تحديث الآن</button>'
-        +'<button type="button" class="secondary hidden" id="wnSafeExit">المتابعة دون تحديث الآن</button>'
       : '<button type="button" id="wnOk">فهمت</button>'
         +'<button type="button" class="secondary" id="wnUpdate">🔄 تحديث الآن</button>')
     +'</div></div>';
@@ -9225,32 +9220,22 @@ function showWhatsNew(extra,forceMandatory){
     });
   }
   const ok=$("wnOk"); if(ok)ok.onclick=()=>{markUpdateSeen();m.remove();};
-  const ex=$("wnSafeExit"); if(ex)ex.onclick=()=>{markUpdateSeen();mandatoryUpdating=false;m.remove();};
   $("wnUpdate").onclick=()=>applyMandatoryUpdate($("wnUpdate"),$("wnStatus"));
   setTimeout(()=>$(mandatory?"wnUpdate":"wnOk")?.focus(),60);
   return m;
 }
-function triggerMandatoryUpdate(){
-  /* محاولة تلقائية واحدة لكل نسخة قديمة في الجلسة؛ إن عادت الصفحة بالإصدار نفسه
-     يظهر المخرج الآمن، وإن تكررت لا تُحجب الواجهة مرة أخرى حتى لا تتوقف. */
-  if($("whatsNewModal"))return;
-  let attempts=0;
-  try{
-    const raw=sessionStorage.getItem("mandatoryUpdateAttempts")||"";
-    const [ver,n]=raw.split(":");
-    attempts=(ver===APP_VERSION)?(Number(n)||0):0;
-    if(attempts>=2){ markUpdateSeen(); return; }
-    sessionStorage.setItem("mandatoryUpdateAttempts",APP_VERSION+":"+(attempts+1));
-  }catch(_){}
+function triggerMandatoryUpdate(worker){
+  /* يُستدعى فقط عند وجود إصدار أحدث بانتظار التفعيل فعلًا، فالتحديث إلزامي:
+     نافذة واحدة بزر «تحديث الآن». إن كان الحالي هو الأحدث فلن يُستدعى أصلًا،
+     وبعد ضغط الزر وتطبيق التحديث لا تتكرر، وإن عادت الصفحة بالإصدار نفسه
+     لا تظهر مجددًا قبل 10 دقائق حتى لا تحجب النظام بسبب تأخر النشر. */
+  if(silentUpdateReloading||mandatoryUpdating)return;
+  if($("whatsNewModal")?.dataset.mandatory==="1")return;
+  let raw=""; try{raw=sessionStorage.getItem("silentUpdateAttempt")||"";}catch(_){}
+  if(silentUpdateDecision(raw,APP_VERSION,Date.now())!=="apply")return;
+  pendingUpdateWorker=worker||pendingUpdateWorker;
   whatsNewShown=false;
-  const m=showWhatsNew("يتوفر إصدار جديد من النظام، وسيُطبق الآن تلقائيًا.",true);
-  if(!m)return;
-  if(attempts===0)setTimeout(()=>applyMandatoryUpdate($("wnUpdate"),$("wnStatus")),600);
-  else{
-    const st=$("wnStatus");
-    if(st)st.textContent="لم يكتمل التحديث التلقائي في المحاولة السابقة. اضغط «تحديث الآن» لإعادة المحاولة، أو تابع دون تحديث الآن.";
-    showUpdateSafeExit();
-  }
+  showWhatsNew("يتوفر إصدار جديد من النظام ويجب تطبيقه قبل المتابعة. اضغط «تحديث الآن» وسيُطبق مباشرة.",true);
 }
 const origApplyConfig=window.applyConfig;
 window.applyConfig=function(){ origApplyConfig();
@@ -9266,10 +9251,10 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
     if(!reg)return;
     const check=()=>reg.update().catch(()=>{});
     check();
-    if(reg.waiting&&navigator.serviceWorker.controller)triggerMandatoryUpdate();
+    if(reg.waiting&&navigator.serviceWorker.controller)triggerMandatoryUpdate(reg.waiting);
     reg.addEventListener("updatefound",()=>{ const w=reg.installing; if(!w)return;
       w.addEventListener("statechange",()=>{
-        if(w.state==="installed"&&navigator.serviceWorker.controller)triggerMandatoryUpdate();
+        if(w.state==="installed"&&navigator.serviceWorker.controller)triggerMandatoryUpdate(w);
       }); });
     setInterval(check,5*60*1000);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)check();});
