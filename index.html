@@ -1086,7 +1086,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-4";
+const APP_VERSION="2026.12.23-5";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -6515,7 +6515,7 @@ async function approveAllBulkPlans(){
 }
 
 /* ================= حضور المستخدمين: متصل الآن / آخر دخول / آخر نشاط ================= */
-let presenceMap={}, presenceReady=null, presenceTimer=null, presenceRefreshTimer=null, lastActivityTouch=0;
+let presenceMap={}, presenceReady=null, presenceError=null, presenceTimer=null, presenceRefreshTimer=null, lastActivityTouch=0;
 const PRESENCE_ONLINE_MS=120000; /* نبض كل 45 ثانية؛ متصل إن آخر ظهور خلال دقيقتين */
 function relTimeAr(iso){ if(!iso) return "—"; const ms=Date.now()-new Date(iso).getTime();
   if(!(ms>=0)) return fmtDateTime(iso);
@@ -6526,8 +6526,16 @@ function relTimeAr(iso){ if(!iso) return "—"; const ms=Date.now()-new Date(iso
   return fmtDateTime(iso); }
 function isOnlineNow(prId){ const p=presenceMap[prId];
   return !!(p&&p.is_online&&p.last_seen_at&&(Date.now()-new Date(p.last_seen_at).getTime())<=PRESENCE_ONLINE_MS); }
+function presenceErrorKind(err){ const code=String(err?.code||""), msg=String(err?.message||err||"");
+  if(code==="42501"||/permission denied/i.test(msg)) return "permission";
+  if(code==="42P01"||code==="PGRST205"||/does not exist|not find the table|schema cache/i.test(msg)) return "missing";
+  return "other"; }
+function presenceErrorHtml(){ const kind=presenceError?presenceErrorKind(presenceError):"missing";
+  if(kind==="permission") return '<span class="muted">جدول الحضور موجود لكن صلاحية قراءته ناقصة في قاعدة البيانات: شغّل ملف step32-presence-grant.sql مرة واحدة في SQL Editor ثم اضغط «تحديث الآن».</span>';
+  if(kind==="missing") return '<span class="muted">حالة الاتصال غير مفعلة بعد: شغّل ملف step31-presence.sql مرة واحدة في SQL Editor ثم اضغط «تحديث الآن».</span>';
+  return '<span class="muted">تعذّر تحميل حالة الاتصال حاليًا ('+esc(String(presenceError?.message||presenceError||"خطأ غير معروف"))+') — اضغط «تحديث الآن» لإعادة الفحص.</span>'; }
 function presenceHtml(prId){ const p=presenceMap[prId];
-  if(presenceReady===false) return '<span class="muted">حالة الاتصال غير مفعلة بعد: شغّل step31-presence.sql في SQL Editor.</span>';
+  if(presenceReady===false) return presenceErrorHtml();
   if(!p) return '<span class="presenceDot"></span>غير متصل — لا تسجيل دخول مرصود بعد';
   const on=isOnlineNow(prId);
   return '<span class="presenceDot'+(on?" on":"")+'"></span><b>'+(on?"متصل الآن":"غير متصل")+"</b>"
@@ -6537,18 +6545,25 @@ function presenceHtml(prId){ const p=presenceMap[prId];
 function paintPresence(){
   document.querySelectorAll("[data-presence-for]").forEach(el=>{ el.innerHTML=presenceHtml(el.dataset.presenceFor); });
   document.querySelectorAll("[data-presence-summary]").forEach(el=>{
-    if(presenceReady===false){ el.innerHTML='<p class="muted">حالة الاتصال غير مفعلة بعد: شغّل ملف step31-presence.sql مرة واحدة في SQL Editor ثم حدّث الصفحة.</p>'; return; }
+    if(presenceReady===false){ el.innerHTML='<p>'+presenceErrorHtml()+'</p>'; return; }
     const all=(typeof supervisors!=="undefined"&&supervisors.length)?supervisors:profilesAll;
     const online=all.filter(pr=>isOnlineNow(pr.id));
     el.innerHTML="<p><b>"+online.length+"</b> متصل الآن من "+all.length+" حسابًا"
       +(online.length?": "+online.map(pr=>esc(displayName(pr))).join("، "):"")
       +'</p><p class="muted">يتحدث تلقائيًا كل 30 ثانية؛ يُعد المستخدم متصلًا إن وصل نبض حضوره خلال آخر دقيقتين.</p>'; }); }
 async function loadPresence(){ if(!(typeof hasPerm==="function"&&hasPerm("viewPresence"))) return;
-  try{ const {data,error}=await sb.from("user_presence").select("*");
-    if(error) throw error;
-    presenceReady=true; presenceMap={}; (data||[]).forEach(r=>presenceMap[r.user_id]=r);
-  }catch(_){ presenceReady=false; }
+  /* إعادة محاولة قصيرة: بعد تشغيل SQL قد يتأخر تحديث مخطط PostgREST ثواني */
+  for(let attempt=0;attempt<3;attempt++){
+    try{ const {data,error}=await sb.from("user_presence").select("*");
+      if(error) throw error;
+      presenceReady=true; presenceError=null; presenceMap={}; (data||[]).forEach(r=>presenceMap[r.user_id]=r);
+      paintPresence(); return;
+    }catch(err){ presenceReady=false; presenceError=err;
+      if(presenceErrorKind(err)==="permission") break; /* المنح الناقص لا يصلحه الانتظار */
+      if(attempt<2) await new Promise(r=>setTimeout(r,1200)); } }
   paintPresence(); }
+async function refreshPresence(){ await touchPresence({p_activity:true}); await renderPresence(); }
+window.refreshPresence=refreshPresence;
 async function touchPresence(opts){ if(!currentUser) return;
   try{ const {error}=await sb.rpc("touch_presence",opts||{});
     if(!error&&presenceReady===null) presenceReady=true; }catch(_){} }
@@ -6576,7 +6591,7 @@ async function renderPresence(){ if(!hasPerm("viewPresence")){
   const sorted=[...supervisors].sort((a,b)=>(isOnlineNow(b.id)-isOnlineNow(a.id))
     ||String(presenceMap[b.id]?.last_seen_at||"").localeCompare(String(presenceMap[a.id]?.last_seen_at||"")));
   $("adminContent").innerHTML='<div class="card"><h3>🟢 المتصلون الآن</h3><div data-presence-summary></div>'
-    +'<button type="button" class="secondary" onclick="renderPresence()">🔄 تحديث الآن</button></div>'
+    +'<button type="button" class="secondary" onclick="refreshPresence()">🔄 تحديث الآن</button></div>'
     +sorted.map(pr=>'<div class="card" style="margin-bottom:10px"><div class="toolbar">'
       +'<span class="nameCell"><b>'+esc(displayName(pr))+(pr.id===currentUser.id?" (أنت)":"")+'</b>'
       +'<span class="roleSub">'+esc(roleLabel(pr))+'</span></span>'
@@ -7487,6 +7502,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-5":["إصلاح تبويب المتصلون الآن: كان يقول إن حالة الاتصال غير مفعلة رغم تشغيل step31 بنجاح، لأن منح قراءة جدول الحضور كان ناقصًا في قاعدة البيانات. صارت الواجهة تميّز سبب الخطأ وتعرضه بدقة، وزر «تحديث الآن» يرسل نبض حضور ويعيد فحص الجدول فعلًا مع إعادة محاولة قصيرة. يحتاج تشغيل step32-presence-grant.sql مرة واحدة لإضافة منح القراءة."],
  "2026.12.23-4":["حضور المستخدمين للأدمن أو من تُمنح له صلاحية معرفة المتصلين: حالة متصل الآن أو غير متصل بنبض حضور كل 45 ثانية، وآخر تسجيل دخول وآخر نشاط وآخر ظهور لكل مستخدم، في تبويب المتصلون الآن بلوحة الأدمن وبطاقات المستخدمين وجدول إدارة المشرفين، بتحديث دوري كل 30 ثانية دون مقاطعة التحرير. يحتاج تشغيل step31-presence.sql مرة واحدة."],
  "2026.12.23-3":["توحيد أبعاد الشعارات بقياسات عالمية متسقة في جميع النوافذ والتقارير: شريط أبيض ثابت الارتفاع وخانة موحدة للشعارين على خط أساس واحد دون مط أو قص، في الموقع وشاشة الدخول والإعدادات، وقياسات A4 بالمليمتر للطباعة والتقارير وPDF، وتجاوب جوال متناسب دون تشويه. وللأدمن صلاحية تغيير الأبعاد اختياريًا من إعدادات الشعارات: ارتفاع الشريط وحجم كل شعار بمعاينة حية وحفظ واستعادة القياسات العالمية الافتراضية، وتسري على الجميع."],
  "2026.12.23-2":["إصلاح حذف الشعار الأيسر بعد كل تحديث: الشعار يبقى محفوظًا في إعدادات قاعدة البيانات ويظهر بعد التحديث ومسح الكاش وإعادة الدخول في الموقع وشاشة الدخول والتقارير وPDF. صار أي حفظ إعدادات يقرأ أحدث نسخة محفوظة ويدمج شعاراتها قبل الكتابة فلا تمسحها نسخة ذاكرة قديمة أو افتراضية أو استعادة قديمة، ولا يُحذف الشعار إلا بزر الحذف الصريح. وإن كان قد مُسح سابقًا يُستعاد تلقائيًا من سجل الإعدادات عند دخول الأدمن دون إعادة إرفاق."],
