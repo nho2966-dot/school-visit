@@ -1128,7 +1128,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-11";
+const APP_VERSION="2026.12.23-12";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1187,6 +1187,7 @@ const DEFAULT_CONFIG={sections:null,sectionsPrivate:null,
  settings:{graceDays:5,unlockHours:24,thresholds:{excellent:90,veryGood:80,good:70,acceptable:60},
   features:{attachments:true,signature:true,specialistEmail:true,sharePdf:true},
   announcement:"",maintenance:false,maintenanceMsg:"النظام في صيانة مؤقتة، حاول لاحقًا.",
+  autoBackupEmail:{enabled:true,toEmail:""},
   autoEmail:{enabled:true,
    subject:"استمارة زيارة أخصائي الأنظمة المدرسية — {school}",
    body:"السلام عليكم {specialist}،\n\nمرفق لكم تقرير زيارة أخصائي الأنظمة المدرسية لمدرسة {school} بتاريخ {date}، بعد انتهاء فترة السماحية للتعديل عليها.\nالنتيجة: {rating} ({percentage}%).\n\nمع تحيات المشرف {supervisor}"}},
@@ -3804,7 +3805,7 @@ async function loadActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; 
   const names={visit_create:"إنشاء زيارة",visit_update:"تعديل زيارة",visit_delete:"حذف زيارة",visit_approve:"اعتماد زيارة",visit_unapprove:"إلغاء اعتماد زيارة",
    supervisor_add:"إضافة مشرف",supervisor_enable:"تفعيل مشرف",supervisor_disable:"إيقاف مشرف",supervisor_update:"تحديث مشرف",
    import:"استيراد بيانات",email_visit:"إرسال إيميل",unlock_request:"طلب فتح",unlock_decide:"قرار فتح",
-   credentials_sent:"إرسال بيانات دخول",visit_share:"مشاركة زيارة PDF",plan_item_create:"إضافة بند خطة",plan_item_update:"تعديل بند خطة",plan_item_delete:"حذف بند خطة",plan_item_status:"تغيير حالة بند خطة",plan_item_done:"تنفيذ بند خطة",plan_submit:"إرسال خطة للاعتماد",plan_approve:"اعتماد خطة",plan_unapprove:"إلغاء اعتماد/إرجاع خطة",plan_copy_prev:"نسخ خطة سابقة",plan_import:"استيراد خطة",plan_export:"تصدير خطة",notification_email:"إشعار إيميل",password_reset_sent:"إرسال رابط استعادة",password_changed:"تغيير كلمة المرور",export_excel:"تصدير Excel",backup_json:"نسخة احتياطية",reference_update:"تعديل سجل أساسي",reference_delete:"حذف سجل أساسي"};
+   credentials_sent:"إرسال بيانات دخول",visit_share:"مشاركة زيارة PDF",plan_item_create:"إضافة بند خطة",plan_item_update:"تعديل بند خطة",plan_item_delete:"حذف بند خطة",plan_item_status:"تغيير حالة بند خطة",plan_item_done:"تنفيذ بند خطة",plan_submit:"إرسال خطة للاعتماد",plan_approve:"اعتماد خطة",plan_unapprove:"إلغاء اعتماد/إرجاع خطة",plan_copy_prev:"نسخ خطة سابقة",plan_import:"استيراد خطة",plan_export:"تصدير خطة",notification_email:"إشعار إيميل",password_reset_sent:"إرسال رابط استعادة",password_changed:"تغيير كلمة المرور",export_excel:"تصدير Excel",backup_json:"نسخة احتياطية",backup_email_sent:"نسخة يومية بالإيميل",backup_email_failed:"فشل النسخة اليومية",reference_update:"تعديل سجل أساسي",reference_delete:"حذف سجل أساسي"};
   $("activityStatus").textContent="آخر "+(data||[]).length+" نشاطًا";
   body.innerHTML=(data||[]).map(a=>{ const p=profilesAll.find(x=>x.id===a.user_id);
     return `<tr><td>${fmtDateTime(a.created_at)}</td><td>${esc(p?displayName(p):"")}</td><td>${esc(names[a.action]||a.action)}</td><td>${esc(JSON.stringify(a.details||{}))}</td></tr>`; }).join("");
@@ -4226,7 +4227,8 @@ async function loadAppConfig(){
       settings:{...DEFAULT_CONFIG.settings,...(data.config.settings||{}),
         thresholds:{...DEFAULT_CONFIG.settings.thresholds,...(data.config.settings?.thresholds||{})},
         features:{...DEFAULT_CONFIG.settings.features,...(data.config.settings?.features||{})},
-        autoEmail:{...DEFAULT_CONFIG.settings.autoEmail,...(data.config.settings?.autoEmail||{})}},
+        autoEmail:{...DEFAULT_CONFIG.settings.autoEmail,...(data.config.settings?.autoEmail||{})},
+        autoBackupEmail:{...DEFAULT_CONFIG.settings.autoBackupEmail,...(data.config.settings?.autoBackupEmail||{})}},
       appearance:{...DEFAULT_CONFIG.appearance,...(data.config.appearance||{}),
         officialHeader:{...((data.config.appearance||{}).officialHeader||{})},
         logos:Array.isArray(data.config.appearance?.logos)?data.config.appearance.logos:[]}};
@@ -4419,8 +4421,29 @@ function renderSettings(){ if(!hasPerm("editConfig")){ $("adminContent").innerHT
   +'<h4>💾 نسخ احتياطي مجدول أسبوعي</h4><p class="muted">تُنشأ لقطة أسبوعية تلقائيًا داخل قاعدة البيانات بعد تشغيل step27 (كل أحد 02:00)، ويمكن إنشاء لقطة الآن أو تنزيل أحدث لقطة.</p>'
   +'<div class="actions" style="justify-content:flex-start"><button type="button" class="secondary" onclick="createBackupSnapshot()">إنشاء لقطة الآن</button>'
   +'<button type="button" class="secondary" onclick="downloadLatestBackup()">تنزيل أحدث لقطة أسبوعية</button></div>'
+  +'<h4>📧 نسخة احتياطية يومية بالإيميل</h4><p class="muted">تُرسل نسخة شاملة قابلة للاستعادة (JSON مرفق) لبريد الأدمن كل 24 ساعة في حال وجود مدخلات أو تحديثات منذ آخر نسخة، ويُستثنى أي يوم لا مدخل ولا تحديث فيه من الإرسال. الفحص مع الجدولة الحالية كل 15 دقيقة، ويحتاج تشغيل step34-daily-backup-email.sql مرة واحدة ونشر الدالة المحدثة.</p>'
+  +'<label><input type="checkbox" id="abeEnabled" '+(st.autoBackupEmail?.enabled!==false?"checked":"")+'> تفعيل النسخة الاحتياطية اليومية بالإيميل</label>'
+  +'<label style="display:block;margin-top:8px">بريد الأدمن المستلم (اتركه فارغًا لبريد الأدمن الرئيسي) <input id="abeTo" dir="rtl" value="'+esc(st.autoBackupEmail?.toEmail||"")+'" style="width:100%;padding:8px"></label>'
+  +'<div class="actions" style="justify-content:flex-start"><button type="button" class="secondary" onclick="sendBackupEmailNow()">📧 إرسال نسخة احتياطية الآن</button></div>'
+  +'<p class="muted" id="abeStatus">جارٍ قراءة حالة آخر نسخة يومية…</p>'
   +'<div class="actions"><button type="button" onclick="saveSettings()">💾 حفظ الإعدادات</button></div></div>';
+  loadBackupEmailStatus();
 }
+async function loadBackupEmailStatus(){ const el=$("abeStatus"); if(!el) return;
+  try{ const {data,error}=await sb.from("backup_email_state").select("*").eq("id",1).maybeSingle();
+    if(error||!data){ el.textContent="حالة النسخة اليومية غير مفعلة بعد: شغّل step34-daily-backup-email.sql مرة واحدة في SQL Editor."; return; }
+    el.textContent=data.last_sent_at
+      ? "آخر نسخة يومية أُرسلت "+fmtDateTime(data.last_sent_at)+(data.last_recipient?" إلى "+data.last_recipient:"")+" — تُرسل التالية بعد 24 ساعة إن وُجدت مدخلات أو تحديثات."
+      : "لم تُرسل نسخة يومية بعد — ستُرسل عند أول فحص مجدول إن وُجدت مدخلات أو تحديثات في آخر 24 ساعة.";
+    if(data.status==="failed"&&data.last_error) el.textContent+=" آخر محاولة فشلت: "+data.last_error;
+  }catch(_){ el.textContent="تعذّرت قراءة حالة النسخة اليومية."; } }
+async function sendBackupEmailNow(){ if(!isAdminUser()){ denyPerm(); return; }
+  if(!confirm("إرسال نسخة احتياطية شاملة الآن لبريد الأدمن؟")) return;
+  try{ toast("⏳ جارٍ إنشاء النسخة الاحتياطية وإرسالها...");
+    const r=await invokeAutoEmail({backup_email:true});
+    toast(r?.backup==="sent"?"أُرسلت النسخة الاحتياطية ✓ إلى "+(r.to||""):"تعذّر إرسال النسخة: "+(r?.error||r?.backup||"رد غير متوقع"),r?.backup!=="sent");
+    loadBackupEmailStatus();
+  }catch(e){ toast("تعذّر إرسال النسخة الاحتياطية: "+e.message,true); } }
 async function saveSettings(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
   APP_CONFIG.settings.graceDays=Math.max(1,Number($("stGrace").value)||5);
   APP_CONFIG.settings.unlockHours=Math.max(1,Number($("stUnlock").value)||24);
@@ -4430,6 +4453,7 @@ async function saveSettings(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
   APP_CONFIG.settings.maintenance=$("stMaint").checked;
   APP_CONFIG.settings.maintenanceMsg=$("stMaintMsg").value.trim();
   APP_CONFIG.settings.autoEmail={enabled:$("aeEnabled").checked,subject:$("aeSubject").value.trim(),body:$("aeBody").value,fromEmail:($("aeFrom")?.value||"").trim()};
+  APP_CONFIG.settings.autoBackupEmail={enabled:$("abeEnabled")?.checked!==false,toEmail:($("abeTo")?.value||"").trim()};
   document.querySelectorAll("[id^=rq_]").forEach(el=>APP_CONFIG.required[el.id.slice(3)]=el.checked);
   await saveAppConfig("تحديث إعدادات النظام");
 }
@@ -4532,6 +4556,11 @@ async function importFullBackup(){ if(!hasPerm("backup")){ denyPerm(); return; }
     if(error){ restoreErr=true; toast("البيانات الأساسية: "+friendlyImportError(error),true); } }
   if(visitInfo.rows.length){ const {error}=await sb.from("visits").upsert(visitInfo.rows);
     if(error){ restoreErr=true; toast("الزيارات: "+friendlyImportError(error),true); } }
+  const extraTables=[["visit_plans","id"],["visit_plan_items","id"],["supervisor_schools","supervisor_id,school_key"],
+    ["supervisor_plan_targets","supervisor_id"],["school_groups","id"]];
+  for(const [t,key] of extraTables){ const rows=Array.isArray(data[t])?data[t]:[];
+    if(rows.length){ const {error}=await sb.from(t).upsert(rows,{onConflict:key});
+      if(error){ restoreErr=true; toast("استعادة "+t+": "+friendlyImportError(error),true); } } }
   logActivity("backup_restore",{visits:visitInfo.rows.length,merged_duplicates:mergedBackup});
   toast(restoreErr?"اكتملت الاستعادة مع أخطاء في بعض الأجزاء":"اكتملت الاستعادة ✓"+(mergedBackup?" ودُمج "+mergedBackup+" مكررًا":""),restoreErr); await loadVisits(); await loadReference(); renderAdmin();
 }
@@ -7566,6 +7595,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-12":["نسخة احتياطية يومية بالإيميل: تُرسل نسخة شاملة قابلة للاستعادة (JSON مرفق بالزيارات والبيانات الأساسية والخطط والربط والإعدادات) لبريد الأدمن كل 24 ساعة في حال وجود مدخلات أو تحديثات منذ آخر نسخة، ويُستثنى أي يوم لا مدخل ولا تحديث فيه من الإرسال، وإرسالات النظام نفسه لا تُحتسب مدخلات. من إعدادات النظام: تفعيل أو تعطيل، تحديد بريد الأدمن المستلم أو تركه لبريد الأدمن الرئيسي، إرسال نسخة الآن، وعرض آخر إرسال. الاستعادة من لوحة الأدمن ← النسخ الاحتياطي باختيار ملف النسخة المرفق، وتشمل الآن الخطط وبنودها وربط المشرفين بالمدارس واستهدافهم ومجموعات المدارس. يحتاج تشغيل step34-daily-backup-email.sql مرة واحدة ونشر الدالة المحدثة."],
  "2026.12.23-11":["وضوح خط الحقول صار بمواصفات عالمية احترافية: خط موحد للحقول والقوائم والأزرار بحجم لا يقل عن 16px في الجوال لمنع تكبير iOS التلقائي، ووزن وتباين وارتفاع سطر واضح، ونص نائب مقروء، وحالة تركيز ظاهرة بإطار واضح، في كل الشاشات والثيمات."],
  "2026.12.23-10":["تعميم الاتجاه من اليمين إلى اليسار على كل الحقول والأيقونات دون استثناء: جميع الحقول والقوائم المنسدلة والأزرار والجداول والنوافذ والقوائم في كل الشاشات صارت RTL بنص ومحاذاة ومؤشر يمينًا، بما فيها البريد وكلمة المرور والهاتف والأرقام والتواريخ، مع بقاء قيم البريد والأرقام والروابط بترتيب حروفها الصحيح دون قلب."],
  "2026.12.23-9":["صار اتجاه حقلي البريد الإلكتروني وكلمة المرور من اليمين إلى اليسار: النص والمحاذاة والمؤشر يمينًا في شاشة الدخول واستعادة وتغيير كلمة المرور وإضافة مشرف، مع بقاء قيمة البريد بترتيب حروفها الصحيح دون قلب."],
