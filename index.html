@@ -659,6 +659,18 @@ th,td{text-align:right}
 ul,ol{dir:rtl;direction:rtl;text-align:right;padding-inline-start:22px}
 dialog,.modal,.modalCard,.dialog,[role=dialog]{direction:rtl;text-align:right}
 label{direction:rtl;text-align:right}
+
+/* وضوح خط الحقول بمواصفات عالمية: حجم ووزن وتباين وارتفاع سطر موحد */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+input,select,textarea,button{font-family:inherit!important;font-size:max(16px,1em)!important;line-height:1.5!important;letter-spacing:0}
+input,select,textarea{font-weight:500;color:var(--text);background-color:var(--input);caret-color:var(--accent)}
+button{font-weight:600}
+select option{font-size:16px;font-weight:500;color:var(--text);background-color:var(--input)}
+::placeholder{color:var(--muted);color:color-mix(in srgb,var(--text) 68%,transparent);opacity:1;font-weight:400}
+input:focus,select:focus,textarea:focus{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+input:disabled,select:disabled,textarea:disabled,button:disabled{opacity:.65}
+@media(max-width:760px){input,select,textarea,button{font-size:max(16px,1em)!important}}
 </style>
 </head>
 <body>
@@ -1116,7 +1128,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-10";
+const APP_VERSION="2026.12.23-11";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -7554,6 +7566,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-11":["وضوح خط الحقول صار بمواصفات عالمية احترافية: خط موحد للحقول والقوائم والأزرار بحجم لا يقل عن 16px في الجوال لمنع تكبير iOS التلقائي، ووزن وتباين وارتفاع سطر واضح، ونص نائب مقروء، وحالة تركيز ظاهرة بإطار واضح، في كل الشاشات والثيمات."],
  "2026.12.23-10":["تعميم الاتجاه من اليمين إلى اليسار على كل الحقول والأيقونات دون استثناء: جميع الحقول والقوائم المنسدلة والأزرار والجداول والنوافذ والقوائم في كل الشاشات صارت RTL بنص ومحاذاة ومؤشر يمينًا، بما فيها البريد وكلمة المرور والهاتف والأرقام والتواريخ، مع بقاء قيم البريد والأرقام والروابط بترتيب حروفها الصحيح دون قلب."],
  "2026.12.23-9":["صار اتجاه حقلي البريد الإلكتروني وكلمة المرور من اليمين إلى اليسار: النص والمحاذاة والمؤشر يمينًا في شاشة الدخول واستعادة وتغيير كلمة المرور وإضافة مشرف، مع بقاء قيمة البريد بترتيب حروفها الصحيح دون قلب."],
  "2026.12.23-8":["منع تكرار البيانات في أكثر من نافذة: كل بيان صار يظهر في موضعه الأساسي فقط، وحُذفت العروض المكررة من لوحة المؤشرات ومركز التميز ولوحة الأدمن وإدارة المشرفين مع روابط انتقال للموضع الأساسي بدل إعادة العرض، دون حذف أي وظيفة. الإشعارات في مركز التميز، وسجل النشاط والتدقيق في سجل النشاط، والحضور في تبويب المتصلون الآن، وحسابات المشرفين وصلاحياتهم في المستخدمون والصلاحيات، والمقارنات وتوزيع التقييمات في لوحة المؤشرات، والرسوم الشهرية والفصلية في مركز التميز، وإنجاز الخطة في خطة الزيارات، والنسخ والاستعادة في لوحة الأدمن."],
