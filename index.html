@@ -728,6 +728,31 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{opacity:.65}
 #formFields button:disabled{cursor:not-allowed;opacity:.55;box-shadow:none;transform:none}
 @media(max-width:760px){#formFields{gap:var(--space-2)}#formFields>details>.row{padding:var(--space-2)}#formFields .dynCard{margin:var(--space-1) 0}}
 @media print{#formFields>details>.row{padding:8px 0}}
+
+/* ===== sticky-section-nav: شريط أقسام لاصق + أقسام متسلسلة متتابعة ===== */
+:root{--mainNavH:0px;--scoreH:0px;--secNavH:64px;--formStickyTop:0px}
+body{overflow-x:clip}
+#scoreBar{top:var(--mainNavH);z-index:55}
+#formFields{display:flex!important;flex-direction:column;gap:16px;align-items:stretch}
+#formFields>details{width:100%;scroll-margin-top:calc(var(--formStickyTop) + var(--secNavH) + 12px)}
+#sectionNav{position:sticky;top:var(--formStickyTop);z-index:54;display:flex;flex-wrap:nowrap;align-items:stretch;gap:8px;margin:0;padding:8px;background:color-mix(in srgb,var(--card) 96%,transparent);backdrop-filter:blur(8px);border:1px solid var(--border);border-radius:16px;box-shadow:0 8px 24px rgba(15,40,70,.16);overflow:hidden}
+#sectionNav .secNavScroll{display:flex;flex-wrap:nowrap;gap:8px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:thin;padding:2px;scroll-padding-inline:8px}
+#sectionNav button{flex:0 0 auto;width:auto;min-height:44px;height:44px;padding:6px 12px;display:inline-flex;align-items:center;justify-content:flex-start;gap:8px;text-align:start;white-space:nowrap;line-height:1.35;border-radius:12px}
+#sectionNav .secNavStep{flex:0 0 auto;background:var(--navy);color:#fff;border:1px solid var(--navy);font-weight:800;justify-content:center}
+#sectionNav .secNavStep:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+#sectionNav .secNavPos{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:64px;padding:6px 8px;border:1px dashed var(--border);border-radius:12px;color:var(--muted);font-size:.82rem;font-weight:700;white-space:nowrap}
+@media(min-width:1250px){#formFields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ #sectionNav{gap:6px;padding:6px;border-radius:14px}
+ #sectionNav .secNavScroll{display:flex;gap:6px;padding:2px}
+ #sectionNav button{min-height:44px;height:44px;padding:6px 9px;font-size:.86rem}
+ #sectionNav .secNavStep{padding-inline:9px}
+ #sectionNav .secNavStep .secNavStepLbl{display:none}
+ #sectionNav .secNavPos{display:none}
+ #formFields{gap:12px}
+}
+@media(max-height:500px) and (orientation:landscape){#sectionNav{top:0}}
+@media print{#sectionNav{display:none!important}#formFields{display:block!important}}
 </style>
 </head>
 <body>
@@ -1185,7 +1210,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-15";
+const APP_VERSION="2026.12.23-16";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1407,18 +1432,58 @@ function comboHtml(id,kind,placeholder){
    +`<span class="comboList hidden no-print" id="${kind}ComboList" role="listbox"></span></span>`
    +`<span class="refHint no-print" id="${kind}RefHint" aria-live="polite"></span>`;
 }
+function sectionNavKeys(){
+  return [...document.querySelectorAll("#sectionNav [data-goto-sec]")].map(b=>String(b.dataset.gotoSec));
+}
+function gotoSection(key){
+  const det=$("sec_"+key);
+  if(!det) return;
+  det.open=true; setActiveSectionNav(key);
+  det.scrollIntoView({behavior:document.documentElement.classList.contains("rm")?"auto":"smooth",block:"start"});
+}
+function stepSection(dir){
+  const keys=sectionNavKeys();
+  const cur=document.querySelector("#sectionNav [data-goto-sec].navActive");
+  const i=keys.indexOf(cur?String(cur.dataset.gotoSec):keys[0]);
+  const j=Math.min(keys.length-1,Math.max(0,(i<0?0:i)+dir));
+  if(keys[j]!==undefined) gotoSection(keys[j]);
+}
+function updateFormStickyOffset(){
+  const nav=$("mainNav"),score=$("scoreBar"),sec=$("sectionNav");
+  const stickyH=el=>{ if(!el||el.offsetParent===null&&getComputedStyle(el).position!=="sticky") return 0;
+    return getComputedStyle(el).position==="sticky"?Math.round(el.getBoundingClientRect().height):0; };
+  const mainH=stickyH(nav),scoreH=stickyH(score);
+  const root=document.documentElement.style;
+  root.setProperty("--mainNavH",mainH+"px");
+  root.setProperty("--scoreH",scoreH+"px");
+  root.setProperty("--formStickyTop",(mainH+scoreH)+"px");
+  if(sec) root.setProperty("--secNavH",Math.round(sec.getBoundingClientRect().height)+"px");
+}
+window.addEventListener("resize",()=>requestAnimationFrame(updateFormStickyOffset));
+window.addEventListener("orientationchange",()=>setTimeout(updateFormStickyOffset,80));
 function setActiveSectionNav(key){
-  document.querySelectorAll("#sectionNav button").forEach(b=>{
+  const keys=sectionNavKeys(),idx=keys.indexOf(String(key));
+  document.querySelectorAll("#sectionNav [data-goto-sec]").forEach(b=>{
     const on=String(b.dataset.gotoSec)===String(key);
     b.classList.toggle("navActive",on); b.setAttribute("aria-current",on?"true":"false");
+    if(on) b.scrollIntoView({behavior:"auto",block:"nearest",inline:"nearest"});
   });
+  const prev=$("secNavPrev"),next=$("secNavNext"),pos=$("secNavPos");
+  if(prev) prev.disabled=idx<=0;
+  if(next) next.disabled=idx<0||idx>=keys.length-1;
+  if(pos&&idx>=0) pos.textContent="القسم "+(idx+1)+" من "+keys.length;
 }
 function buildForm(){
   const t=currentVisitType==="school"?"استمارة زيارة مدرسية — مدرسة خاصة":"استمارة زيارة أخصائي الأنظمة المدرسية";
   if($("formTitle")) $("formTitle").textContent="📋 "+t; document.title=t;
-  let html = `<nav id="sectionNav" class="no-print" aria-label="التنقل السريع بين أقسام الاستمارة">`
-    + SECTIONS.map((sec,si)=>`<button type="button" data-goto-sec="${si}" aria-current="${si===0?"true":"false"}" class="${si===0?"navActive":""}"><span class="secNavNum" aria-hidden="true">${si+1}</span><span>${esc(sec[0])}</span></button>`).join("")
-    + `<button type="button" data-goto-sec="recs" aria-current="false"><span class="secNavNum" aria-hidden="true">${SECTIONS.length+1}</span><span>خطة المتابعة</span></button><button type="button" data-goto-sec="sig" aria-current="false"><span class="secNavNum" aria-hidden="true">${SECTIONS.length+2}</span><span>التوقيعات</span></button></nav>`;
+  const extraSecs=[["recs","خطة المتابعة"],["final","التوصية الختامية والمتابعة"],["attach","مرفقات الشواهد"],["sig","التوقيعات"]];
+  let html = `<nav id="sectionNav" class="no-print" aria-label="التنقل المتسلسل بين أقسام الاستمارة">`
+    + `<button type="button" id="secNavPrev" class="secNavStep" onclick="stepSection(-1)" aria-label="القسم السابق" disabled><span aria-hidden="true">›</span><span class="secNavStepLbl">السابق</span></button>`
+    + `<div class="secNavScroll" role="list">`
+    + SECTIONS.map((sec,si)=>`<button type="button" role="listitem" data-goto-sec="${si}" aria-current="${si===0?"true":"false"}" class="${si===0?"navActive":""}"><span class="secNavNum" aria-hidden="true">${si+1}</span><span>${esc(sec[0])}</span></button>`).join("")
+    + extraSecs.map(([k,l],xi)=>`<button type="button" role="listitem" data-goto-sec="${k}" aria-current="false"><span class="secNavNum" aria-hidden="true">${SECTIONS.length+xi+1}</span><span>${l}</span></button>`).join("")
+    + `</div><span id="secNavPos" class="secNavPos" aria-live="polite">القسم 1 من ${SECTIONS.length+extraSecs.length}</span>`
+    + `<button type="button" id="secNavNext" class="secNavStep" onclick="stepSection(1)" aria-label="القسم التالي"><span class="secNavStepLbl">التالي</span><span aria-hidden="true">‹</span></button></nav>`;
   SECTIONS.forEach((sec,si)=>{
     html += `<details open data-sec="${si}" id="sec_${si}"><summary data-base="${esc(sec[0])}"><span class="secNum" aria-hidden="true">${si+1}</span><span class="secTitle">${esc(sec[0])}</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير هذا القسم فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports(${si})">🖨️ تقرير القسم</button></summary>`;
     if(si===3&&currentVisitType!=="school"){
@@ -1441,17 +1506,17 @@ function buildForm(){
     <div id="recRows"></div>
     <div class="actions no-print" style="justify-content:flex-start;padding-inline:14px"><button type="button" class="secondary" onclick="addRec()">➕ إضافة توصية</button></div>
     </details>
-  <details open><summary><span class="secTitle">التوصية الختامية والمتابعة</span></summary>
+  <details open id="sec_final"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+2}</span><span class="secTitle">التوصية الختامية والمتابعة</span></summary>
     <div class="row"><label for="finalRecommendation">التوصية الختامية</label>
     <select id="finalRecommendation"><option value="">— اختر —</option><option>متابعة عادية</option><option>زيارة متابعة قريبة</option><option>دعم وتدريب</option><option>تصعيد للإدارة</option></select></div>
     <div class="row"><label for="nextVisitDate">تاريخ الزيارة القادمة المقترح</label><input id="nextVisitDate" type="date"></div>
     </details>
-  <details open><summary><span class="secTitle">مرفقات الشواهد (صور/ملفات)</span></summary>
+  <details open id="sec_attach"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+3}</span><span class="secTitle">مرفقات الشواهد (صور/ملفات)</span></summary>
     <div class="row no-print"><label for="attachInput">إرفاق صورة أو ملف شاهد (حتى 10MB: صور أو PDF)</label>
     <input id="attachInput" type="file" multiple accept="image/*,.pdf"></div>
     <div id="attachList"></div>
     </details>
-  <details open id="sec_sig"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+2}</span><span class="secTitle">التوقيعات</span></summary>
+  <details open id="sec_sig"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+4}</span><span class="secTitle">التوقيعات</span></summary>
     <div class="sigRow"><label>توقيع المشرف القائم بالزيارة</label><input id="sig1name" placeholder="الاسم"><input id="sig1date" type="date">
     <canvas id="sigCanvas1" class="sig" width="600" height="180"></canvas>
     <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button></div>
@@ -1463,10 +1528,11 @@ function buildForm(){
   if("IntersectionObserver" in window){
     window.__secNavObserver=new IntersectionObserver(entries=>{
       entries.forEach(en=>{ if(en.isIntersecting) setActiveSectionNav(en.target.id.replace("sec_","")); });
-    },{rootMargin:"-25% 0px -65% 0px"});
+    },{rootMargin:"-30% 0px -60% 0px"});
     document.querySelectorAll("#formFields>details[id^='sec_']").forEach(d=>window.__secNavObserver.observe(d));
   }
   openComboKind=null; renderReferenceHints();
+  requestAnimationFrame(()=>{ updateFormStickyOffset(); setActiveSectionNav("0"); });
   renderSecondments(); renderAwareness(); SECTIONS.forEach((_,si)=>renderEvidence(si)); syncSegs();
 }
 
@@ -1728,8 +1794,7 @@ document.addEventListener("click",e=>{
     el.value=String(Math.max(0,(parseFloat(el.value)||0)+Number(step.dataset.step)));
     el.dispatchEvent(new Event("input",{bubbles:true})); recalc(); return; }
   const goto=e.target.closest?.("[data-goto-sec]");
-  if(goto){ const det=$("sec_"+goto.dataset.gotoSec);
-    if(det){ det.open=true; setActiveSectionNav(goto.dataset.gotoSec); det.scrollIntoView({behavior:"smooth",block:"start"}); } return; }
+  if(goto){ gotoSection(goto.dataset.gotoSec); return; }
   const typeBtn=e.target.closest?.("[data-sec-type-btn]");
   if(typeBtn){ const card=typeBtn.closest("[data-sec-card]");
     card.dataset.secType=typeBtn.dataset.secTypeBtn;
@@ -2686,6 +2751,7 @@ function applyForm(data){
 function setReadOnly(ro){ readOnly=ro;
   document.querySelectorAll("#formFields input,#formFields select,#formFields textarea,#formFields button").forEach(el=>el.disabled=ro);
   document.querySelectorAll("#formFields .secPrintBtn,#sectionNav button").forEach(el=>el.disabled=false);
+  { const cur=document.querySelector("#sectionNav [data-goto-sec].navActive"); if(cur) setActiveSectionNav(cur.dataset.gotoSec); }
   document.querySelectorAll("#formFields canvas").forEach(c=>c.style.pointerEvents=ro?"none":"auto");
   $("saveBtn").disabled=ro; $("saveBtn").textContent=ro?"🔒 مقفلة (قراءة فقط)":"💾 حفظ الزيارة";
   $("attachInput").disabled=ro;
@@ -7669,6 +7735,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-16":["تثبيت شريط تنقل أقسام الاستمارة أعلى الشاشة أثناء التعبئة فلا يختفي مع التمرير: شريط لاصق مدمج في سطر واحد قابل للتمرير أفقيًا مع تمييز القسم الحالي تلقائيًا وعدّاد موضع وأزرار السابق/التالي للتنقل المتسلسل. وصارت أقسام الاستمارة متسلسلة بشكل متتابع في عمود واحد 1 ثم 2 ثم 3 بترتيب RTL دون تجاور أو قفز، شاملة خطة المتابعة والتوصية الختامية والمرفقات والتوقيعات مرقّمة بالتتابع، مع تجاوب جوال لا يحجب الحقول."],
  "2026.12.23-15":["مراعاة أسس التصميم العالمية في تصميم الاستمارة كلها: تسلسل بصري واضح للعناوين والحقول والتلميحات، شبكة مسافات 8px موحدة، تباين WCAG AA للنصوص والتلميحات، أهداف لمس لا تقل عن 44px لكل الأزرار والحقول، حالات تركيز وخطأ وتعطيل واضحة لا تعتمد على اللون وحده، اتساق المكونات، وتقليل الحمل المعرفي بمسافات منتظمة بين الأقسام والحقول."],
  "2026.12.23-14":["ترتيب أقسام استمارة الزيارة بطريقة احترافية عالمية من اليمين إلى اليسار: تنقل أقسام مرقّم واضح غير مقصوص يلتف على الشاشة مع تمييز القسم الحالي أثناء التمرير، بطاقات أقسام متناسقة الأبعاد والمسافات بعناوين مرقّمة وشارات موحدة للنتيجة ونسبة الاكتمال والتنبيهات، طي وفتح سلس بسهم واضح، وعمودان متساويان في الشاشات الواسعة وعمود واحد في الجوال دون كسر الحقول أو الطباعة."],
  "2026.12.23-13":["إصلاح عاجل لتعطل بعض الأيقونات وتبويب خريطة المدارس في مركز التميز (رسالة planItems is not defined): كان ربط زر محذوف من الواجهة يوقف تنفيذ السكربت الرئيسي قبل تعريف متغيرات الخطة والنشاط وربط بقية أزرار التنقل، فلا تستجيب بعض الأيقونات. أُزيل الربط الميت وحُصّنت تبويبات مركز التميز كلها ضد أي متغير غير معرّف، وفُحصت التبويبات التسعة والتنقل الرئيسي وتبويبات لوحة الأدمن بمحاكاة نقر فعلية."],
