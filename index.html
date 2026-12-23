@@ -404,7 +404,7 @@ html[data-theme="dark"] #loginLogos .mOnDarkLogin{display:block}
 @media print{#mainNav{display:none!important}}
 
 /* ===== logo-direction-fix: اتجاه الشعار واسم كامل على الجوال ===== */
-.ministryLogo,.printHeader{direction:ltr}
+.ministryLogo,.printHeader{direction:rtl}
 .ministryLogo img,.printHeader img{transform:none}
 @media(max-width:760px){
  header .hdrIn{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"logo tools" "title title";row-gap:6px}
@@ -569,7 +569,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 .barLogos,.printHeader,.ministryBar,#siteLogos,#loginLogos{direction:rtl!important}
 .barLogos{display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:center;width:100%;box-sizing:border-box}
 .barLogoR{order:1!important;margin-left:auto!important;margin-right:0!important;justify-content:flex-start!important;text-align:right!important}
-.barLogoL{order:2!important;margin-right:auto!important;margin-left:0!important;justify-content:flex-end!important;text-align:left!important}
+.barLogoL{order:2!important;margin-right:auto!important;margin-left:0!important;justify-content:flex-end!important;text-align:right!important}
 .printHeader{text-align:right!important}
 @media print{
  .printHeader{direction:rtl!important;text-align:right!important}
@@ -647,6 +647,18 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
  #mainNav .navScroll button .ic,#adminTabs button .ic{width:19px;height:19px;flex-basis:19px}
  #mainNav .navScroll button .ic svg,#adminTabs button .ic svg{width:19px;height:19px}
 }
+
+/* RTL شامل دون استثناء: كل الحقول والقوائم والأزرار والأيقونات والجداول والنوافذ من اليمين لليسار */
+html,body{direction:rtl}
+input,select,textarea{direction:rtl!important;text-align:right!important;unicode-bidi:plaintext}
+input[type=checkbox],input[type=radio],input[type=color],input[type=file]{text-align:right}
+button,.btn,a.btn{dir:rtl;direction:rtl}
+button svg,.btn svg{order:-1}
+table{direction:rtl}
+th,td{text-align:right}
+ul,ol{dir:rtl;direction:rtl;text-align:right;padding-inline-start:22px}
+dialog,.modal,.modalCard,.dialog,[role=dialog]{direction:rtl;text-align:right}
+label{direction:rtl;text-align:right}
 </style>
 </head>
 <body>
@@ -806,7 +818,7 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <form id="addSupervisorForm">
 <div class="row" style="border-top:none;padding-inline:0"><label for="supName">الاسم الكامل</label><input id="supName" type="text" required autocomplete="off"></div>
 <div class="row" style="padding-inline:0"><label for="supEmail">البريد الإلكتروني</label><input id="supEmail" type="email" required autocomplete="off" dir="rtl"></div>
-<div class="row" style="padding-inline:0"><label for="supPhone">رقم هاتف المشرف (واتساب) — اختياري، بصيغة دولية</label><input id="supPhone" type="tel" autocomplete="off" dir="ltr" placeholder="9689xxxxxxx"></div>
+<div class="row" style="padding-inline:0"><label for="supPhone">رقم هاتف المشرف (واتساب) — اختياري، بصيغة دولية</label><input id="supPhone" type="tel" autocomplete="off" dir="rtl" placeholder="9689xxxxxxx"></div>
 <div class="row" style="padding-inline:0"><label for="supPassword">كلمة مرور مؤقتة (6 أحرف على الأقل)</label><input id="supPassword" type="text" required minlength="6" autocomplete="off" dir="rtl"></div>
 <div class="actions" style="justify-content:flex-start"><button type="submit" id="addSupervisorBtn">➕ إضافة المشرف وتفعيله</button></div>
 <p id="supervisorStatus" class="muted"></p>
@@ -1104,7 +1116,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-9";
+const APP_VERSION="2026.12.23-10";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1343,7 +1355,7 @@ function buildForm(){
     const order=si===1?[3,4,0,1,2].filter(i=>sec[1][i]):sec[1].map((_,i)=>i);
     order.forEach(ii=>{ const it=sec[1][ii]; if(it[2]?.disabled) return; html += fieldHtml(si,ii,it[0],it[1]);
       if(si===2&&ii===0&&currentVisitType!=="school") html += `<div class="row field-wide hidden" id="profileHintRow"><span class="profileHint" id="profileHint"></span></div>`
-        +`<div class="row field-short"><label for="specialistEmail">البريد الإلكتروني للأخصائي (اختياري، لإرسال نتيجة الزيارة)</label><input id="specialistEmail" type="email" dir="ltr" placeholder="specialist@example.com"></div>`
+        +`<div class="row field-short"><label for="specialistEmail">البريد الإلكتروني للأخصائي (اختياري، لإرسال نتيجة الزيارة)</label><input id="specialistEmail" type="email" dir="rtl" placeholder="specialist@example.com"></div>`
         +`<div class="row field-short"><label for="specialistPhone">هاتف الأخصائي</label>${comboHtml("specialistPhone","phone","اكتب هاتف الأخصائي للفرز والتعبئة الفورية")}</div>`; });
     }
     if(sec[1].some(it=>it[1]==="duty"||it[1]==="check")) html += `<div class="row field-wide"><label>الأدلة والشواهد — ${esc(sec[0])} <span class="fieldHint">أضف كل شاهد كشريحة مستقلة</span></label><div style="flex:1 1 100%"><div id="evidenceBox_${si}"></div></div><textarea id="evidence_${si}" data-evidence="${si}" class="hidden" aria-hidden="true" tabindex="-1"></textarea></div>`;
@@ -2334,7 +2346,7 @@ async function loadSupervisors(){
     const stateTxt=pr.is_active?"✅ نشط":"⛔ موقوف/غير مفعّل";
     const toggleBtn=self?"":`<button type="button" class="ghost" data-act="toggle" data-id="${pr.id}">${pr.is_active?"إيقاف":"تفعيل"}</button>`;
     const roleBtn=self?"":`<button type="button" class="ghost" data-act="role" data-id="${pr.id}">${pr.role==="admin"?"تخفيض لمشرف":"ترقية لمدير"}</button>`;
-    return `<tr><td><span class="nameCell"><b>${esc(displayName(pr))}${self?" (أنت)":""}</b><span class="roleSub">${esc(roleLabel(pr))}</span></span></td><td dir="ltr" style="text-align:left">${esc(pr.email)}</td><td>${roleTxt}</td><td>${stateTxt}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap">${toggleBtn}${roleBtn}</div></td></tr>`;
+    return `<tr><td><span class="nameCell"><b>${esc(displayName(pr))}${self?" (أنت)":""}</b><span class="roleSub">${esc(roleLabel(pr))}</span></span></td><td dir="rtl" style="text-align:right;unicode-bidi:plaintext">${esc(pr.email)}</td><td>${roleTxt}</td><td>${stateTxt}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap">${toggleBtn}${roleBtn}</div></td></tr>`;
   }).join("");
   $("supervisorsBody").querySelectorAll("button[data-act]").forEach(btn=>{
     btn.onclick=()=>supervisorAction(btn.dataset.act,btn.dataset.id);
@@ -2816,7 +2828,7 @@ function visitReportHtml(v,filter){
       +meta.map(([k,x])=>'<tr style="page-break-inside:avoid;break-inside:avoid"><td style="border:1px solid #ccc;padding:5px 8px;background:#eef4f8;font-weight:700;width:32%">'+esc(k)+'</td><td style="border:1px solid #ccc;padding:5px 8px">'+esc(x)+'</td></tr>').join("")+'</table>';
   }
   const qrImg=visitQrDataUrl(v);
-  if(qrImg) h+='<div style="text-align:left;margin:4px 0"><img src="'+qrImg+'" alt="QR" style="width:92px;height:92px"><div style="font-size:11px;color:#444">امسح الرمز لفتح الزيارة في النظام</div></div>';
+  if(qrImg) h+='<div style="text-align:right;margin:4px 0"><img src="'+qrImg+'" alt="QR" style="width:92px;height:92px"><div style="font-size:11px;color:#444">امسح الرمز لفتح الزيارة في النظام</div></div>';
   h+='<div style="text-align:center;background:#eef4f8;border:1px solid #c9d8e2;border-radius:8px;padding:8px;margin:10px 0;font-weight:700">النقاط: '+esc(v.total_score??"")+' — النسبة: '+esc(v.percentage??"")+'% — التقييم: '+esc(v.rating||"")+'</div>';
   vsecs.forEach((sec,si)=>{
     if(filter&&!filter.has(si)) return;
@@ -4386,7 +4398,7 @@ function renderSettings(){ if(!hasPerm("editConfig")){ $("adminContent").innerHT
   +'<p class="muted">يُحفظ PDF عند كل حفظ/تعديل داخل السماحية، ويرسله الخادم المجدول بعد القفل (انتهاء السماحية أو الاعتماد، وبعد أي فتح استثنائي). يحتاج إعداد Resend وEdge Function وملف step18 مرة واحدة — انظر دليل الإعداد في المستودع supabase/AUTO_EMAIL_SETUP.md. المتغيرات في النص: {specialist} {school} {date} {supervisor} {rating} {percentage}</p>'
   +'<label><input type="checkbox" id="aeEnabled" '+(st.autoEmail?.enabled?"checked":"")+'> تفعيل الإرسال الآلي</label>'
   +'<label style="display:block;margin-top:8px">عنوان الرسالة <input id="aeSubject" value="'+esc(st.autoEmail?.subject||"")+'" style="width:100%;padding:8px"></label>'
-  +'<label style="display:block;margin-top:8px">بريد المرسل بعد توثيق نطاق Resend (اختياري؛ مثال: reports@your-domain.om — اتركه فارغًا للمرسل التجريبي) <input id="aeFrom" dir="ltr" value="'+esc(st.autoEmail?.fromEmail||"")+'" style="width:100%;padding:8px"></label>'
+  +'<label style="display:block;margin-top:8px">بريد المرسل بعد توثيق نطاق Resend (اختياري؛ مثال: reports@your-domain.om — اتركه فارغًا للمرسل التجريبي) <input id="aeFrom" dir="rtl" value="'+esc(st.autoEmail?.fromEmail||"")+'" style="width:100%;padding:8px"></label>'
   +'<p class="muted">توثيق النطاق يحتاج نطاقك الخاص: أضفه في Resend ← Domains، وأنشئ سجلات DNS التي يعرضها، ثم اكتب بريد المرسل هنا واحفظ. الدليل الكامل في ملف resend-domain-guide.md بالمستودع.</p>'
   +'<label style="display:block;margin-top:8px">نص الرسالة <textarea id="aeBody" rows="6" style="width:100%;padding:8px">'+esc(st.autoEmail?.body||"")+'</textarea></label>'
   +'<div class="actions" style="justify-content:flex-start"><button type="button" class="secondary" onclick="testAutoEmail()">📧 إرسال بريد اختبار</button>'
@@ -6553,7 +6565,7 @@ function presenceCardsHtml(){
   return sorted.map(pr=>'<div class="card" style="margin-bottom:10px"><div class="toolbar">'
       +'<span class="nameCell"><b>'+esc(displayName(pr))+(pr.id===currentUser.id?" (أنت)":"")+'</b>'
       +'<span class="roleSub">'+esc(roleLabel(pr))+'</span></span>'
-      +'<span class="muted" dir="ltr">'+esc(pr.email)+'</span>'
+      +'<span class="muted" dir="rtl" style="unicode-bidi:plaintext">'+esc(pr.email)+'</span>'
       +"<span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span></div>"
       +'<div class="presenceBox" data-presence-for="'+pr.id+'">'+presenceHtml(pr.id)+"</div></div>").join(""); }
 function schedulePaintPresence(){ if(presencePaintTimer) return;
@@ -6698,11 +6710,11 @@ async function renderUsers(){ loadPresence(); if(!hasPerm("manageUsers")){ $("ad
       const p=userPerms(pr);
       const main=isMainAdmin(pr),lockedMain=main&&!self;
       return '<div class="card" style="margin-bottom:10px"><div class="toolbar"><span class="nameCell"><b>'+esc(displayName(pr))+(self?" (أنت)":"")+(main?' <span class="badge">👑 الأدمن الرئيسي</span>':"")+'</b><span class="roleSub">'+esc(roleLabel(pr))+'</span></span>'
-      +'<span class="muted" dir="ltr">'+esc(pr.email)+"</span><span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span>"
+      +'<span class="muted" dir="rtl" style="unicode-bidi:plaintext">'+esc(pr.email)+"</span><span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span>"
       +"</div>"
       +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
       +'<input id="u_name_'+pr.id+'" value="'+esc(pr.full_name||"")+'" placeholder="الاسم الكامل (يظهر بدل الإيميل)" style="padding:7px">'
-      +'<input id="u_phone_'+pr.id+'" value="'+esc(pr.phone||"")+'" placeholder="الهاتف" dir="ltr" style="padding:7px">'
+      +'<input id="u_phone_'+pr.id+'" value="'+esc(pr.phone||"")+'" placeholder="الهاتف" dir="rtl" style="padding:7px">'
       +'<select id="u_role_'+pr.id+'"'+(self?" disabled":"")+">"+["supervisor","senior","admin"].map(r=>'<option value="'+r+'"'+(pr.role===r?" selected":"")+">"+roleName(r)+"</option>").join("")+"</select>"
       +'<select id="u_lead_'+pr.id+'"><option value="">— بلا مشرف أول —</option>'
       +seniors.filter(s=>s.id!==pr.id).map(s=>'<option value="'+s.id+'"'+(pr.team_lead_id===s.id?" selected":"")+">"+esc(displayName(s))+"</option>").join("")+"</select>"
@@ -7542,6 +7554,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-10":["تعميم الاتجاه من اليمين إلى اليسار على كل الحقول والأيقونات دون استثناء: جميع الحقول والقوائم المنسدلة والأزرار والجداول والنوافذ والقوائم في كل الشاشات صارت RTL بنص ومحاذاة ومؤشر يمينًا، بما فيها البريد وكلمة المرور والهاتف والأرقام والتواريخ، مع بقاء قيم البريد والأرقام والروابط بترتيب حروفها الصحيح دون قلب."],
  "2026.12.23-9":["صار اتجاه حقلي البريد الإلكتروني وكلمة المرور من اليمين إلى اليسار: النص والمحاذاة والمؤشر يمينًا في شاشة الدخول واستعادة وتغيير كلمة المرور وإضافة مشرف، مع بقاء قيمة البريد بترتيب حروفها الصحيح دون قلب."],
  "2026.12.23-8":["منع تكرار البيانات في أكثر من نافذة: كل بيان صار يظهر في موضعه الأساسي فقط، وحُذفت العروض المكررة من لوحة المؤشرات ومركز التميز ولوحة الأدمن وإدارة المشرفين مع روابط انتقال للموضع الأساسي بدل إعادة العرض، دون حذف أي وظيفة. الإشعارات في مركز التميز، وسجل النشاط والتدقيق في سجل النشاط، والحضور في تبويب المتصلون الآن، وحسابات المشرفين وصلاحياتهم في المستخدمون والصلاحيات، والمقارنات وتوزيع التقييمات في لوحة المؤشرات، والرسوم الشهرية والفصلية في مركز التميز، وإنجاز الخطة في خطة الزيارات، والنسخ والاستعادة في لوحة الأدمن."],
  "2026.12.23-7":["إعادة ترتيب الأيقونات بشكل احترافي مماثل للمواقع العالمية الحديثة مع الحفاظ على النسق من اليمين إلى اليسار: أيقونات SVG موحدة الحجم والموضع في التنقل الرئيسي وتبويبات لوحة الأدمن بدل الإيموجي المتبقي، ترتيب منطقي يبدأ بلوحة المؤشرات وسجل الزيارات والخطة ثم زيارة جديدة، أبعاد أزرار متناسقة وحالة نشطة واضحة وشارات غير مقصوصة وتجاوب جوال دون كسر الأبعاد."],
