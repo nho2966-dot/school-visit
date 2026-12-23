@@ -1,7 +1,7 @@
-const CACHE = "supervisor-form-v66";
+const CACHE = "supervisor-form-v67";
 const CORE = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(CORE.map(u => c.add(u)))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
@@ -23,7 +23,8 @@ self.addEventListener("fetch", e => {
   }
   if (url.origin !== self.location.origin) return;
   // صفحات النظام: الشبكة أولًا لضمان أحدث إصدار، والكاش بديل عند انقطاع الاتصال
-  e.respondWith(fetch(e.request).then(r => {
+  const isNav = e.request.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
+  e.respondWith(fetch(e.request, isNav ? { cache: "reload" } : undefined).then(r => {
     const copy = r.clone();
     caches.open(CACHE).then(c => c.put(e.request, copy));
     return r;
