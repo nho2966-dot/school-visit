@@ -1086,7 +1086,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-5";
+const APP_VERSION="2026.12.23-6";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -6516,7 +6516,10 @@ async function approveAllBulkPlans(){
 
 /* ================= حضور المستخدمين: متصل الآن / آخر دخول / آخر نشاط ================= */
 let presenceMap={}, presenceReady=null, presenceError=null, presenceTimer=null, presenceRefreshTimer=null, lastActivityTouch=0;
-const PRESENCE_ONLINE_MS=120000; /* نبض كل 45 ثانية؛ متصل إن آخر ظهور خلال دقيقتين */
+let presenceChannel=null, presenceLive=false, presenceStopped=true, presenceReconnectTimer=null,
+    presencePaintTimer=null, presenceLoadInFlight=false, presenceLastLoad=0, presenceListenersBound=false;
+const PRESENCE_ONLINE_MS=75000; /* نبض كل 20 ثانية؛ متصل إن آخر ظهور خلال 75 ثانية */
+const PRESENCE_HEARTBEAT_MS=20000, PRESENCE_POLL_MS=10000; /* بديل تلقائي عند تعذر Realtime */
 function relTimeAr(iso){ if(!iso) return "—"; const ms=Date.now()-new Date(iso).getTime();
   if(!(ms>=0)) return fmtDateTime(iso);
   const m=Math.floor(ms/60000);
@@ -6531,9 +6534,9 @@ function presenceErrorKind(err){ const code=String(err?.code||""), msg=String(er
   if(code==="42P01"||code==="PGRST205"||/does not exist|not find the table|schema cache/i.test(msg)) return "missing";
   return "other"; }
 function presenceErrorHtml(){ const kind=presenceError?presenceErrorKind(presenceError):"missing";
-  if(kind==="permission") return '<span class="muted">جدول الحضور موجود لكن صلاحية قراءته ناقصة في قاعدة البيانات: شغّل ملف step32-presence-grant.sql مرة واحدة في SQL Editor ثم اضغط «تحديث الآن».</span>';
-  if(kind==="missing") return '<span class="muted">حالة الاتصال غير مفعلة بعد: شغّل ملف step31-presence.sql مرة واحدة في SQL Editor ثم اضغط «تحديث الآن».</span>';
-  return '<span class="muted">تعذّر تحميل حالة الاتصال حاليًا ('+esc(String(presenceError?.message||presenceError||"خطأ غير معروف"))+') — اضغط «تحديث الآن» لإعادة الفحص.</span>'; }
+  if(kind==="permission") return '<span class="muted">جدول الحضور موجود لكن صلاحية قراءته ناقصة في قاعدة البيانات: شغّل ملف step33-presence-realtime.sql مرة واحدة في SQL Editor وسيتحدث تلقائيًا.</span>';
+  if(kind==="missing") return '<span class="muted">حالة الاتصال غير مفعلة بعد: شغّل ملف step33-presence-realtime.sql مرة واحدة في SQL Editor وسيتحدث تلقائيًا.</span>';
+  return '<span class="muted">تعذّر تحميل حالة الاتصال حاليًا ('+esc(String(presenceError?.message||presenceError||"خطأ غير معروف"))+') — تتم إعادة الفحص تلقائيًا.</span>'; }
 function presenceHtml(prId){ const p=presenceMap[prId];
   if(presenceReady===false) return presenceErrorHtml();
   if(!p) return '<span class="presenceDot"></span>غير متصل — لا تسجيل دخول مرصود بعد';
@@ -6550,54 +6553,98 @@ function paintPresence(){
     const online=all.filter(pr=>isOnlineNow(pr.id));
     el.innerHTML="<p><b>"+online.length+"</b> متصل الآن من "+all.length+" حسابًا"
       +(online.length?": "+online.map(pr=>esc(displayName(pr))).join("، "):"")
-      +'</p><p class="muted">يتحدث تلقائيًا كل 30 ثانية؛ يُعد المستخدم متصلًا إن وصل نبض حضوره خلال آخر دقيقتين.</p>'; }); }
+      +'</p><p class="muted">'+(presenceLive
+        ?"🟢 تحديث لحظي عبر Realtime — يظهر الدخول والخروج وآخر نشاط فورًا دون زر تحديث."
+        :"يتحدث تلقائيًا كل 10 ثوانٍ، وتتم إعادة محاولة الاتصال اللحظي Realtime تلقائيًا.")
+      +' يُعد المستخدم متصلًا إن وصل نبض حضوره خلال آخر 75 ثانية.</p>'; });
+  const list=document.getElementById("presenceList");
+  if(list&&presenceReady!==false) list.innerHTML=presenceCardsHtml(); }
+function presenceCardsHtml(){
+  const sorted=[...supervisors].sort((a,b)=>(isOnlineNow(b.id)-isOnlineNow(a.id))
+    ||String(presenceMap[b.id]?.last_seen_at||"").localeCompare(String(presenceMap[a.id]?.last_seen_at||"")));
+  return sorted.map(pr=>'<div class="card" style="margin-bottom:10px"><div class="toolbar">'
+      +'<span class="nameCell"><b>'+esc(displayName(pr))+(pr.id===currentUser.id?" (أنت)":"")+'</b>'
+      +'<span class="roleSub">'+esc(roleLabel(pr))+'</span></span>'
+      +'<span class="muted" dir="ltr">'+esc(pr.email)+'</span>'
+      +"<span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span></div>"
+      +'<div class="presenceBox" data-presence-for="'+pr.id+'">'+presenceHtml(pr.id)+"</div></div>").join(""); }
+function schedulePaintPresence(){ if(presencePaintTimer) return;
+  presencePaintTimer=setTimeout(()=>{ presencePaintTimer=null; paintPresence(); },250); }
 async function loadPresence(){ if(!(typeof hasPerm==="function"&&hasPerm("viewPresence"))) return;
+  if(presenceLoadInFlight) return; presenceLoadInFlight=true;
   /* إعادة محاولة قصيرة: بعد تشغيل SQL قد يتأخر تحديث مخطط PostgREST ثواني */
   for(let attempt=0;attempt<3;attempt++){
     try{ const {data,error}=await sb.from("user_presence").select("*");
       if(error) throw error;
-      presenceReady=true; presenceError=null; presenceMap={}; (data||[]).forEach(r=>presenceMap[r.user_id]=r);
-      paintPresence(); return;
+      presenceReady=true; presenceError=null; presenceLastLoad=Date.now();
+      presenceMap={}; (data||[]).forEach(r=>presenceMap[r.user_id]=r);
+      presenceLoadInFlight=false; paintPresence(); return;
     }catch(err){ presenceReady=false; presenceError=err;
       if(presenceErrorKind(err)==="permission") break; /* المنح الناقص لا يصلحه الانتظار */
       if(attempt<2) await new Promise(r=>setTimeout(r,1200)); } }
-  paintPresence(); }
+  presenceLoadInFlight=false; paintPresence(); }
 async function refreshPresence(){ await touchPresence({p_activity:true}); await renderPresence(); }
 window.refreshPresence=refreshPresence;
 async function touchPresence(opts){ if(!currentUser) return;
   try{ const {error}=await sb.rpc("touch_presence",opts||{});
     if(!error&&presenceReady===null) presenceReady=true; }catch(_){} }
+function subscribePresenceRealtime(){
+  if(presenceStopped||presenceChannel||!(typeof hasPerm==="function"&&hasPerm("viewPresence"))) return;
+  if(!sb||typeof sb.channel!=="function") return;
+  try{
+    presenceChannel=sb.channel("user-presence-live-"+currentUser.id+"-"+Date.now())
+      .on("postgres_changes",{event:"*",schema:"public",table:"user_presence"},payload=>{
+        if(payload.eventType==="DELETE"){ const id=payload.old?.user_id; if(id) delete presenceMap[id]; }
+        else if(payload.new?.user_id) presenceMap[payload.new.user_id]=payload.new;
+        presenceReady=true; presenceError=null; presenceLastLoad=Date.now();
+        schedulePaintPresence(); })
+      .subscribe(status=>{
+        if(status==="SUBSCRIBED"){ presenceLive=true; loadPresence(); }
+        else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
+          presenceLive=false; schedulePaintPresence();
+          const ch=presenceChannel; presenceChannel=null;
+          if(ch&&typeof sb.removeChannel==="function") sb.removeChannel(ch).catch(()=>{});
+          if(!presenceStopped&&!presenceReconnectTimer)
+            presenceReconnectTimer=setTimeout(()=>{ presenceReconnectTimer=null; subscribePresenceRealtime(); },15000);
+        } });
+  }catch(_){ presenceChannel=null; presenceLive=false; } }
 function startPresence(){ if(!currentUser||presenceTimer) return;
+  presenceStopped=false;
   const key="presenceLogin:"+currentUser.id;
   const first=!sessionStorage.getItem(key);
   if(first) sessionStorage.setItem(key,"1");
   touchPresence({p_login:first,p_activity:true});
-  presenceTimer=setInterval(()=>{ if(document.visibilityState==="visible") touchPresence({}); },45000);
-  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") touchPresence({}); });
-  const act=()=>{ const now=Date.now();
-    if(now-lastActivityTouch>60000){ lastActivityTouch=now; touchPresence({p_activity:true}); } };
-  document.addEventListener("click",act,true); document.addEventListener("keydown",act,true);
+  presenceTimer=setInterval(()=>{ if(document.visibilityState==="visible") touchPresence({}); },PRESENCE_HEARTBEAT_MS);
+  if(!presenceListenersBound){ presenceListenersBound=true;
+    document.addEventListener("visibilitychange",()=>{ if(presenceStopped) return;
+      if(document.visibilityState==="visible"){ touchPresence({});
+        if(typeof hasPerm==="function"&&hasPerm("viewPresence")) loadPresence(); } });
+    const act=()=>{ if(presenceStopped) return; const now=Date.now();
+      if(now-lastActivityTouch>30000){ lastActivityTouch=now; touchPresence({p_activity:true}); } };
+    document.addEventListener("click",act,true); document.addEventListener("keydown",act,true); }
   if(typeof hasPerm==="function"&&hasPerm("viewPresence")){
-    loadPresence();
-    presenceRefreshTimer=setInterval(loadPresence,30000); } }
-function stopPresence(){ if(presenceTimer)clearInterval(presenceTimer);
+    loadPresence(); subscribePresenceRealtime();
+    /* لحظي عبر Realtime، وبديل تلقائي كل 10 ثوانٍ عند تعذره،
+       وإعادة رسم دورية لانقضاء حالة الاتصال وتحديث الأوقات النسبية */
+    presenceRefreshTimer=setInterval(()=>{
+      if(presenceLive){ paintPresence();
+        if(Date.now()-presenceLastLoad>60000) loadPresence(); }
+      else loadPresence(); },PRESENCE_POLL_MS); } }
+function stopPresence(){ presenceStopped=true; presenceLive=false;
+  if(presenceTimer)clearInterval(presenceTimer);
   if(presenceRefreshTimer)clearInterval(presenceRefreshTimer);
-  presenceTimer=null; presenceRefreshTimer=null; }
+  if(presenceReconnectTimer)clearTimeout(presenceReconnectTimer);
+  if(presencePaintTimer)clearTimeout(presencePaintTimer);
+  presenceTimer=null; presenceRefreshTimer=null; presenceReconnectTimer=null; presencePaintTimer=null;
+  if(presenceChannel){ const ch=presenceChannel; presenceChannel=null;
+    try{ if(typeof sb.removeChannel==="function") sb.removeChannel(ch).catch(()=>{}); }catch(_){} } }
 async function renderPresence(){ if(!hasPerm("viewPresence")){
     $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية معرفة المتصلين.</p>'; return; }
   if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
     supervisors=data||[]; profilesAll=supervisors; }
-  await loadPresence();
-  const sorted=[...supervisors].sort((a,b)=>(isOnlineNow(b.id)-isOnlineNow(a.id))
-    ||String(presenceMap[b.id]?.last_seen_at||"").localeCompare(String(presenceMap[a.id]?.last_seen_at||"")));
-  $("adminContent").innerHTML='<div class="card"><h3>🟢 المتصلون الآن</h3><div data-presence-summary></div>'
-    +'<button type="button" class="secondary" onclick="refreshPresence()">🔄 تحديث الآن</button></div>'
-    +sorted.map(pr=>'<div class="card" style="margin-bottom:10px"><div class="toolbar">'
-      +'<span class="nameCell"><b>'+esc(displayName(pr))+(pr.id===currentUser.id?" (أنت)":"")+'</b>'
-      +'<span class="roleSub">'+esc(roleLabel(pr))+'</span></span>'
-      +'<span class="muted" dir="ltr">'+esc(pr.email)+'</span>'
-      +"<span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span></div>"
-      +'<div class="presenceBox" data-presence-for="'+pr.id+'">'+presenceHtml(pr.id)+"</div></div>").join("");
+  await loadPresence(); subscribePresenceRealtime();
+  $("adminContent").innerHTML='<div class="card"><h3>🟢 المتصلون الآن</h3><div data-presence-summary></div></div>'
+    +'<div id="presenceList">'+presenceCardsHtml()+"</div>";
   paintPresence(); }
 window.renderPresence=renderPresence;
 
@@ -7502,6 +7549,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-6":["تحديث المتصلين صار لحظيًا وتلقائيًا: اشتراك Supabase Realtime على جدول الحضور يحدّث تبويب المتصلين الآن وشارات الحضور وآخر تسجيل دخول فورًا دون زر تحديث، ونبض الحضور كل 20 ثانية. إن تعذر Realtime يعمل بديل تلقائي كل 10 ثوانٍ مع إعادة محاولة الاشتراك. يحتاج تشغيل step33-presence-realtime.sql مرة واحدة لتفعيل Realtime على جدول الحضور."],
  "2026.12.23-5":["إصلاح تبويب المتصلون الآن: كان يقول إن حالة الاتصال غير مفعلة رغم تشغيل step31 بنجاح، لأن منح قراءة جدول الحضور كان ناقصًا في قاعدة البيانات. صارت الواجهة تميّز سبب الخطأ وتعرضه بدقة، وزر «تحديث الآن» يرسل نبض حضور ويعيد فحص الجدول فعلًا مع إعادة محاولة قصيرة. يحتاج تشغيل step32-presence-grant.sql مرة واحدة لإضافة منح القراءة."],
  "2026.12.23-4":["حضور المستخدمين للأدمن أو من تُمنح له صلاحية معرفة المتصلين: حالة متصل الآن أو غير متصل بنبض حضور كل 45 ثانية، وآخر تسجيل دخول وآخر نشاط وآخر ظهور لكل مستخدم، في تبويب المتصلون الآن بلوحة الأدمن وبطاقات المستخدمين وجدول إدارة المشرفين، بتحديث دوري كل 30 ثانية دون مقاطعة التحرير. يحتاج تشغيل step31-presence.sql مرة واحدة."],
  "2026.12.23-3":["توحيد أبعاد الشعارات بقياسات عالمية متسقة في جميع النوافذ والتقارير: شريط أبيض ثابت الارتفاع وخانة موحدة للشعارين على خط أساس واحد دون مط أو قص، في الموقع وشاشة الدخول والإعدادات، وقياسات A4 بالمليمتر للطباعة والتقارير وPDF، وتجاوب جوال متناسب دون تشويه. وللأدمن صلاحية تغيير الأبعاد اختياريًا من إعدادات الشعارات: ارتفاع الشريط وحجم كل شعار بمعاينة حية وحفظ واستعادة القياسات العالمية الافتراضية، وتسري على الجميع."],
