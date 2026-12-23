@@ -615,6 +615,13 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
  .printHeader .logoRow>div,.ministryBar .logoRow>div{height:14mm!important}
  .printHeader .logoRow img,.ministryBar .logoRow img{max-width:50mm!important;max-height:14mm!important;object-fit:contain!important}
 }
+
+/* ===== presence: حالة الاتصال ===== */
+.presenceDot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9aa7b1;vertical-align:middle;margin-inline-end:5px}
+.presenceDot.on{background:#1a9e54;box-shadow:0 0 0 0 rgba(26,158,84,.55);animation:presencePulse 1.8s infinite}
+@keyframes presencePulse{70%{box-shadow:0 0 0 7px rgba(26,158,84,0)}100%{box-shadow:0 0 0 0 rgba(26,158,84,0)}}
+@media (prefers-reduced-motion:reduce){.presenceDot.on{animation:none}}
+.presenceBox{font-size:.86em;line-height:1.7}
 </style>
 </head>
 <body>
@@ -780,11 +787,12 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p id="supervisorStatus" class="muted"></p>
 </form>
 </div>
+<div class="card" id="presenceCard"><h3>🟢 المتصلون الآن</h3><div data-presence-summary><p class="muted">جارٍ تحميل حالة الاتصال...</p></div></div>
 <div class="card">
 <div class="toolbar"><b>الحسابات المسجلة</b><span style="flex:1"></span><button type="button" id="refreshSupervisorsBtn" class="ghost">تحديث</button></div>
 <p id="supervisorsListStatus" class="muted">جارٍ التحميل...</p>
 <div style="overflow-x:auto"><table id="supervisorsTable" class="hidden">
-<thead><tr><th>الاسم</th><th>البريد</th><th>الهاتف (واتساب)</th><th>الدور</th><th>الحالة</th><th>المشرف الأول</th><th>هدف شهري</th><th>مدارس مسندة</th><th>إجراءات</th></tr></thead>
+<thead><tr><th>الاسم</th><th>البريد</th><th>الهاتف (واتساب)</th><th>الدور</th><th>الحالة</th><th>الاتصال وآخر دخول</th><th>المشرف الأول</th><th>هدف شهري</th><th>مدارس مسندة</th><th>إجراءات</th></tr></thead>
 <tbody id="supervisorsBody"></tbody>
 </table></div>
 </div>
@@ -1078,7 +1086,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-3";
+const APP_VERSION="2026.12.23-4";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2428,11 +2436,11 @@ $("loginForm").addEventListener("submit",async e=>{
   if(error){ $("loginError").textContent="تعذّر الدخول: تأكد من البريد وكلمة المرور."; return; }
   await afterLogin(data.user);
 });
-$("signOutBtn").onclick=async()=>{ await sb.auth.signOut(); afterLogout(); };
+$("signOutBtn").onclick=async()=>{ try{ await sb.rpc("touch_presence",{p_offline:true}); }catch(_){} stopPresence(); await sb.auth.signOut(); afterLogout(); };
 $("navRegistry").onclick=()=>{ show("registryView"); loadVisits(); };
 $("navNew").onclick=newVisit;
 $("navImport").onclick=()=>{ if(!hasPerm("referenceEdit")){ denyPerm(); return; } show("importView"); };
-$("navSupervisors").onclick=()=>{ if(!hasPerm("manageUsers")){ denyPerm(); return; } show("supervisorsView"); loadSupervisors(); };
+$("navSupervisors").onclick=()=>{ if(!(hasPerm("manageUsers")||hasPerm("viewPresence"))){ denyPerm(); return; } show("supervisorsView"); loadSupervisors(); };
 $("refreshSupervisorsBtn").onclick=loadSupervisors;
 $("addSupervisorForm").addEventListener("submit",addSupervisor);
 $("backBtn").onclick=()=>{ show("registryView"); loadVisits(); };
@@ -2476,7 +2484,7 @@ function deadlineInfo(v){
   return {locked:false,mine,warn:ms<86400000,text:"⏳ متبقٍ للتعديل/الحذف: "+(d?d+" يوم و":"")+h+" ساعة و"+mn+" دقيقة"};
 }
 function show(view){
-  const need={importView:"referenceEdit",supervisorsView:"manageUsers",referenceView:"referenceEdit",activityView:"activityLog"};
+  const need={importView:"referenceEdit",referenceView:"referenceEdit",activityView:"activityLog"};
   if(need[view]&&typeof hasPerm==="function"&&!hasPerm(need[view])){ denyPerm(); view="registryView"; }
   if(view==="adminView"&&typeof canAdminPanel==="function"&&!canAdminPanel()){ denyPerm(); view="registryView"; }
   ["registryView","importView","formView","supervisorsView","dashboardView","referenceView","activityView","reportView","adminView","planView"].forEach(v=>{const el=$(v); if(el) el.classList.toggle("hidden",v!==view);}); window.scrollTo({top:0}); }
@@ -3691,7 +3699,8 @@ function renderDashboard(forReport){
 }
 /* ---- إدارة المشرفين الموسعة ---- */
 async function loadSupervisors(){
-  if(!hasPerm("manageUsers")) return;
+  if(!(hasPerm("manageUsers")||hasPerm("viewPresence"))) return;
+  loadPresence();
   $("supervisorsListStatus").textContent="جارٍ التحميل...";
   const {data,error}=await sb.from("profiles").select("*").order("created_at",{ascending:true});
   if(error){ $("supervisorsListStatus").textContent="تعذّر تحميل الحسابات: "+error.message; return; }
@@ -3708,6 +3717,7 @@ async function loadSupervisors(){
      <td><input id="phone_${pr.id}" type="tel" dir="ltr" style="min-width:120px" value="${esc(pr.phone||"")}" placeholder="9689xxxxxxx"></td>
      <td><select id="role_${pr.id}" ${self?"disabled":""}>${["supervisor","senior","admin"].map(r=>`<option value="${r}" ${pr.role===r?"selected":""}>${roleName(r)}</option>`).join("")}</select></td>
      <td>${pr.is_active?"✅ نشط":"⛔ موقوف/غير مفعّل"}</td>
+     <td><div class="presenceBox" data-presence-for="${pr.id}">${presenceHtml(pr.id)}</div></td>
      <td><select id="lead_${pr.id}" ${self?"disabled":""}><option value="">— بلا مشرف أول —</option>
        ${seniors.filter(s=>s.id!==pr.id).map(s=>`<option value="${s.id}" ${pr.team_lead_id===s.id?"selected":""}>${esc(displayName(s))}</option>`).join("")}</select></td>
      <td><input id="target_${pr.id}" type="number" min="0" style="width:64px" value="${pr.monthly_target??""}" placeholder="هدف"></td>
@@ -3718,6 +3728,12 @@ async function loadSupervisors(){
        <button type="button" class="ghost" onclick="sendCredentials('${pr.id}')">📨 بيانات الدخول / استعادة كلمة المرور</button>
      </div></td></tr>`;
   }).join("");
+  if(!hasPerm("manageUsers")){ /* صلاحية الحضور فقط: عرض دون تحرير */
+    const addCard=$("addSupervisorForm")?.closest(".card"); if(addCard)addCard.style.display="none";
+    const unlockCard=$("unlockList")?.closest(".card"); if(unlockCard)unlockCard.style.display="none";
+    document.querySelectorAll("#supervisorsBody input,#supervisorsBody select,#supervisorsBody button")
+      .forEach(el=>{ el.disabled=true; });
+  }
   await loadUnlockRequests();
 }
 async function saveSupervisorRow(id){
@@ -3793,7 +3809,7 @@ async function afterLogin(user){
   $("navAdmin").classList.toggle("hidden",!canAdminPanel());
   $("navImport").classList.toggle("hidden",!hasPerm("referenceEdit"));
   $("navReference").classList.toggle("hidden",!hasPerm("referenceEdit"));
-  $("navSupervisors").classList.toggle("hidden",!hasPerm("manageUsers"));
+  $("navSupervisors").classList.toggle("hidden",!(hasPerm("manageUsers")||hasPerm("viewPresence")));
   $("navActivity").classList.toggle("hidden",!hasPerm("activityLog"));
   $("navNew").classList.toggle("hidden",!hasPerm("createVisit"));
   $("exportExcelBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
@@ -3808,6 +3824,7 @@ async function afterLogin(user){
       if(v) openVisit(v); else toast("الزيارة المطلوبة غير ظاهرة لحسابك أو غير موجودة.",true); } }
   if(isAdmin){ try{ const {data}=await sb.from("unlock_requests").select("*").eq("status","pending"); unlockRequests=data||[]; }catch(_){} renderDashboard(); }
   if(!profile?.must_change_password) maybeShowNameModal();
+  startPresence();
   setTimeout(()=>maybeShowPlanReviewPopup(),600);
 }
 
@@ -4262,7 +4279,7 @@ async function saveAppConfig(note){
   applyConfig(); toast("حُفظت الإعدادات وطُبّقت على الجميع ✓ (إصدار "+CONFIG_VERSION+")");
   return true;
 }
-const ADMIN_TABS=[["schools","🏫 ربط المشرف بالمدارس",["linkSupervisorSchools","importSupervisorSchools"]],["users","👥 المستخدمون والصلاحيات","manageUsers"],
+const ADMIN_TABS=[["presence","🟢 المتصلون الآن","viewPresence"],["schools","🏫 ربط المشرف بالمدارس",["linkSupervisorSchools","importSupervisorSchools"]],["users","👥 المستخدمون والصلاحيات","manageUsers"],
  ["structure","🧩 بنود الاستمارة","editConfig"],["appearance","🎨 المظهر","editConfig"],["settings","⚙️ الإعدادات والإلزامية","editConfig"],
  ["trash","🗑️ سلة المحذوفات","trash"],["reference","🏫 نقل/إيقاف البيانات","referenceEdit"],["backup","💾 النسخ الاحتياطي","backup"],
  ["stats","📈 إحصاءات",null],["activity","🧾 سجل النشاط","activityLog"],["lists","📋 القوائم","editConfig"],["notifications","🔔 الإشعارات",null]];
@@ -4272,7 +4289,7 @@ function renderAdmin(){
   if(!tabs.length){ $("adminTabs").innerHTML=""; $("adminContent").innerHTML='<p class="error">ليست لديك أي صلاحية في لوحة تحكم الأدمن.</p>'; return; }
   if(!tabs.some(([k])=>k===adminTab)) adminTab=tabs[0][0];
   $("adminTabs").innerHTML=tabs.map(([k,l])=>'<button type="button" class="'+(adminTab===k?"":"secondary")+'" onclick="adminTab=\''+k+'\';renderAdmin()">'+l+"</button>").join("");
-  ({schools:renderSchoolLinks,users:renderUsers,structure:renderStructureEditor,appearance:renderAppearance,settings:renderSettings,trash:renderTrash,
+  ({presence:renderPresence,schools:renderSchoolLinks,users:renderUsers,structure:renderStructureEditor,appearance:renderAppearance,settings:renderSettings,trash:renderTrash,
     reference:renderRefManage,backup:renderBackup,stats:renderStats,activity:renderAdminActivity,
     lists:renderLists,notifications:renderNotifManage}[adminTab]||renderStructureEditor)();
 }
@@ -6497,12 +6514,84 @@ async function approveAllBulkPlans(){
   toast("اعتُمدت خطط الجميع وأُشعر المشرفون ✓");
 }
 
+/* ================= حضور المستخدمين: متصل الآن / آخر دخول / آخر نشاط ================= */
+let presenceMap={}, presenceReady=null, presenceTimer=null, presenceRefreshTimer=null, lastActivityTouch=0;
+const PRESENCE_ONLINE_MS=120000; /* نبض كل 45 ثانية؛ متصل إن آخر ظهور خلال دقيقتين */
+function relTimeAr(iso){ if(!iso) return "—"; const ms=Date.now()-new Date(iso).getTime();
+  if(!(ms>=0)) return fmtDateTime(iso);
+  const m=Math.floor(ms/60000);
+  if(m<1) return "الآن"; if(m<60) return "منذ "+m+" دقيقة";
+  const h=Math.floor(m/60); if(h<24) return "منذ "+h+" ساعة";
+  const d=Math.floor(h/24); if(d<30) return "منذ "+d+" يوم";
+  return fmtDateTime(iso); }
+function isOnlineNow(prId){ const p=presenceMap[prId];
+  return !!(p&&p.is_online&&p.last_seen_at&&(Date.now()-new Date(p.last_seen_at).getTime())<=PRESENCE_ONLINE_MS); }
+function presenceHtml(prId){ const p=presenceMap[prId];
+  if(presenceReady===false) return '<span class="muted">حالة الاتصال غير مفعلة بعد: شغّل step31-presence.sql في SQL Editor.</span>';
+  if(!p) return '<span class="presenceDot"></span>غير متصل — لا تسجيل دخول مرصود بعد';
+  const on=isOnlineNow(prId);
+  return '<span class="presenceDot'+(on?" on":"")+'"></span><b>'+(on?"متصل الآن":"غير متصل")+"</b>"
+    +(on?"":" — آخر ظهور: "+relTimeAr(p.last_seen_at))
+    +"<br>آخر تسجيل دخول: "+(p.last_login_at?fmtDateTime(p.last_login_at)+" ("+relTimeAr(p.last_login_at)+")":"—")
+    +"<br>آخر نشاط: "+(p.last_activity_at?fmtDateTime(p.last_activity_at)+" ("+relTimeAr(p.last_activity_at)+")":"—"); }
+function paintPresence(){
+  document.querySelectorAll("[data-presence-for]").forEach(el=>{ el.innerHTML=presenceHtml(el.dataset.presenceFor); });
+  document.querySelectorAll("[data-presence-summary]").forEach(el=>{
+    if(presenceReady===false){ el.innerHTML='<p class="muted">حالة الاتصال غير مفعلة بعد: شغّل ملف step31-presence.sql مرة واحدة في SQL Editor ثم حدّث الصفحة.</p>'; return; }
+    const all=(typeof supervisors!=="undefined"&&supervisors.length)?supervisors:profilesAll;
+    const online=all.filter(pr=>isOnlineNow(pr.id));
+    el.innerHTML="<p><b>"+online.length+"</b> متصل الآن من "+all.length+" حسابًا"
+      +(online.length?": "+online.map(pr=>esc(displayName(pr))).join("، "):"")
+      +'</p><p class="muted">يتحدث تلقائيًا كل 30 ثانية؛ يُعد المستخدم متصلًا إن وصل نبض حضوره خلال آخر دقيقتين.</p>'; }); }
+async function loadPresence(){ if(!(typeof hasPerm==="function"&&hasPerm("viewPresence"))) return;
+  try{ const {data,error}=await sb.from("user_presence").select("*");
+    if(error) throw error;
+    presenceReady=true; presenceMap={}; (data||[]).forEach(r=>presenceMap[r.user_id]=r);
+  }catch(_){ presenceReady=false; }
+  paintPresence(); }
+async function touchPresence(opts){ if(!currentUser) return;
+  try{ const {error}=await sb.rpc("touch_presence",opts||{});
+    if(!error&&presenceReady===null) presenceReady=true; }catch(_){} }
+function startPresence(){ if(!currentUser||presenceTimer) return;
+  const key="presenceLogin:"+currentUser.id;
+  const first=!sessionStorage.getItem(key);
+  if(first) sessionStorage.setItem(key,"1");
+  touchPresence({p_login:first,p_activity:true});
+  presenceTimer=setInterval(()=>{ if(document.visibilityState==="visible") touchPresence({}); },45000);
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") touchPresence({}); });
+  const act=()=>{ const now=Date.now();
+    if(now-lastActivityTouch>60000){ lastActivityTouch=now; touchPresence({p_activity:true}); } };
+  document.addEventListener("click",act,true); document.addEventListener("keydown",act,true);
+  if(typeof hasPerm==="function"&&hasPerm("viewPresence")){
+    loadPresence();
+    presenceRefreshTimer=setInterval(loadPresence,30000); } }
+function stopPresence(){ if(presenceTimer)clearInterval(presenceTimer);
+  if(presenceRefreshTimer)clearInterval(presenceRefreshTimer);
+  presenceTimer=null; presenceRefreshTimer=null; }
+async function renderPresence(){ if(!hasPerm("viewPresence")){
+    $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية معرفة المتصلين.</p>'; return; }
+  if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
+    supervisors=data||[]; profilesAll=supervisors; }
+  await loadPresence();
+  const sorted=[...supervisors].sort((a,b)=>(isOnlineNow(b.id)-isOnlineNow(a.id))
+    ||String(presenceMap[b.id]?.last_seen_at||"").localeCompare(String(presenceMap[a.id]?.last_seen_at||"")));
+  $("adminContent").innerHTML='<div class="card"><h3>🟢 المتصلون الآن</h3><div data-presence-summary></div>'
+    +'<button type="button" class="secondary" onclick="renderPresence()">🔄 تحديث الآن</button></div>'
+    +sorted.map(pr=>'<div class="card" style="margin-bottom:10px"><div class="toolbar">'
+      +'<span class="nameCell"><b>'+esc(displayName(pr))+(pr.id===currentUser.id?" (أنت)":"")+'</b>'
+      +'<span class="roleSub">'+esc(roleLabel(pr))+'</span></span>'
+      +'<span class="muted" dir="ltr">'+esc(pr.email)+'</span>'
+      +"<span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span></div>"
+      +'<div class="presenceBox" data-presence-for="'+pr.id+'">'+presenceHtml(pr.id)+"</div></div>").join("");
+  paintPresence(); }
+window.renderPresence=renderPresence;
+
 /* ================= المستخدمون والصلاحيات ================= */
 const PERMS=[["createVisit","إنشاء زيارة"],["editOwn","تعديل زيارته"],["deleteOwn","حذف زيارته ضمن السماحية"],
  ["viewTeam","رؤية زيارات الفريق"],["viewAll","رؤية كل الزيارات (قراءة فقط)"],["approve","اعتماد الزيارات"],
  ["unapprove","إلغاء الاعتماد"],["deleteAny","حذف أي زيارة"],["referenceEdit","استيراد/تحرير البيانات الأساسية"],
  ["exportExcel","تصدير Excel"],["sharePdf","مشاركة PDF"],["specialistEmail","إرسال إيميل للأخصائي"],
- ["manageUsers","إدارة المستخدمين"],["editConfig","تحرير بنية الاستمارة والإعدادات"],
+ ["manageUsers","إدارة المستخدمين"],["viewPresence","معرفة المتصلين وآخر تسجيل دخول"],["editConfig","تحرير بنية الاستمارة والإعدادات"],
  ["backup","النسخ الاحتياطي والاستعادة"],["trash","سلة المحذوفات"],["activityLog","سجل النشاط"],
  ["view_full_plan","الاطلاع على كامل خطة الزيارات"],["manage_visit_plan","إدارة خطط زيارات الجميع"],["approve_visit_plan","اعتماد خطط الزيارات"],
  ["linkSupervisorSchools","ربط المشرفين بالمدارس"],["importSupervisorSchools","استيراد ملف ربط مشرف بمدرسة"]];
@@ -6527,12 +6616,12 @@ function hasPerm(key){
   if(currentProfile.role==="admin") return true;
   return userPerms(currentProfile)[key]===true;
 }
-function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","importSupervisorSchools","manageUsers","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
+function canAdminPanel(){ return isAdminUser()||["linkSupervisorSchools","importSupervisorSchools","manageUsers","viewPresence","editConfig","trash","backup","referenceEdit"].some(k=>hasPerm(k)); }
 function denyPerm(){ toast("ليست لديك صلاحية تنفيذ هذا الإجراء.",true); }
 function permSummary(pr){ const p=userPerms(pr); return PERMS.filter(([k])=>p[k]).map(([,l])=>l).join("، ")||"لا صلاحيات"; }
 
 let userFilter={q:"",role:"",status:""};
-async function renderUsers(){ if(!hasPerm("manageUsers")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية إدارة المستخدمين.</p>'; return; }
+async function renderUsers(){ loadPresence(); if(!hasPerm("manageUsers")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية إدارة المستخدمين.</p>'; return; }
   if(!supervisors.length){ const {data}=await sb.from("profiles").select("*").order("created_at");
     supervisors=data||[]; profilesAll=supervisors; }
   let schoolMap={};
@@ -6561,6 +6650,7 @@ async function renderUsers(){ if(!hasPerm("manageUsers")){ $("adminContent").inn
       +'<span class="muted" dir="ltr">'+esc(pr.email)+"</span><span>"+(pr.is_active?"✅ نشط":"⛔ موقوف")+"</span>"
       +'<span class="muted">'+myVisits.length+" زيارة، متوسط "+(avg.length?Math.round(avg.reduce((a,v)=>a+v.percentage,0)/avg.length)+"%":"—")
       +"، آخر نشاط: "+(lastAct?fmtDateTime(lastAct.created_at):"—")+"</span></div>"
+      +'<div class="presenceBox" data-presence-for="'+pr.id+'">'+presenceHtml(pr.id)+"</div>"
       +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
       +'<input id="u_name_'+pr.id+'" value="'+esc(pr.full_name||"")+'" placeholder="الاسم الكامل (يظهر بدل الإيميل)" style="padding:7px">'
       +'<input id="u_phone_'+pr.id+'" value="'+esc(pr.phone||"")+'" placeholder="الهاتف" dir="ltr" style="padding:7px">'
@@ -7397,6 +7487,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-4":["حضور المستخدمين للأدمن أو من تُمنح له صلاحية معرفة المتصلين: حالة متصل الآن أو غير متصل بنبض حضور كل 45 ثانية، وآخر تسجيل دخول وآخر نشاط وآخر ظهور لكل مستخدم، في تبويب المتصلون الآن بلوحة الأدمن وبطاقات المستخدمين وجدول إدارة المشرفين، بتحديث دوري كل 30 ثانية دون مقاطعة التحرير. يحتاج تشغيل step31-presence.sql مرة واحدة."],
  "2026.12.23-3":["توحيد أبعاد الشعارات بقياسات عالمية متسقة في جميع النوافذ والتقارير: شريط أبيض ثابت الارتفاع وخانة موحدة للشعارين على خط أساس واحد دون مط أو قص، في الموقع وشاشة الدخول والإعدادات، وقياسات A4 بالمليمتر للطباعة والتقارير وPDF، وتجاوب جوال متناسب دون تشويه. وللأدمن صلاحية تغيير الأبعاد اختياريًا من إعدادات الشعارات: ارتفاع الشريط وحجم كل شعار بمعاينة حية وحفظ واستعادة القياسات العالمية الافتراضية، وتسري على الجميع."],
  "2026.12.23-2":["إصلاح حذف الشعار الأيسر بعد كل تحديث: الشعار يبقى محفوظًا في إعدادات قاعدة البيانات ويظهر بعد التحديث ومسح الكاش وإعادة الدخول في الموقع وشاشة الدخول والتقارير وPDF. صار أي حفظ إعدادات يقرأ أحدث نسخة محفوظة ويدمج شعاراتها قبل الكتابة فلا تمسحها نسخة ذاكرة قديمة أو افتراضية أو استعادة قديمة، ولا يُحذف الشعار إلا بزر الحذف الصريح. وإن كان قد مُسح سابقًا يُستعاد تلقائيًا من سجل الإعدادات عند دخول الأدمن دون إعادة إرفاق."],
  "2026.12.23-1":["إصلاح عاجل لتوقف النظام عند نافذة التحديث الإلزامي: لا تظهر النافذة الحاجبة إذا كان الإصدار الحالي هو الأحدث، وزر «تحديث الآن» صار يستجيب ويفعّل النسخة الجديدة ويمسح الكاش القديم ويعيد التحميل مرة واحدة، مع مخرج آمن للمتابعة عند فشل التحديث حتى لا يتعطل النظام."],
