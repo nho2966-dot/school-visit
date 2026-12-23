@@ -41,6 +41,8 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{border-bottom:1
 #progressBar{height:100%;width:0%;background:var(--accent);transition:width .3s}
 .login{max-width:420px;margin:40px auto}.login input{width:100%;padding:10px;margin:6px 0 12px;border:1px solid var(--border);border-radius:8px;background:var(--input);color:var(--text);font-family:inherit}
 .login label{font-weight:600;font-size:.88rem}.login button{width:100%}
+/* البريد وكلمة المرور: اتجاه ومحاذاة ومؤشر من اليمين لليسار، وقيمة الإيميل تبقى بترتيب حروفها الصحيح */
+#loginEmail,#loginPassword,#supEmail,#supPassword,#pwNew,#pwConfirm{direction:rtl;text-align:right;unicode-bidi:plaintext}
 .hidden{display:none!important}footer{text-align:center;color:var(--muted);font-size:.75rem;padding:10px}
 .sigRow{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--border)}
 .sigRow label{flex:1 1 100%;font-weight:600;font-size:.88rem}
@@ -679,9 +681,9 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p class="muted">الدخول للمشرفين المدعوين فقط، ولا يوجد تسجيل عام. إذا لم يكن لديك حساب تواصل مع مدير النظام.</p>
 <form id="loginForm">
 <label for="loginEmail">البريد الإلكتروني</label>
-<input id="loginEmail" type="email" required autocomplete="username" dir="ltr">
+<input id="loginEmail" type="email" required autocomplete="username" dir="rtl">
 <label for="loginPassword">كلمة المرور</label>
-<input id="loginPassword" type="password" required autocomplete="current-password" dir="ltr">
+<input id="loginPassword" type="password" required autocomplete="current-password" dir="rtl">
 <button type="submit" id="loginBtn">دخول</button>
 <p style="text-align:center;margin:12px 0 0"><a href="#" id="forgotLink">نسيت كلمة المرور؟</a></p>
 <p id="forgotStatus" class="muted" style="text-align:center"></p>
@@ -803,9 +805,9 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p class="muted">أضف مشرفًا يدويًا بالاسم والبريد وكلمة مرور مؤقتة تسلّمها له ليغيّرها لاحقًا. الحسابات الجديدة تبدأ «غير مفعّلة» في قاعدة البيانات حتى تفعّلها من هنا، فلا يستطيع من يسجّل بنفسه استخدام النظام. إذا كان تأكيد البريد مفعّلًا في Supabase فقد يحتاج المشرف تأكيد بريده من رسالة تصله، أو أكّد حسابه أنت من لوحة Supabase (Authentication ← Users).</p>
 <form id="addSupervisorForm">
 <div class="row" style="border-top:none;padding-inline:0"><label for="supName">الاسم الكامل</label><input id="supName" type="text" required autocomplete="off"></div>
-<div class="row" style="padding-inline:0"><label for="supEmail">البريد الإلكتروني</label><input id="supEmail" type="email" required autocomplete="off" dir="ltr"></div>
+<div class="row" style="padding-inline:0"><label for="supEmail">البريد الإلكتروني</label><input id="supEmail" type="email" required autocomplete="off" dir="rtl"></div>
 <div class="row" style="padding-inline:0"><label for="supPhone">رقم هاتف المشرف (واتساب) — اختياري، بصيغة دولية</label><input id="supPhone" type="tel" autocomplete="off" dir="ltr" placeholder="9689xxxxxxx"></div>
-<div class="row" style="padding-inline:0"><label for="supPassword">كلمة مرور مؤقتة (6 أحرف على الأقل)</label><input id="supPassword" type="text" required minlength="6" autocomplete="off" dir="ltr"></div>
+<div class="row" style="padding-inline:0"><label for="supPassword">كلمة مرور مؤقتة (6 أحرف على الأقل)</label><input id="supPassword" type="text" required minlength="6" autocomplete="off" dir="rtl"></div>
 <div class="actions" style="justify-content:flex-start"><button type="submit" id="addSupervisorBtn">➕ إضافة المشرف وتفعيله</button></div>
 <p id="supervisorStatus" class="muted"></p>
 </form>
@@ -1003,9 +1005,9 @@ html[data-theme="dark"] #loginLogos .mOnLight{display:block!important}
 <p class="muted" id="pwNote"></p>
 <form id="pwForm">
 <label for="pwNew">كلمة المرور الجديدة (6 أحرف على الأقل)</label>
-<input id="pwNew" type="password" required minlength="6" autocomplete="new-password" dir="ltr">
+<input id="pwNew" type="password" required minlength="6" autocomplete="new-password" dir="rtl">
 <label for="pwConfirm">تأكيد كلمة المرور</label>
-<input id="pwConfirm" type="password" required minlength="6" autocomplete="new-password" dir="ltr">
+<input id="pwConfirm" type="password" required minlength="6" autocomplete="new-password" dir="rtl">
 <button type="submit" id="pwBtn" style="width:100%">حفظ كلمة المرور</button>
 <p id="pwStatus" class="error" style="text-align:center"></p>
 </form>
@@ -1102,7 +1104,7 @@ const REASON_CATS=["نقص أجهزة/بنية","ضعف شبكة/إنترنت","
 function needsReason(kind,val){ return (kind==="duty"&&(val==="جزئيًا"||val==="لا"))||(kind==="check"&&val==="لا"); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-8";
+const APP_VERSION="2026.12.23-9";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -7540,6 +7542,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.23-9":["صار اتجاه حقلي البريد الإلكتروني وكلمة المرور من اليمين إلى اليسار: النص والمحاذاة والمؤشر يمينًا في شاشة الدخول واستعادة وتغيير كلمة المرور وإضافة مشرف، مع بقاء قيمة البريد بترتيب حروفها الصحيح دون قلب."],
  "2026.12.23-8":["منع تكرار البيانات في أكثر من نافذة: كل بيان صار يظهر في موضعه الأساسي فقط، وحُذفت العروض المكررة من لوحة المؤشرات ومركز التميز ولوحة الأدمن وإدارة المشرفين مع روابط انتقال للموضع الأساسي بدل إعادة العرض، دون حذف أي وظيفة. الإشعارات في مركز التميز، وسجل النشاط والتدقيق في سجل النشاط، والحضور في تبويب المتصلون الآن، وحسابات المشرفين وصلاحياتهم في المستخدمون والصلاحيات، والمقارنات وتوزيع التقييمات في لوحة المؤشرات، والرسوم الشهرية والفصلية في مركز التميز، وإنجاز الخطة في خطة الزيارات، والنسخ والاستعادة في لوحة الأدمن."],
  "2026.12.23-7":["إعادة ترتيب الأيقونات بشكل احترافي مماثل للمواقع العالمية الحديثة مع الحفاظ على النسق من اليمين إلى اليسار: أيقونات SVG موحدة الحجم والموضع في التنقل الرئيسي وتبويبات لوحة الأدمن بدل الإيموجي المتبقي، ترتيب منطقي يبدأ بلوحة المؤشرات وسجل الزيارات والخطة ثم زيارة جديدة، أبعاد أزرار متناسقة وحالة نشطة واضحة وشارات غير مقصوصة وتجاوب جوال دون كسر الأبعاد."],
  "2026.12.23-6":["تحديث المتصلين صار لحظيًا وتلقائيًا: اشتراك Supabase Realtime على جدول الحضور يحدّث تبويب المتصلين الآن وشارات الحضور وآخر تسجيل دخول فورًا دون زر تحديث، ونبض الحضور كل 20 ثانية. إن تعذر Realtime يعمل بديل تلقائي كل 10 ثوانٍ مع إعادة محاولة الاشتراك. يحتاج تشغيل step33-presence-realtime.sql مرة واحدة لتفعيل Realtime على جدول الحضور."],
