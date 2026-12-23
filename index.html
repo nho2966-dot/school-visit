@@ -759,6 +759,20 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{opacity:.65}
 .arCalGrid button.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
 .arCalGrid .arCalBlank{visibility:hidden}
 .arDateTxt{display:block;font-size:.82rem;color:var(--muted);margin-top:4px}
+/* تقويم ميلادي عربي احترافي موحّد أينما وجد في الموقع */
+input[type=date]{direction:rtl;text-align:right;font-family:inherit}
+.arCalBtn{padding:6px 10px;border-radius:10px;white-space:nowrap}
+.calDow{text-align:center;font-size:.78rem;font-weight:800;color:var(--muted);padding:6px 0}
+.calDay{border:1px solid var(--border);border-radius:12px;padding:8px;background:var(--card);color:var(--text);transition:border-color .2s,box-shadow .2s}
+.calDay:hover{border-color:var(--blue);box-shadow:0 2px 10px rgba(0,0,0,.07)}
+.calDay.today{outline:2px solid var(--accent);outline-offset:-2px}
+.calDay.weekend{opacity:.65;background:color-mix(in srgb,var(--muted) 7%,var(--card))}
+.calDayHead{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-weight:800;margin-bottom:4px}
+.calDayHead .calMonth{font-size:.75rem;color:var(--muted);font-weight:700}
+.calPeriodGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.proCalDay{border-radius:12px!important}
+.proCalDay:hover{border-color:var(--blue)}
+@media print{.arCalBtn{display:none!important}}
 .aiRecRow{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--border);border-radius:14px;margin:8px 0;background:var(--card)}
 .aiRecRow input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;margin-top:6px}
 .aiRecRow .aiRecMain{flex:1;min-width:0;display:grid;gap:8px}
@@ -1405,7 +1419,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-36";
+const APP_VERSION="2026.12.23-37";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -4490,6 +4504,41 @@ function arDateText(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||"
 function refreshArDates(){ document.querySelectorAll('input[type="date"][id]').forEach(inp=>{
   const sp=$(inp.id+"_ar"); if(sp) sp.textContent=inp.value?arDateText(inp.value):""; }); }
 document.addEventListener("change",e=>{ if(e.target.type==="date") refreshArDates(); });
+/* توحيد كل منتقيات التاريخ في الموقع: زر تقويم ميلادي عربي + نص التاريخ بالعربية
+   بجانب كل حقل تاريخ أينما وجد (استمارة، فلاتر، خطة، توليد، سجل نشاط...)،
+   بما فيها الحقول المولّدة لاحقًا عبر مراقب تغييرات. */
+let arCalSeq=0;
+function decorateDateInputs(root){
+  (root||document).querySelectorAll?.('input[type="date"]').forEach(inp=>{
+    if(inp.dataset.arCalDone) return;
+    const parent=inp.parentElement;
+    const hasBtn=parent&&[...parent.querySelectorAll("button")].some(b=>String(b.getAttribute("onclick")||"").includes("openArabicCalendar"));
+    if(!inp.id) inp.id="arDate_"+(++arCalSeq);
+    inp.dataset.arCalDone="1";
+    if(!hasBtn){
+      const btn=document.createElement("button");
+      btn.type="button"; btn.className="secondary no-print arCalBtn";
+      btn.textContent="📅 التقويم الميلادي";
+      btn.setAttribute("aria-label","فتح التقويم الميلادي بواجهة عربية لاختيار التاريخ");
+      btn.addEventListener("click",()=>openArabicCalendar(inp.id));
+      inp.insertAdjacentElement("afterend",btn);
+    }
+    if(!document.getElementById(inp.id+"_ar")){
+      const sp=document.createElement("span");
+      sp.className="arDateTxt"; sp.id=inp.id+"_ar";
+      sp.textContent=inp.value?arDateText(inp.value):"";
+      (parent?.querySelector(".arCalBtn")||inp).insertAdjacentElement("afterend",sp);
+    }
+  });
+  refreshArDates();
+}
+if(typeof MutationObserver!=="undefined"){
+  let arCalTimer=null;
+  new MutationObserver(()=>{ clearTimeout(arCalTimer);
+    arCalTimer=setTimeout(()=>decorateDateInputs(document),60); })
+    .observe(document.documentElement,{childList:true,subtree:true});
+}
+document.addEventListener("DOMContentLoaded",()=>decorateDateInputs(document));
 let arCalState=null;
 window.openArabicCalendar=function(inputId){
   const inp=$(inputId); if(!inp)return;
@@ -6061,7 +6110,7 @@ function openPlanDayDetails(ds,el){
   const dayItems=planVisibleItems().filter(it=>it.visit_date===ds);
   const d=planParseDate(ds);
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  const html='<h3 style="margin-top:0">🗓️ بنود يوم '+esc(dayNames[d.getDay()]+" "+ds)+"</h3>"
+  const html='<h3 style="margin-top:0">🗓️ بنود يوم '+esc(arDateText(ds))+"</h3>"
     +(dayItems.length
       ?'<p class="muted">عدد البنود: '+dayItems.length+' — انقر أي بند لعرض تفاصيله.</p>'
         +dayItems.map(it=>'<button type="button" class="ghost" style="display:block;width:100%;text-align:right;margin:6px 0;border-inline-start:5px solid '
@@ -6132,11 +6181,11 @@ function renderPlan(){
   const days=[]; { const d=planParseDate(per.start),end=planParseDate(per.end);
     while(d<=end){ days.push(planDateStr(d)); d.setDate(d.getDate()+1); } }
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  h+='<div class="card"><h3>🗓️ تقويم الفترة</h3><p class="muted" style="margin:4px 0 8px">انقر اليوم أو البند لعرض التفاصيل، وإغلاقها يرجعك لنفس التقويم وموضعك وفلاترك.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
+  h+='<div class="card"><h3>🗓️ تقويم الفترة — '+esc(planPeriodLabel(per))+'</h3><p class="muted" style="margin:4px 0 8px">تقويم ميلادي بواجهة عربية. انقر اليوم أو البند لعرض التفاصيل، وإغلاقها يرجعك لنفس التقويم وموضعك وفلاترك.</p><div class="calPeriodGrid">'
     +days.map(ds=>{ const d=planParseDate(ds),di=items.filter(it=>it.visit_date===ds);
       const isToday=ds===planDateStr(new Date());
-      return '<div role="button" tabindex="0" data-plan-focus="day-'+ds+'" title="انقر لعرض تفاصيل بنود اليوم" onclick="openPlanDayDetails(\''+ds+'\',this)" onkeydown="planCalKeydown(event,\'day\',\''+ds+'\')" ondragover="event.preventDefault()" ondrop="planCalDrop(event,\''+ds+'\')" style="border:1px solid var(--border);border-radius:10px;padding:8px;cursor:pointer;'+(isToday?"outline:2px solid var(--accent);":"")+(d.getDay()>4?"opacity:.65;":"")+'">'
-        +"<b>"+dayNames[d.getDay()]+" "+d.getDate()+"/"+(d.getMonth()+1)+"</b>"
+      return '<div role="button" tabindex="0" class="calDay'+(isToday?" today":"")+(d.getDay()>4?" weekend":"")+'" data-plan-focus="day-'+ds+'" title="'+esc(arDateText(ds))+' — انقر لعرض تفاصيل بنود اليوم" aria-label="'+esc(arDateText(ds))+'" onclick="openPlanDayDetails(\''+ds+'\',this)" onkeydown="planCalKeydown(event,\'day\',\''+ds+'\')" ondragover="event.preventDefault()" ondrop="planCalDrop(event,\''+ds+'\')" style="cursor:pointer">'
+        +'<span class="calDayHead"><span>'+dayNames[d.getDay()]+" "+d.getDate()+'</span><span class="calMonth">'+AR_MONTHS[d.getMonth()]+" "+d.getFullYear()+' م'+(isToday?" • اليوم":"")+'</span></span>'
         +(di.length?di.map(it=>'<div role="button" tabindex="0" data-plan-focus="item-'+it.id+'" draggable="'+(planEditableItem(it)?"true":"false")+'" ondragstart="planCalDragStart(event,\''+it.id+'\')" onclick="event.stopPropagation();openPlanItemDetails(\''+it.id+'\',\'\',this)" onkeydown="event.stopPropagation();planCalKeydown(event,\'item\',\''+it.id+'\')" title="انقر لعرض التفاصيل، واسحب لنقل البند ليوم آخر" style="margin-top:5px;border-inline-start:5px solid '+supervisorColor(it.supervisor_id)+';padding-inline-start:6px;cursor:pointer"><span class="badge">'+esc(PLAN_STATUS[it.status]||it.status)+"</span> "+esc(it.school_name)
           +(planPrivileged()&&!sup?"<br><span class='muted'>"+esc(profileName(it.supervisor_id,""))+"</span>":"")
           +(planEditableItem(it)?'<span class="no-print" style="display:inline-flex;gap:4px;margin-inline-start:6px">'
@@ -7426,12 +7475,12 @@ function genPlanCalendarHtml(otherByDate,o){
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
   const dates=Object.keys(byDate).sort();
   if(!dates.length) return "";
-  return '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0" aria-label="معاينة تقويمية للتوزيع">'
+  return '<div class="calPeriodGrid" style="margin:8px 0" aria-label="معاينة تقويمية للتوزيع">'
     +dates.map(ds=>{ const others=[...(otherByDate[ds]||[])];
       const over=o.maxSupPerDay&&others.length>=o.maxSupPerDay;
       return '<div ondragover="event.preventDefault()" ondrop="genPlanDropOnDate(event,\''+ds+'\')" '
-        +'style="border:1px solid '+(over?"#c0392b":"var(--border,#ccc)")+';border-radius:10px;padding:8px;min-width:150px">'
-        +'<b>'+dayNames[planParseDate(ds).getDay()]+' '+ds+'</b><br>'
+        +'class="calDay'+(ds===planDateStr(new Date())?" today":"")+'" style="'+(over?"border-color:#c0392b;":"")+'">'
+        +'<span class="calDayHead"><span>'+dayNames[planParseDate(ds).getDay()]+' '+planParseDate(ds).getDate()+'</span><span class="calMonth">'+AR_MONTHS[planParseDate(ds).getMonth()]+' '+planParseDate(ds).getFullYear()+' م</span></span>'
         +byDate[ds].length+' زيارة لهذا المشرف'
         +(others.length?'<br><span class="muted">مشرفون آخرون: '+others.map(id=>esc(profileName(id,""))).join("، ")+'</span>':"")
         +(over?'<br><span class="error">⚠️ يتجاوز حد المشرفين باليوم</span>':"")
@@ -8949,6 +8998,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.23-37":["التقويم صار محدّثًا بمظهر احترافي موحّد أينما وجد في الموقع: كل حقول التاريخ (الاستمارة والفلاتر والخطة والتوليد وسجل النشاط وغيرها) بجانبها زر «التقويم الميلادي» ونص التاريخ بالعربية، وتقويم فترة الخطة والتقويم الموحد ومعاينة توزيع التوليد بالمظهر الميلادي العربي نفسه بأسماء شهور وأيام عربية وتمييز اليوم وعطلة نهاية الأسبوع."],
   "2026.12.23-36":["إصلاح عدم ظهور مسودة الزيارات وأيقونات حذفها وتعديلها: صارت مسودات خطط الزيارات تظهر دائمًا في بطاقة خاصة بشاشة الخطة ولو كانت بنودها خارج الفترة المعروضة (كمسودة فصلية أثناء عرض أسبوع خالٍ)، بعدد بنودها وتواريخها وحالتها، مع أزرار «عرض بنودها» فتظهر في فترتها وتقويمها وقائمتها، و«تعديل» و«حذف المسودة» بصلاحياتهما. وأضيفت أيقونتا تعديل وحذف على بنود تقويم الفترة نفسها، ورسالة الفترة الخالية توضح وجود مسودات خارجها وعدد بنودها."],
   "2026.12.23-35":["حالة الخطة صارت بطاقة قابلة للإظهار والطي بمظهر احترافي في شاشة خطة الزيارات وسجل الزيارات: عند الطي يظهر ملخص مضغوط بعدد الخطط وحالاتها (معتمدة/قيد الاعتماد/بانتظار موافقة المشرف/مسودة) وعدد بنود الفترة، وعند الإظهار تظهر التفاصيل مرتبة، بحركة سلسة ويُحفظ تفضيل الطي على الجهاز فيبقى كما تركته."],
   "2026.12.23-34":["أسباب عدم التفعيل الكامل صارت مشتقة من نص البند المقيّم نفسه وتختلف من بند لآخر: يُحلَّل نص البند وقسمه فتظهر عبارات خاصة به أولًا (مثال بند المشاركة في خطة المدرسة: لم يُشرَك في إعداد الخطة، والخطة لا تتضمن مهام الأنظمة؛ وبند الغياب: تأخر إدخال الغياب والأعذار في البوابة)، ثم عبارات الأدمن المرتبطة بالقسم أو النوع، مع بقاء خيار «أخرى (إضافة يدوية)» وتحكم الأدمن الكامل في عباراته من القوائم."],
@@ -9793,17 +9843,17 @@ function calendarHtml(){
   let cells="";
   for(let i=0;i<42;i++){ const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),key=dstr(d);
     const evs=byDate[key]||[];
-    cells+='<button type="button" class="proCalDay'+(key===todayStr()?" today":"")+(d.getMonth()!==m?" other":"")+'" onclick="proCalDay(\''+key+'\')" aria-label="'+key+"، "+evs.length+' أحداث">'
+    cells+='<button type="button" class="proCalDay'+(key===todayStr()?" today":"")+(d.getMonth()!==m?" other":"")+'" onclick="proCalDay(\''+key+'\')" aria-label="'+arDateText(key)+"، "+evs.length+' أحداث">'
       +'<b>'+d.getDate()+'</b>'+evs.slice(0,3).map(e=>'<span class="proEv '+e.cat+'">'+e.icon+" "+E(e.text)+'</span>').join("")
       +(evs.length>3?'<span class="muted">+'+(evs.length-3)+' أخرى</span>':"")+'</button>'; }
   const chip=(k,l)=>'<button type="button" class="ghost" aria-pressed="'+(proCalFilter===k)+'" onclick="proCalSet(\''+k+'\')">'+l+'</button>';
   return '<div class="toolbar"><button type="button" class="ghost" onclick="proCalShift(-1)" aria-label="الشهر السابق">‹ السابق</button>'
-    +'<b>'+proCalAnchor.toLocaleDateString("ar-OM",{month:"long",year:"numeric"})+'</b>'
+    +'<b>'+AR_MONTHS[m]+' '+y+' م</b>'
     +'<button type="button" class="ghost" onclick="proCalShift(1)" aria-label="الشهر التالي">التالي ›</button>'
     +'<button type="button" class="ghost" onclick="proCalToday()">اليوم</button><span style="flex:1"></span>'
     +chip("","الكل")+chip("plan","خطط")+chip("visit","زيارات")+chip("rec","توصيات")+chip("review","مراجعات")
     +'<button type="button" class="secondary" onclick="proExportIcs()">⬇️ تصدير تقويم ICS</button></div>'
-    +'<div class="proCal" role="grid" aria-label="تقويم الشهر">'+["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"].map(d=>'<div style="text-align:center;font-weight:800">'+d+'</div>').join("")+cells+'</div>'
+    +'<div class="proCal" role="grid" aria-label="التقويم الميلادي بواجهة عربية — '+AR_MONTHS[m]+' '+y+' م">'+AR_DAYS.map(d=>'<div class="calDow">'+d+'</div>').join("")+cells+'</div>'
     +'<div id="proCalDayDetail" style="margin-top:12px"></div>';
 }
 window.proCalShift=n=>{proCalAnchor=new Date(proCalAnchor.getFullYear(),proCalAnchor.getMonth()+n,1); renderExcellence();};
@@ -9811,7 +9861,7 @@ window.proCalToday=()=>{proCalAnchor=new Date(); renderExcellence();};
 window.proCalSet=k=>{proCalFilter=k; renderExcellence();};
 window.proCalDay=key=>{ const box=$p("proCalDayDetail"); if(!box)return;
   const evs=calEvents().filter(e=>e.date===key&&(!proCalFilter||e.cat===proCalFilter));
-  box.innerHTML='<div class="proCard"><h3>أحداث '+E(key)+'</h3>'+(evs.length?evs.map(e=>'<div class="row"><span style="flex:1">'+e.icon+" <b>"+E(e.text)+'</b> — '+E(e.sub)+'</span>'
+  box.innerHTML='<div class="proCard"><h3>أحداث '+E(arDateText(key))+'</h3>'+(evs.length?evs.map(e=>'<div class="row"><span style="flex:1">'+e.icon+" <b>"+E(e.text)+'</b> — '+E(e.sub)+'</span>'
     +(e.visitId?'<button type="button" class="ghost" onclick="proOpenVisitId(\''+e.visitId+'\')">فتح الزيارة</button>':"")+'</div>').join("")
     :'<p class="muted">لا أحداث في هذا اليوم.</p>')+'</div>'; };
 window.proExportIcs=()=>{
