@@ -1461,7 +1461,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.23-44";
+const APP_VERSION="2026.12.24-1";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1556,14 +1556,29 @@ function preserveLogosFromDb(localConfig,dbConfig,removals){
   }
   return localConfig;
 }
+function leftLogoFromConfig(cfg){
+  const ap=(cfg&&cfg.appearance)||{},oh=ap.officialHeader||{};
+  if(oh.leftSrc)return {leftSrc:oh.leftSrc,leftEnabled:true,
+    leftWidth:oh.leftWidth,leftHeight:oh.leftHeight};
+  const extra=(Array.isArray(ap.logos)?ap.logos:[]).find(l=>l&&l.src&&l.enabled!==false&&l.align==="left");
+  if(extra)return {leftSrc:extra.src,leftEnabled:true,leftWidth:extra.width,leftHeight:extra.height};
+  return null;
+}
 function findRecoverableLeftLogo(rows){
   for(const r of rows||[]){
     if(String((r&&r.note)||"").includes("حذف الشعار الأيسر"))return null;
-    const oh=(r&&r.config&&r.config.appearance&&r.config.appearance.officialHeader)||{};
-    if(oh.leftSrc)return {leftSrc:oh.leftSrc,leftEnabled:oh.leftEnabled!==false,
-      leftWidth:oh.leftWidth,leftHeight:oh.leftHeight};
+    const rec=leftLogoFromConfig(r&&r.config);
+    if(rec)return {...rec,created_at:(r&&r.created_at)||null};
   }
   return null;
+}
+let leftLogoMissingAlert=false;
+function showLeftLogoMissingAlert(){
+  const b=document.getElementById("appBanner"); if(!b)return;
+  b.innerHTML="⚠️ <b>الشعار الأيسر غير موجود</b> في الشريط الأبيض، ولم يُعثر على نسخة محفوظة منه في الإعدادات أو سجلها. "
+    +"أرفقه مرة واحدة من لوحة تحكم الأدمن ← المظهر ← الشعارات ← الشعار الأيسر، وسيُحفظ فورًا في قاعدة البيانات ويبقى بعد التحديث ومسح الكاش. "
+    +"<button type='button' class='ghost' onclick=\"goAdminTab('appearance')\">إرفاق الشعار الأيسر الآن</button>";
+  b.classList.remove("hidden");
 }
 let currentUser = null, currentProfile = null, visits = [], referenceRecords = [];
 let referenceLoadState={status:"idle",error:""}, selectedSchoolKey="", selectedSpecialistKey="", specialistScope=null, openComboKind=null;
@@ -5105,21 +5120,43 @@ async function loadAppConfig(){
   mergePrivateItemsV2();
   /* إن كان الشعار الأيسر قد مُسح من الإعدادات الحية بحفظ قديم، استعده من سجل
      الإعدادات (ما لم يكن حذفه صريحًا) واحفظه من جديد حتى لا يحتاج إعادة إرفاق. */
-  let recoveredLeft=false;
+  let recoveredLeft=false; leftLogoMissingAlert=false;
   try{
     const oh=APP_CONFIG.appearance?.officialHeader||{};
-    if(loaded&&!oh.leftSrc&&typeof hasPerm==="function"&&hasPerm("editConfig")){
-      const {data:hist,error:herr}=await sb.from("form_config_history")
-        .select("config,note,created_at").order("created_at",{ascending:false}).limit(50);
-      const rec=!herr?findRecoverableLeftLogo(hist):null;
-      if(rec){ APP_CONFIG.appearance=APP_CONFIG.appearance||{};
-        APP_CONFIG.appearance.officialHeader={...(APP_CONFIG.appearance.officialHeader||{}),...rec};
-        recoveredLeft=true; }
+    const leftVisible=!!oh.leftSrc&&oh.leftEnabled!==false;
+    if(loaded&&!leftVisible&&typeof hasPerm==="function"&&hasPerm("editConfig")){
+      /* الشعار موجود لكنه معطّل: إعادة تفعيله وحفظه */
+      if(oh.leftSrc){ oh.leftEnabled=true; recoveredLeft=true; }
+      else{
+        /* بحث موجّه في سجل الإعدادات عن أحدث نسخة تحمل الشعار الأيسر،
+           مهما كثرت الحفظات بعدها (الحد القديم 50 كان قد لا يصل إليها) */
+        let rec=null,explicitDeleteAt=null;
+        const del=await sb.from("form_config_history").select("created_at,note")
+          .ilike("note","%حذف الشعار الأيسر%").order("created_at",{ascending:false}).limit(1);
+        if(!del.error&&del.data&&del.data[0])explicitDeleteAt=del.data[0].created_at;
+        const targeted=await sb.from("form_config_history").select("config,note,created_at")
+          .not("config->appearance->officialHeader->>leftSrc","is",null)
+          .order("created_at",{ascending:false}).limit(5);
+        if(!targeted.error&&targeted.data&&targeted.data.length)
+          rec=findRecoverableLeftLogo(targeted.data);
+        if(!rec){ /* احتياطي: مسح أوسع يشمل الشعارات الإضافية يسارًا */
+          const {data:hist,error:herr}=await sb.from("form_config_history")
+            .select("config,note,created_at").order("created_at",{ascending:false}).limit(200);
+          if(!herr)rec=findRecoverableLeftLogo(hist);
+        }
+        const deletedAfter=!rec||(explicitDeleteAt&&rec.created_at&&explicitDeleteAt>rec.created_at);
+        if(rec&&!deletedAfter){ APP_CONFIG.appearance=APP_CONFIG.appearance||{};
+          const {created_at,...logo}=rec;
+          APP_CONFIG.appearance.officialHeader={...(APP_CONFIG.appearance.officialHeader||{}),...logo,leftEnabled:true};
+          recoveredLeft=true; }
+        else if(!explicitDeleteAt)leftLogoMissingAlert=true;
+      }
     }
-  }catch(_){}
+  }catch(_){ leftLogoMissingAlert=true; }
   applyConfig();
   if(recoveredLeft&&await saveAppConfig("استعادة الشعار الأيسر المحفوظ"))
     toast("استُعيد الشعار الأيسر المحفوظ ✓");
+  else if(leftLogoMissingAlert)showLeftLogoMissingAlert();
 }
 async function saveAppConfig(note){
   if(!hasPerm("editConfig")){ denyPerm(); return false; }
@@ -8838,7 +8875,7 @@ window.renderAppearance=function(){
     +'<label>أقصى ارتفاع <input type="number" id="ohH" min="28" max="110" value="'+logoDims().rightH+'" style="width:80px" oninput="previewLogoDims()"> px</label><br>'
    +'<button type="button" class="ghost" onclick="restoreMinistryLogo()">♻️ استعادة شعار الوزارة الافتراضي</button></div>'
    +'<div style="flex:1 1 260px;border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff;color:#111"><b>الشعار الأيسر</b><br>'
-    +(oh.leftSrc?'<div class="logoPreviewBox" style="margin:8px 0"><img src="'+oh.leftSrc+'" alt="الشعار الأيسر الحالي" style="object-position:left bottom"></div>':'<p class="muted">لا شعار أيسر بعد.</p>')
+    +(oh.leftSrc?'<div class="logoPreviewBox" style="margin:8px 0"><img src="'+oh.leftSrc+'" alt="الشعار الأيسر الحالي" style="object-position:left bottom"></div>':'<p class="error">⚠️ لا شعار أيسر محفوظ. أرفق صورة الشعار الأيسر مرة واحدة هنا وسيُحفظ فورًا في قاعدة البيانات ويبقى بعد التحديث.</p>')
    +'<label>'+(oh.leftSrc?"استبداله بصورة":"إضافة صورة")+' <input type="file" id="leftLogoFile" accept="image/*"></label><br>'
    +'<label><input type="checkbox" id="leftEnabled" '+(oh.leftEnabled!==false?"checked":"")+'> مفعّل</label> '
    +'<label>أقصى عرض <input type="number" id="leftW" min="100" max="420" value="'+logoDims().leftW+'" style="width:80px" oninput="previewLogoDims()"> px</label> '
@@ -8894,7 +8931,8 @@ async function onBarLogoFile(e,side){ const f=(e.target.files||[])[0]; if(!f)ret
     renderLogos(); renderAppearance();
     toast("⏳ أُضيف الشعار — جارٍ حفظه وتطبيقه على الجميع...");
     const ok=await saveAppConfig(side==="left"?"إضافة الشعار الأيسر":"استبدال شعار الوزارة");
-    if(ok){ const saved=await verifyLogoSaved(side);
+    if(ok){ leftLogoMissingAlert=false; const b=$("appBanner"); if(b&&side==="left")b.classList.add("hidden");
+      const saved=await verifyLogoSaved(side);
       toast(saved?"حُفظ الشعار وظهر في الشريط الأبيض ✓":"حُفظ، لكن تعذّر التحقق من ظهوره — حدّث الصفحة",!saved); }
     renderLogos(); renderAppearance();
   }catch(_){ toast("تعذّرت قراءة الصورة: "+f.name,true); } e.target.value=""; }
@@ -9181,6 +9219,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.24-1":["إصلاح غياب الشعار الأيسر: عند دخول الأدمن يُبحث عن الشعار الأيسر المحفوظ في الإعدادات وسجلها بحثًا موجّهًا مهما كثرت الحفظات بعده فيُستعاد ويُحفظ تلقائيًا ويظهر يسار الشريط الأبيض، وإن كان موجودًا معطّلًا أُعيد تفعيله. وإن لم توجد أي نسخة محفوظة ظهر تنبيه واضح للأدمن لإرفاقه مرة واحدة مع حفظ فوري في قاعدة البيانات وبقاء بعد التحديث ومسح الكاش."],
   "2026.12.23-44":["فحص توافق شامل لكل الشاشات والتقارير بعروض جوال ولوحي وسطح مكتب وإصلاح ما ظهر: أزرار بارتفاع مرن لا يُقص نصها، زر التقويم داخل الفلاتر دون فيض، الأزرار المجزأة تلتف دون خروج عن الشاشة، التقويم الموحد يعرض أحداثه كاملة، ومدخل ملف النسخة وشارة التنقل داخل الشاشة."],
   "2026.12.23-43":["إصلاح تداخل بطاقة حالة الخطة وأزرارها على الجوال: صارت شارات حالة الخطة تلتف بارتفاع مرن دون تداخل، وأزرار «توليد خطة لكل المشرفين» و«حذف/إلغاء خطط عدة مشرفين» كاملة دون قص."],
   "2026.12.23-42":["في بطاقة مسودات خطط الزيارات صار لكل مسودة مربع تحديد، مع «تحديد الكل» للمسودات المعروضة وعدّاد للمحدد، وحذف المحدد دفعة واحدة بتأكيد واضح وسبب اختياري وإشعار للمشرفين المعنيين وسجل نشاط، بصلاحية تعديل مسودات الخطط أو حذف خطط الزيارات، وزر لإلغاء التحديد."],
