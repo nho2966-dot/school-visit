@@ -994,10 +994,10 @@ html[data-theme="dark"] .stat b{color:#7db8e8}
 .login label{display:block;font-weight:700;margin-bottom:6px}
 .login input{border-radius:12px;margin-bottom:16px}
 /* تنبيه الشعار الأيسر الثابت: لا يضيع مع التمرير */
-#leftLogoAlert{position:fixed;inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:400;max-width:640px;margin:auto;
+#leftLogoAlert{position:fixed;inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1000;pointer-events:auto;touch-action:manipulation;max-width:640px;margin:auto;
  background:linear-gradient(180deg,#fff8e1,#ffedb3);color:#6b4e00;border:2px solid var(--accent);border-radius:16px;
  box-shadow:0 16px 40px rgba(0,0,0,.3);padding:14px 16px;font-weight:600;line-height:1.75}
-#leftLogoAlert button{margin-top:8px;width:100%;background:linear-gradient(180deg,var(--blue),var(--navy));color:#fff}
+#leftLogoAlert button{margin-top:8px;width:100%;min-height:52px;font-size:1.05rem;font-weight:800;pointer-events:auto;touch-action:manipulation;cursor:pointer;background:linear-gradient(180deg,var(--blue),var(--navy));color:#fff}
 @media(max-width:760px){
  .card{padding:15px 13px;border-radius:15px}
  .setSection{padding:13px}
@@ -1584,7 +1584,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.24-3";
+const APP_VERSION="2026.12.24-4";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1719,7 +1719,21 @@ function showLeftLogoMissingAlert(){
   if(!b){ b=document.createElement("div"); b.id="leftLogoAlert"; b.className="no-print"; b.setAttribute("role","alert");
     document.body.appendChild(b); }
   b.innerHTML="⚠️ <b>الشعار الأيسر غير موجود</b> في الشريط الأبيض، ولم يُعثر على نسخة محفوظة منه. أرفقه مرة واحدة وسيُحفظ فورًا في قاعدة البيانات ويبقى بعد التحديث ومسح الكاش."
-    +"<button type='button' onclick=\"goAdminTab('appearance')\">إرفاق الشعار الأيسر الآن</button>";
+    +"<button type='button' id='leftLogoAttachBtn'>إرفاق الشعار الأيسر الآن</button>"
+    +"<input type='file' id='leftLogoAlertFile' accept='image/*' style='display:none'>";
+  /* الزر يفتح منتقي الصور مباشرة من التنبيه (نقرة مستخدم حقيقية تعمل على
+     iPhone) بدل الاعتماد على التنقل وحده؛ وعند اختيار صورة تُحفظ فورًا
+     بنفس مسار بطاقة المظهر. إن تعذّر الحفظ المباشر فُتحت بطاقة المظهر. */
+  const attachBtn=b.querySelector("#leftLogoAttachBtn"), attachFile=b.querySelector("#leftLogoAlertFile");
+  if(attachBtn&&attachFile){
+    attachBtn.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation(); attachFile.click(); });
+    attachFile.addEventListener("change",async ev=>{
+      if(!(ev.target.files||[])[0])return;
+      if(typeof window.onBarLogoFile==="function"){ await window.onBarLogoFile(ev,"left"); }
+      else if(typeof window.goAdminTab==="function"){ window.goAdminTab("appearance");
+        setTimeout(()=>document.getElementById("leftLogoFile")?.scrollIntoView({behavior:"smooth",block:"center"}),300); }
+    });
+  }
   if(!window.__leftLogoWatch){ window.__leftLogoWatch=setInterval(()=>{
     if(leftLogoVisibleNow()){ const el=document.getElementById("leftLogoAlert"); if(el)el.remove(); leftLogoMissingAlert=false; }
     else if(canSeeLeftLogoAlert()&&!document.getElementById("leftLogoAlert")
@@ -9026,7 +9040,7 @@ window.renderAppearance=function(){
    +'<label>أقصى عرض <input type="number" id="ohW" min="160" max="520" value="'+logoDims().rightW+'" style="width:80px" oninput="previewLogoDims()"> px</label> '
     +'<label>أقصى ارتفاع <input type="number" id="ohH" min="28" max="110" value="'+logoDims().rightH+'" style="width:80px" oninput="previewLogoDims()"> px</label><br>'
    +'<button type="button" class="ghost" onclick="restoreMinistryLogo()">♻️ استعادة شعار الوزارة الافتراضي</button></div>'
-   +'<div style="flex:1 1 260px;border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff;color:#111"><b>الشعار الأيسر</b><br>'
+   +'<div id="leftLogoCard" style="flex:1 1 260px;border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff;color:#111"><b>الشعار الأيسر</b><br>'
     +(oh.leftSrc?'<div class="logoPreviewBox" style="margin:8px 0"><img src="'+oh.leftSrc+'" alt="الشعار الأيسر الحالي" style="object-position:left bottom"></div>':'<p class="error">⚠️ لا شعار أيسر محفوظ. أرفق صورة الشعار الأيسر مرة واحدة هنا وسيُحفظ فورًا في قاعدة البيانات ويبقى بعد التحديث.</p>')
    +'<label>'+(oh.leftSrc?"استبداله بصورة":"إضافة صورة")+' <input type="file" id="leftLogoFile" accept="image/*"></label><br>'
    +'<label><input type="checkbox" id="leftEnabled" '+(oh.leftEnabled!==false?"checked":"")+'> مفعّل</label> '
@@ -9076,7 +9090,7 @@ async function verifyLogoSaved(side){ try{
     const oh=data.config?.appearance?.officialHeader||{};
     return side==="left"?!!oh.leftSrc:!!oh.src;
   }catch(_){ return false; } }
-async function onBarLogoFile(e,side){ const f=(e.target.files||[])[0]; if(!f)return;
+window.onBarLogoFile=async function(e,side){ const f=(e.target.files||[])[0]; if(!f)return;
   toast("⏳ جارٍ ضغط الشعار..."); try{ const src=await compressLogo(f); const oh=officialHeader();
     if(side==="right"){ oh.src=src; oh.enabled=true; explicitLogoRemovals.right=false; }
     else { oh.leftSrc=src; oh.leftEnabled=true; explicitLogoRemovals.left=false; }
@@ -9371,6 +9385,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.24-4":["إصلاح زر تنبيه الشعار الأيسر: صار يفتح منتقي الصور مباشرة من التنبيه الثابت على الجوال ويحفظ الصورة فورًا في قاعدة البيانات، بدل الاعتماد على التنقل إلى بطاقة المظهر وحده."],
   "2026.12.24-3":["إعادة تصميم شاملة احترافية لجميع النوافذ والشاشات والبطاقات والحوارات بنظام تصميم موحد: حقول مرتبة بتسمية فوق الحقل وبعرض متناسب، شبكات حقول وخيارات تفعيل ببطاقات، مسافات وحدود وظلال وألوان متناسقة، أزرار وتبويبات وجداول وفلاتر موحدة، وحوارات بحركة ناعمة، على الجوال دون قص أو تمرير أفقي. وإصلاح تنبيه الشعار الأيسر: صار تنبيهًا ثابتًا أسفل الشاشة يظهر في كل النوافذ ولا يضيع مع التمرير حتى يُرفق الشعار مرة واحدة فيُحفظ فورًا."],
   "2026.12.24-2":["إصلاح عدم ظهور تنبيه إرفاق الشعار الأيسر: كان سجل حذف صريح قديم يكتم التنبيه ويمنع الاستعادة معًا فبقي الشريط الأبيض بلا شعار أيسر وبلا تنبيه. الآن أي نسخة محفوظة تُستعاد تلقائيًا حتى مع وجود سجل الحذف القديم، وإن لم توجد نسخة ظهر تنبيه الإرفاق للأدمن الرئيسي دائمًا عند الدخول مع زر يفتح المظهر، ولا يُخفى التنبيه بإعادة تطبيق الإعدادات أو رسائل التحديث، ويختفي فقط عند إرفاق الشعار فيُحفظ فورًا ويبقى بعد التحديث."],
   "2026.12.24-1":["إصلاح غياب الشعار الأيسر: عند دخول الأدمن يُبحث عن الشعار الأيسر المحفوظ في الإعدادات وسجلها بحثًا موجّهًا مهما كثرت الحفظات بعده فيُستعاد ويُحفظ تلقائيًا ويظهر يسار الشريط الأبيض، وإن كان موجودًا معطّلًا أُعيد تفعيله. وإن لم توجد أي نسخة محفوظة ظهر تنبيه واضح للأدمن لإرفاقه مرة واحدة مع حفظ فوري في قاعدة البيانات وبقاء بعد التحديث ومسح الكاش."],
