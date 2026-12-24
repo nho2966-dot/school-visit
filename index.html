@@ -900,6 +900,129 @@ body{overflow-x:clip}
  #mainNav .navScroll button .ic,#adminTabs button .ic{width:16px;height:16px;flex-basis:16px}
  #mainNav .navScroll button .ic svg,#adminTabs button .ic svg{width:16px;height:16px}
 }
+
+/* ===== design-system-v3: إعادة تصميم شاملة احترافية لكل النوافذ ===== */
+:root{--navy:#173f63;--blue:#2470b5;--accent:#c49a12;--bg:#e9eef4;--card:#ffffff;--text:#17222e;--muted:#5d6b7a;--border:#d5dee8;--input:#fbfcfe;--radius:16px;--cardShadow:0 6px 22px rgba(23,63,99,.09),0 1px 3px rgba(23,63,99,.06);--ring:0 0 0 3px rgba(36,112,181,.22)}
+html[data-theme="dark"]{--bg:#10151c;--card:#1a212b;--text:#e9eef4;--muted:#9fb0c1;--border:#2e3a47;--input:#141b24;--cardShadow:0 6px 22px rgba(0,0,0,.35)}
+body{background:linear-gradient(180deg,color-mix(in srgb,var(--blue) 7%,var(--bg)),var(--bg) 340px);line-height:1.7}
+main{padding-bottom:26px}
+.card,details,.stat,.dynCard,.themeCard,.genSchoolPick{border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--cardShadow)}
+.card{padding:clamp(14px,2.4vw,24px);margin-bottom:16px}
+.card>h2,.card>h3,.card>h4{margin-top:0}
+h2,h3{letter-spacing:0}
+.card h4{margin:22px 0 10px;padding-bottom:8px;border-bottom:2px solid color-mix(in srgb,var(--accent) 45%,var(--border));font-size:1.02rem}
+.card h4:first-child{margin-top:0}
+summary{background:linear-gradient(90deg,var(--navy),var(--blue));padding:13px 16px;border-radius:var(--radius) var(--radius) 0 0}
+details:not([open]) summary{border-radius:var(--radius)}
+/* الحقول الموحدة */
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]),select,textarea{
+ min-height:48px;padding:10px 13px;border:1.5px solid var(--border);border-radius:12px;background:var(--input);color:var(--text);
+ font-family:inherit;font-size:16px;line-height:1.5;max-width:100%;transition:border-color .15s,box-shadow .15s}
+textarea{min-height:88px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);box-shadow:var(--ring)}
+input[type=checkbox],input[type=radio]{width:21px;height:21px;min-height:0;accent-color:var(--blue);flex:0 0 auto;cursor:pointer}
+input[type=file]{max-width:100%;padding:10px;border:1.5px dashed var(--border);border-radius:12px;background:var(--input);color:var(--text);font-family:inherit}
+input[type=color]{width:64px;height:48px;padding:4px;border:1.5px solid var(--border);border-radius:12px;background:var(--input);cursor:pointer}
+/* كل تسمية تحمل حقلًا: التسمية فوق الحقل بمحاذاة مرتبة */
+label:has(>input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color])),
+label:has(>select),label:has(>textarea){
+ display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:.92rem;color:var(--text);min-width:0;text-align:start}
+label:has(>input:not([type=checkbox]):not([type=radio]))>input,
+label:has(>select)>select,label:has(>textarea)>textarea{width:100%}
+label:has(>input[type=checkbox]),label:has(>input[type=radio]){
+ display:inline-flex;align-items:center;gap:9px;font-weight:600;font-size:.93rem;cursor:pointer;min-width:0}
+/* شبكات الحقول وخيارات التفعيل */
+.fieldGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px 16px;margin:12px 0}
+.fieldGrid .full{grid-column:1/-1}
+.fieldGrid label:has(>input[type=number])>input{max-width:180px}
+.checkGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;margin:12px 0}
+.checkGrid label{background:color-mix(in srgb,var(--blue) 5%,var(--card));border:1.5px solid var(--border);border-radius:12px;padding:12px 14px;transition:border-color .15s,background .15s}
+.checkGrid label:has(input:checked){border-color:var(--blue);background:color-mix(in srgb,var(--blue) 11%,var(--card))}
+.setSection{background:color-mix(in srgb,var(--blue) 3.5%,var(--card));border:1px solid var(--border);border-radius:14px;padding:16px;margin:16px 0}
+.setSection>h4{margin-top:0}
+/* الأزرار */
+button,.btn{border-radius:12px;padding:11px 18px;font-weight:700;box-shadow:0 3px 10px rgba(23,63,99,.16)}
+button:not(.ghost):not(.secondary):not(.danger):not(.comboOpt):not(.chipBtn){background:linear-gradient(180deg,var(--blue),var(--navy))}
+button.secondary{background:linear-gradient(180deg,color-mix(in srgb,var(--blue) 82%,#fff),var(--blue));color:#fff}
+button.ghost{background:var(--card);color:var(--navy);border:1.5px solid var(--border);box-shadow:none}
+html[data-theme="dark"] button.ghost{color:var(--text)}
+button.danger{background:linear-gradient(180deg,#c93a32,var(--danger))}
+.actions{gap:10px;margin:16px 0}
+/* أشرطة الأدوات والفلاتر والتبويبات */
+.toolbar,.filters{gap:10px;align-items:end}
+.toolbar input[type=search]{min-height:48px;border-radius:12px}
+.filters{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--cardShadow);padding:14px}
+.filters label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:.88rem;align-items:stretch}
+#adminTabs,.proTabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:4px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#adminTabs::-webkit-scrollbar,.proTabs::-webkit-scrollbar{display:none}
+#adminTabs button,.proTabs button{flex:0 0 auto;white-space:nowrap;border-radius:999px}
+#mainNav{border-radius:18px;box-shadow:var(--cardShadow)}
+#mainNav button{border-radius:12px}
+.navScroll button{border-radius:999px}
+/* صفوف الاستمارة */
+.row{gap:8px 14px;padding:14px 16px;align-items:start}
+.row label{font-weight:700}
+.row input,.row select,.row textarea{border-radius:12px}
+.dynField label{font-size:.9rem;margin-bottom:6px}
+.dynField input,.dynField select,.dynField textarea{border-radius:12px;padding:10px 13px}
+.dynGrid{gap:14px 16px}
+.seg{border-radius:14px;padding:5px}
+.seg button{border-radius:10px;box-shadow:none}
+.chipBtn{border-radius:999px;box-shadow:none}
+/* الجداول */
+table{border-collapse:separate;border-spacing:0}
+th{background:color-mix(in srgb,var(--blue) 10%,var(--card));color:var(--navy);font-weight:800;padding:11px 10px}
+html[data-theme="dark"] th{color:var(--text)}
+td{padding:10px}
+tbody tr:hover{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+div[style*="overflow-x:auto"],div[style*="overflow-x: auto"]{border:1px solid var(--border);border-radius:14px}
+/* البطاقات الإحصائية والشارات */
+.stat{padding:18px 12px;border-top:4px solid var(--blue);background:linear-gradient(180deg,color-mix(in srgb,var(--blue) 6%,var(--card)),var(--card))}
+.stat b{color:var(--navy)}
+html[data-theme="dark"] .stat b{color:#7db8e8}
+.badge{padding:2px 11px;font-size:.76rem}
+.alerts{border-radius:14px;padding:13px 16px;line-height:1.75}
+.emptyState{border-radius:var(--radius);padding:38px 16px}
+/* الحوارات */
+.modalOverlay{background:rgba(10,25,40,.58);backdrop-filter:blur(4px)}
+.modalBox{border-radius:20px;padding:clamp(16px,3vw,26px);box-shadow:0 24px 60px rgba(0,0,0,.38);animation:modalIn .22s ease}
+@keyframes modalIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+.modalBox h3,.modalBox h4{margin-top:0}
+.toast{border-radius:14px;padding:13px 20px;font-weight:700}
+/* الدخول */
+.login{border-radius:20px;box-shadow:var(--cardShadow);padding:clamp(18px,4vw,30px)}
+.login label{display:block;font-weight:700;margin-bottom:6px}
+.login input{border-radius:12px;margin-bottom:16px}
+/* تنبيه الشعار الأيسر الثابت: لا يضيع مع التمرير */
+#leftLogoAlert{position:fixed;inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:400;max-width:640px;margin:auto;
+ background:linear-gradient(180deg,#fff8e1,#ffedb3);color:#6b4e00;border:2px solid var(--accent);border-radius:16px;
+ box-shadow:0 16px 40px rgba(0,0,0,.3);padding:14px 16px;font-weight:600;line-height:1.75}
+#leftLogoAlert button{margin-top:8px;width:100%;background:linear-gradient(180deg,var(--blue),var(--navy));color:#fff}
+@media(max-width:760px){
+ .card{padding:15px 13px;border-radius:15px}
+ .setSection{padding:13px}
+ .fieldGrid,.checkGrid{grid-template-columns:1fr 1fr;gap:11px}
+ .fieldGrid label:has(>input[type=number])>input{max-width:100%}
+ .row{padding:13px}
+ .filters{padding:12px}
+ .filters>*{flex:1 1 44%}
+ .toolbar button{flex:1 1 44%}
+ #leftLogoAlert{bottom:calc(78px + env(safe-area-inset-bottom))}
+}
+@media(max-width:430px){
+ .fieldGrid,.checkGrid{grid-template-columns:1fr 1fr;gap:10px}
+ .checkGrid label{padding:11px}
+ .actions button{flex:1 1 44%}
+}
+@media(max-width:360px){
+ .fieldGrid,.checkGrid{grid-template-columns:1fr}
+ .filters>*{flex-basis:100%}
+}
+@media print{
+ body{background:#fff}.card,details,.stat,.filters{box-shadow:none}
+ button{box-shadow:none}#leftLogoAlert{display:none!important}
+ .modalOverlay{backdrop-filter:none}
+}
 </style>
 </head>
 <body>
@@ -1461,7 +1584,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.24-2";
+const APP_VERSION="2026.12.24-3";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -1586,14 +1709,22 @@ function leftLogoVisibleNow(){
    حتى لو وُجد سجل حذف صريح قديم (المستخدم يريده الآن)، ولا يُخفى بإعادة
    تطبيق الإعدادات أو رسائل التحديث؛ يختفي فقط عند إرفاق الشعار أو استعادته. */
 function showLeftLogoMissingAlert(){
-  if(leftLogoVisibleNow()){ leftLogoMissingAlert=false; return; }
+  const old=document.getElementById("leftLogoAlert");
+  if(leftLogoVisibleNow()){ leftLogoMissingAlert=false; if(old)old.remove(); return; }
   if(!canSeeLeftLogoAlert())return;
   leftLogoMissingAlert=true;
-  const b=document.getElementById("appBanner"); if(!b)return;
-  b.innerHTML="⚠️ <b>الشعار الأيسر غير موجود</b> في الشريط الأبيض، ولم يُعثر على نسخة محفوظة منه في الإعدادات أو سجلها. "
-    +"أرفقه مرة واحدة من لوحة تحكم الأدمن ← المظهر ← الشعارات ← الشعار الأيسر، وسيُحفظ فورًا في قاعدة البيانات ويبقى بعد التحديث ومسح الكاش. "
-    +"<button type='button' class='ghost' onclick=\"goAdminTab('appearance')\">إرفاق الشعار الأيسر الآن</button>";
-  b.classList.remove("hidden");
+  /* تنبيه ثابت أسفل الشاشة لا يضيع مع التمرير ولا يُخفى بإعادة تطبيق
+     الإعدادات؛ يبقى ظاهرًا في كل النوافذ حتى يُرفق الشعار أو يُستعاد. */
+  let b=old;
+  if(!b){ b=document.createElement("div"); b.id="leftLogoAlert"; b.className="no-print"; b.setAttribute("role","alert");
+    document.body.appendChild(b); }
+  b.innerHTML="⚠️ <b>الشعار الأيسر غير موجود</b> في الشريط الأبيض، ولم يُعثر على نسخة محفوظة منه. أرفقه مرة واحدة وسيُحفظ فورًا في قاعدة البيانات ويبقى بعد التحديث ومسح الكاش."
+    +"<button type='button' onclick=\"goAdminTab('appearance')\">إرفاق الشعار الأيسر الآن</button>";
+  if(!window.__leftLogoWatch){ window.__leftLogoWatch=setInterval(()=>{
+    if(leftLogoVisibleNow()){ const el=document.getElementById("leftLogoAlert"); if(el)el.remove(); leftLogoMissingAlert=false; }
+    else if(canSeeLeftLogoAlert()&&!document.getElementById("leftLogoAlert")
+      &&!document.getElementById("appView")?.classList.contains("hidden")) showLeftLogoMissingAlert();
+  },3000); }
 }
 let currentUser = null, currentProfile = null, visits = [], referenceRecords = [];
 let referenceLoadState={status:"idle",error:""}, selectedSchoolKey="", selectedSpecialistKey="", specialistScope=null, openComboKind=null;
@@ -3142,7 +3273,7 @@ function show(view){
   const need={importView:"referenceEdit",referenceView:"referenceEdit",activityView:"activityLog"};
   if(need[view]&&typeof hasPerm==="function"&&!hasPerm(need[view])){ denyPerm(); view="registryView"; }
   if(view==="adminView"&&typeof canAdminPanel==="function"&&!canAdminPanel()){ denyPerm(); view="registryView"; }
-  ["registryView","importView","formView","supervisorsView","dashboardView","referenceView","activityView","reportView","adminView","planView"].forEach(v=>{const el=$(v); if(el) el.classList.toggle("hidden",v!==view);}); window.scrollTo({top:0}); }
+  ["registryView","importView","formView","supervisorsView","dashboardView","referenceView","activityView","reportView","adminView","planView"].forEach(v=>{const el=$(v); if(el) el.classList.toggle("hidden",v!==view);}); window.scrollTo({top:0}); if(typeof showLeftLogoMissingAlert==="function")showLeftLogoMissingAlert(); }
 
 /* ---- أقسام الاستمارة الإضافية ---- */
 function recRowHtml(r,i){ r=r||{};
@@ -5317,16 +5448,21 @@ async function saveAppearance(){ if(!hasPerm("editConfig")){ denyPerm(); return;
 /* ---- الإعدادات والإلزامية ---- */
 function renderSettings(){ if(!hasPerm("editConfig")){ $("adminContent").innerHTML='<p class="error">ليست لديك صلاحية تحرير الإعدادات.</p>'; return; } const st=APP_CONFIG.settings,th=st.thresholds,f=st.features;
   const reqLabels={f_0_0:"العام الدراسي",f_0_2:"تاريخ الزيارة",f_0_3:"اسم المشرف",f_1_0:"اسم المدرسة",f_1_1:"رمز المدرسة",f_1_2:"جنس الطلبة",f_1_3:"ولاية المدرسة",f_2_0:"اسم الأخصائي",f_2_1:"الرقم الوظيفي",f_2_2:"المؤهل والتخصص",f_2_3:"سنوات الخبرة",f_2_4:"سنة التعيين",f_2_5:"الحالة الصحية"};
-  $("adminContent").innerHTML='<div class="card"><h4>إعدادات النظام</h4>'
-  +'<label>مدة السماحية للتعديل/الحذف (أيام) <input type="number" id="stGrace" min="1" max="60" value="'+st.graceDays+'" style="width:70px"></label> '
-  +'<label>مدة الفتح الاستثنائي (ساعات) <input type="number" id="stUnlock" min="1" max="168" value="'+st.unlockHours+'" style="width:70px"></label><br><br>'
-  +"<b>حدود التقييم %:</b> "+[["excellent","ممتاز"],["veryGood","جيد جدًا"],["good","جيد"],["acceptable","مقبول"]].map(([k,l])=>'<label>'+l+' <input type="number" id="th_'+k+'" min="0" max="100" value="'+th[k]+'" style="width:65px"></label>').join(" ")
-  +"<br><br><b>الميزات:</b> "+[["attachments","المرفقات"],["signature","التوقيع"],["specialistEmail","إيميل الأخصائي"],["sharePdf","مشاركة PDF"]].map(([k,l])=>'<label><input type="checkbox" id="ft_'+k+'" '+(f[k]?"checked":"")+"> "+l+"</label>").join(" ")
-  +'<br><br><label style="display:block">رسالة إعلان للمشرفين <input id="stAnn" value="'+esc(st.announcement)+'" style="width:100%;padding:8px"></label>'
-  +'<label><input type="checkbox" id="stMaint" '+(st.maintenance?"checked":"")+'> وضع الصيانة (يمنع غير الأدمن)</label> '
-  +'<input id="stMaintMsg" value="'+esc(st.maintenanceMsg)+'" style="width:60%;padding:7px">'
-  +'<h4>الحقول الإلزامية عند الحفظ</h4><p class="muted">المسودة المحلية في المتصفح تبقى مسموحة دائمًا؛ الإلزامية تمنع الحفظ النهائي فقط.</p>'
-  +Object.entries(reqLabels).map(([k,l])=>'<label style="display:inline-block;margin:4px 10px"><input type="checkbox" id="rq_'+k+'" '+(APP_CONFIG.required[k]?"checked":"")+"> "+l+"</label>").join("")
+  $("adminContent").innerHTML='<div class="card"><h4>⚙️ إعدادات النظام</h4>'
+  +'<div class="setSection"><h4>المدد وحدود التقييم</h4><div class="fieldGrid">'
+  +'<label>مدة السماحية للتعديل/الحذف (أيام) <input type="number" id="stGrace" min="1" max="60" value="'+st.graceDays+'"></label>'
+  +'<label>مدة الفتح الاستثنائي (ساعات) <input type="number" id="stUnlock" min="1" max="168" value="'+st.unlockHours+'"></label>'
+  +[["excellent","ممتاز %"],["veryGood","جيد جدًا %"],["good","جيد %"],["acceptable","مقبول %"]].map(([k,l])=>'<label>'+l+' <input type="number" id="th_'+k+'" min="0" max="100" value="'+th[k]+'"></label>').join("")
+  +'</div></div>'
+  +'<div class="setSection"><h4>الميزات المفعّلة</h4><div class="checkGrid">'
+  +[["attachments","المرفقات"],["signature","التوقيع"],["specialistEmail","إيميل الأخصائي"],["sharePdf","مشاركة PDF"]].map(([k,l])=>'<label><input type="checkbox" id="ft_'+k+'" '+(f[k]?"checked":"")+"> "+l+"</label>").join("")
+  +'</div><div class="fieldGrid">'
+  +'<label class="full">رسالة إعلان للمشرفين <input id="stAnn" value="'+esc(st.announcement)+'"></label>'
+  +'<label class="full">رسالة وضع الصيانة <input id="stMaintMsg" value="'+esc(st.maintenanceMsg)+'"></label>'
+  +'</div><div class="checkGrid"><label><input type="checkbox" id="stMaint" '+(st.maintenance?"checked":"")+'> وضع الصيانة (يمنع غير الأدمن)</label></div></div>'
+  +'<div class="setSection"><h4>الحقول الإلزامية عند الحفظ</h4><p class="muted">المسودة المحلية في المتصفح تبقى مسموحة دائمًا؛ الإلزامية تمنع الحفظ النهائي فقط.</p><div class="checkGrid">'
+  +Object.entries(reqLabels).map(([k,l])=>'<label><input type="checkbox" id="rq_'+k+'" '+(APP_CONFIG.required[k]?"checked":"")+"> "+l+"</label>").join("")
+  +'</div></div>'
   +'<h4>📧 الإرسال الآلي PDF للأخصائي بعد انتهاء السماحية</h4>'
   +'<p class="muted">يُحفظ PDF عند كل حفظ/تعديل داخل السماحية، ويرسله الخادم المجدول بعد القفل (انتهاء السماحية أو الاعتماد، وبعد أي فتح استثنائي). يحتاج إعداد Resend وEdge Function وملف step18 مرة واحدة — انظر دليل الإعداد في المستودع supabase/AUTO_EMAIL_SETUP.md. المتغيرات في النص: {specialist} {school} {date} {supervisor} {rating} {percentage}</p>'
   +'<label><input type="checkbox" id="aeEnabled" '+(st.autoEmail?.enabled?"checked":"")+'> تفعيل الإرسال الآلي</label>'
@@ -8947,7 +9083,7 @@ async function onBarLogoFile(e,side){ const f=(e.target.files||[])[0]; if(!f)ret
     renderLogos(); renderAppearance();
     toast("⏳ أُضيف الشعار — جارٍ حفظه وتطبيقه على الجميع...");
     const ok=await saveAppConfig(side==="left"?"إضافة الشعار الأيسر":"استبدال شعار الوزارة");
-    if(ok){ leftLogoMissingAlert=false; const b=$("appBanner"); if(b&&side==="left")b.classList.add("hidden");
+    if(ok){ leftLogoMissingAlert=false; const b=$("appBanner"); if(b&&side==="left")b.classList.add("hidden"); const la=document.getElementById("leftLogoAlert"); if(la&&side==="left")la.remove();
       const saved=await verifyLogoSaved(side);
       toast(saved?"حُفظ الشعار وظهر في الشريط الأبيض ✓":"حُفظ، لكن تعذّر التحقق من ظهوره — حدّث الصفحة",!saved); }
     renderLogos(); renderAppearance();
@@ -9235,6 +9371,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.24-3":["إعادة تصميم شاملة احترافية لجميع النوافذ والشاشات والبطاقات والحوارات بنظام تصميم موحد: حقول مرتبة بتسمية فوق الحقل وبعرض متناسب، شبكات حقول وخيارات تفعيل ببطاقات، مسافات وحدود وظلال وألوان متناسقة، أزرار وتبويبات وجداول وفلاتر موحدة، وحوارات بحركة ناعمة، على الجوال دون قص أو تمرير أفقي. وإصلاح تنبيه الشعار الأيسر: صار تنبيهًا ثابتًا أسفل الشاشة يظهر في كل النوافذ ولا يضيع مع التمرير حتى يُرفق الشعار مرة واحدة فيُحفظ فورًا."],
   "2026.12.24-2":["إصلاح عدم ظهور تنبيه إرفاق الشعار الأيسر: كان سجل حذف صريح قديم يكتم التنبيه ويمنع الاستعادة معًا فبقي الشريط الأبيض بلا شعار أيسر وبلا تنبيه. الآن أي نسخة محفوظة تُستعاد تلقائيًا حتى مع وجود سجل الحذف القديم، وإن لم توجد نسخة ظهر تنبيه الإرفاق للأدمن الرئيسي دائمًا عند الدخول مع زر يفتح المظهر، ولا يُخفى التنبيه بإعادة تطبيق الإعدادات أو رسائل التحديث، ويختفي فقط عند إرفاق الشعار فيُحفظ فورًا ويبقى بعد التحديث."],
   "2026.12.24-1":["إصلاح غياب الشعار الأيسر: عند دخول الأدمن يُبحث عن الشعار الأيسر المحفوظ في الإعدادات وسجلها بحثًا موجّهًا مهما كثرت الحفظات بعده فيُستعاد ويُحفظ تلقائيًا ويظهر يسار الشريط الأبيض، وإن كان موجودًا معطّلًا أُعيد تفعيله. وإن لم توجد أي نسخة محفوظة ظهر تنبيه واضح للأدمن لإرفاقه مرة واحدة مع حفظ فوري في قاعدة البيانات وبقاء بعد التحديث ومسح الكاش."],
   "2026.12.23-44":["فحص توافق شامل لكل الشاشات والتقارير بعروض جوال ولوحي وسطح مكتب وإصلاح ما ظهر: أزرار بارتفاع مرن لا يُقص نصها، زر التقويم داخل الفلاتر دون فيض، الأزرار المجزأة تلتف دون خروج عن الشاشة، التقويم الموحد يعرض أحداثه كاملة، ومدخل ملف النسخة وشارة التنقل داخل الشاشة."],
