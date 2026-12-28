@@ -1634,7 +1634,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.28-6";
+const APP_VERSION="2026.12.28-7";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3192,15 +3192,21 @@ async function afterLogin(user){
 }
 function afterLogout(){
   currentUser=null; currentProfile=null; visits=[]; currentVisit=null;
-  $("appView").classList.add("hidden"); $("loginView").classList.remove("hidden");
+  window.__afterLoginPromise=null; window.__afterLoginUserId=null;
+  $("appView")?.classList.add("hidden"); $("loginView")?.classList.remove("hidden");
 }
 $("loginForm").addEventListener("submit",async e=>{
   e.preventDefault();
   $("loginBtn").disabled=true; $("loginError").textContent="";
-  const {data,error}=await sb.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
-  $("loginBtn").disabled=false;
-  if(error){ $("loginError").textContent="تعذّر الدخول: تأكد من البريد وكلمة المرور."; return; }
-  await afterLogin(data.user);
+  try{
+    const {data,error}=await sb.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
+    if(error||!data?.user){ $("loginError").textContent="تعذّر الدخول: تأكد من البريد وكلمة المرور."; return; }
+    await afterLogin(data.user);
+  }catch(err){
+    /* نجاح الجلسة لا يُلغى بخطأ تحميل لاحق: afterLogin نفسه محصّن، وهذا احتياط أخير */
+    if(currentUser){ $("loginView")?.classList.add("hidden"); $("appView")?.classList.remove("hidden"); }
+    else $("loginError").textContent="تعذّر الدخول حاليًا، تحقق من الاتصال ثم حاول مجددًا.";
+  }finally{ $("loginBtn").disabled=false; }
 });
 $("signOutBtn").onclick=async()=>{ try{ await sb.rpc("touch_presence",{p_offline:true}); }catch(_){} stopPresence(); await sb.auth.signOut(); afterLogout(); };
 $("navRegistry").onclick=()=>{ show("registryView"); loadVisits(); };
@@ -3966,8 +3972,7 @@ async function generateVisitPdfHtml2canvas(v,filter){
     doc.open();
     doc.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
       +'<style>html,body{margin:0;padding:0;background:#fff;width:760px;direction:rtl}*{box-sizing:border-box}</style>'
-      +'</head><body>'+visitReportHtml(v,filter)+'
-</body></html>');
+      +'</head><body>'+visitReportHtml(v,filter)+'</body></html>');
     doc.close();
     const el=doc.body.firstElementChild;
     await Promise.all([...doc.images].map(img=>img.complete?Promise.resolve()
@@ -4705,37 +4710,56 @@ async function loadActivity(){ if(!hasPerm("activityLog")){ denyPerm(); return; 
   body.innerHTML=(data||[]).map(a=>{ const p=profilesAll.find(x=>x.id===a.user_id);
     return `<tr><td>${fmtDateTime(a.created_at)}</td><td>${esc(p?displayName(p):"")}</td><td>${esc(names[a.action]||a.action)}</td><td>${esc(JSON.stringify(a.details||{}))}</td></tr>`; }).join("");
 }
-/* تهيئة موسعة */
+/* تهيئة موسعة — محصّنة ضد حلقة الدخول: تُظهر التطبيق فور نجاح الجلسة،
+   وأي فشل لاحق (ملف شخصي/إعدادات/بيانات) لا يعيد المستخدم لشاشة الدخول */
 async function afterLogin(user){
-  currentUser=user;
-  const {data:profile}=await sb.from("profiles").select("*").eq("id",user.id).single();
-  currentProfile=profile||null;
-  const isAdmin=profile?.role==="admin";
-  refreshUserInfo();
-  if(profile&&!profile.is_active){ document.body.innerHTML='<div style="padding:40px;text-align:center;font-family:Tahoma"><h2>⛔ الحساب موقوف</h2><p>حسابك موقوف أو غير مفعّل، ولا يمكنك استخدام النظام حاليًا. تواصل مع مدير النظام.</p></div>';
-    try{ await sb.auth.signOut(); }catch(_){} return; }
-  ["navImport","navSupervisors","navReference","navAdmin"].forEach(id=>$(id).classList.toggle("hidden",!isAdmin));
-  $("navAdmin").classList.toggle("hidden",!canAdminPanel());
-  $("navImport").classList.toggle("hidden",!hasPerm("referenceEdit"));
-  $("navReference").classList.toggle("hidden",!hasPerm("referenceEdit"));
-  $("navSupervisors").classList.toggle("hidden",!(hasPerm("manageUsers")||hasPerm("viewPresence")));
-  $("navNew").classList.toggle("hidden",!hasPerm("createVisit"));
-  $("exportExcelBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
-  $("exportCsvBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
-  try{ await loadAppConfig(); }catch(_){}
-  if(typeof renderLogos==="function"){ try{renderLogos();}catch(_){} }
-  $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden");
-  show("dashboardView");
-  if(profile?.must_change_password) showPasswordModal(false);
-  await Promise.all([loadVisits(),loadReference(),loadPlanData()]);
-  syncOfflineQueue();
-  { const vid=new URLSearchParams(location.search).get("visit");
-    if(vid){ const v=visits.find(x=>x.id===vid);
-      if(v) openVisit(v); else toast("الزيارة المطلوبة غير ظاهرة لحسابك أو غير موجودة.",true); } }
-  if(isAdmin){ try{ const {data}=await sb.from("unlock_requests").select("*").eq("status","pending"); unlockRequests=data||[]; }catch(_){} renderDashboard(); }
-  if(!profile?.must_change_password) maybeShowNameModal();
-  startPresence();
-  setTimeout(()=>maybeShowPlanReviewPopup(),600);
+  if(!user) return;
+  if(window.__afterLoginPromise&&window.__afterLoginUserId===user.id)
+    return window.__afterLoginPromise;
+  window.__afterLoginUserId=user.id;
+  window.__afterLoginPromise=(async()=>{
+    currentUser=user;
+    const enterApp=()=>{ $("loginView")?.classList.add("hidden");
+      $("appView")?.classList.remove("hidden");
+      try{ show("dashboardView"); }catch(_){} };
+    enterApp();
+    let profile=null;
+    try{ const {data}=await sb.from("profiles").select("*").eq("id",user.id).single();
+      profile=data||null;
+    }catch(_){ profile=null; }
+    currentProfile=profile;
+    const isAdmin=profile?.role==="admin";
+    try{ refreshUserInfo(); }catch(_){}
+    if(profile&&!profile.is_active){ document.body.innerHTML='<div style="padding:40px;text-align:center;font-family:Tahoma"><h2>⛔ الحساب موقوف</h2><p>حسابك موقوف أو غير مفعّل، ولا يمكنك استخدام النظام حاليًا. تواصل مع مدير النظام.</p></div>';
+      window.__afterLoginPromise=null; window.__afterLoginUserId=null;
+      try{ await sb.auth.signOut(); }catch(_){} return; }
+    try{
+      ["navImport","navSupervisors","navReference","navAdmin"].forEach(id=>$(id)?.classList.toggle("hidden",!isAdmin));
+      $("navAdmin")?.classList.toggle("hidden",!canAdminPanel());
+      $("navImport")?.classList.toggle("hidden",!hasPerm("referenceEdit"));
+      $("navReference")?.classList.toggle("hidden",!hasPerm("referenceEdit"));
+      $("navSupervisors")?.classList.toggle("hidden",!(hasPerm("manageUsers")||hasPerm("viewPresence")));
+      $("navNew")?.classList.toggle("hidden",!hasPerm("createVisit"));
+      $("exportExcelBtn")?.classList.toggle("hidden",!hasPerm("exportExcel"));
+      $("exportCsvBtn")?.classList.toggle("hidden",!hasPerm("exportExcel"));
+    }catch(_){}
+    try{ await loadAppConfig(); }catch(_){}
+    if(typeof renderLogos==="function"){ try{renderLogos();}catch(_){} }
+    enterApp();
+    if(profile?.must_change_password){ try{ showPasswordModal(false); }catch(_){} }
+    await Promise.allSettled([loadVisits(),loadReference(),loadPlanData()]);
+    try{ syncOfflineQueue(); }catch(_){}
+    try{ const vid=new URLSearchParams(location.search).get("visit");
+      if(vid){ const v=visits.find(x=>x.id===vid);
+        if(v) openVisit(v); else toast("الزيارة المطلوبة غير ظاهرة لحسابك أو غير موجودة.",true); } }catch(_){}
+    if(isAdmin){ try{ const {data}=await sb.from("unlock_requests").select("*").eq("status","pending"); unlockRequests=data||[]; }catch(_){}
+      try{ renderDashboard(); }catch(_){} }
+    if(!profile?.must_change_password){ try{ maybeShowNameModal(); }catch(_){} }
+    try{ startPresence(); }catch(_){}
+    setTimeout(()=>{ try{ maybeShowPlanReviewPopup(); }catch(_){} },600);
+    enterApp();
+  })();
+  return window.__afterLoginPromise;
 }
 
 /* ربط الحزمة الاحترافية */
@@ -5331,13 +5355,17 @@ $("pwForm").addEventListener("submit",async e=>{ e.preventDefault();
 });
 sb.auth.onAuthStateChange((event,session)=>{
   if(event==="PASSWORD_RECOVERY"){ recoveryMode=true;
-    $("loginView").classList.add("hidden");
-    showPasswordModal(true); }
+    $("loginView")?.classList.add("hidden");
+    showPasswordModal(true); return; }
+  if((event==="SIGNED_IN"||event==="INITIAL_SESSION")&&session?.user&&!recoveryMode&&!resetRequestMode)
+    afterLogin(session.user);
+  if(event==="SIGNED_OUT"&&currentUser) afterLogout();
 });
 sb.auth.getSession().then(({data})=>{
-  if(recoveryMode){ $("loginView").classList.add("hidden"); showPasswordModal(true); return; }
+  if(recoveryMode){ $("loginView")?.classList.add("hidden"); showPasswordModal(true); return; }
   if(resetRequestMode) return; // ابقَ على شاشة الاستعادة ولو وجدت جلسة سابقة
-  if(data.session?.user) afterLogin(data.session.user); });
+  if(data.session?.user) afterLogin(data.session.user);
+}).catch(()=>{});
 
 /* ================= لوحة تحكم الأدمن ================= */
 let EDIT_SECTIONS=null, EDIT_TARGET="specialist", adminTab="users";
@@ -9670,6 +9698,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.28-7":["إصلاح حلقة تسجيل الدخول: كان خطأ صياغة يوقف السكربت الرئيسي فلا يستجيب الدخول وترجع الصفحة لشاشة الدخول. الآن يُظهر النظام التطبيق فور نجاح الجلسة، وأي فشل لاحق في تحميل الملف الشخصي أو الإعدادات أو البيانات لا يعيد المستخدم لشاشة الدخول، ويبقى داخل النظام بعد تحديث الصفحة."],
  "2026.12.28-6":["إعادة تصميم جميع الحوارات والنوافذ على شكل بطاقة احترافية: رأس ثابت ظاهر كاملًا بعنوان وزر إغلاق، جسم قابل للتمرير داخل البطاقة، حقول بشبكة مرتبة وتسمية فوق كل حقل، وأزرار إجراء ثابتة أسفل البطاقة، على الجوال والحاسوب دون قص من الأعلى أو الجوانب، ومنها نافذة توليد الخطة التي كانت مقتطعة من الأعلى وحقولها متناثرة."],
  "2026.12.28-5":["إعادة تصميم منطقة الفلاتر والفرز في سجل الزيارات احترافيًا: شبكة مرتبة بتسمية واضحة فوق كل حقل ومسافات متناسقة وأزرار موحدة على الجوال والحاسوب دون قص، مع إصلاح الفرز والفلترة فعليًا: كل فلتر يضيّق النتائج فورًا في الزيارات المنفذة والمخططة معًا، وخيارات الفرز (الأحدث والأقدم حفظًا، تاريخ الزيارة صعودًا ونزولًا، النسبة، اسم المدرسة) تطبق على الجدولين. وإصلاح جذري لحقلي تاريخ فلاتر سجل الزيارات «من/إلى»: استُبدل حقلا التاريخ الأصليان بحقلين نصيين عربيين واضحين «يوم/شهر/سنة» للعرض فقط، يُملآن من زر «التقويم الميلادي» الواحد فقط، فلا يظهر النص المعكوس المشوّه في أي متصفح، ويظهر التاريخ المختار بصيغة يوم/شهر/سنة مع اسمه بالعربية أسفل الحقل."],
  "2026.12.28-4":["إصلاح جذري: الشريط الأبيض بشعار الوزارة يمينًا ثابت أعلى كل الشاشات ولا يختفي، وتحميل إعدادات وشعارات قاعدة البيانات عند الدخول، ولوحة المؤشرات الذكية تظهر بمحتواها دائمًا بدل شاشة فارغة."],
