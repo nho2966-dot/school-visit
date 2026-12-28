@@ -7805,9 +7805,11 @@ function priorityOrder(schools,prio){
   return picked; }
 function priorityBadgeHtml(pr){
   if(!pr) return "—";
-  return "<b>"+pr.score+"</b> "+esc(pr.level)
-    +(pr.badges.length?"<br>"+pr.badges.map(b=>'<span class="badge">'+esc(b)+"</span>").join(" "):"")
-    +'<br><span class="muted">'+esc(pr.reasons.join("؛ "))+"</span>"; }
+  const seen=new Set(),reasons=[];
+  (pr.reasons||[]).forEach(r=>{ const t=String(r).replace(/\s*\(\+\d+\)\s*$/,"").trim();
+    if(t&&!seen.has(t)){ seen.add(t); reasons.push(t); } });
+  return '<span class="prioPill"><b>'+pr.score+'</b> '+esc(pr.level)+'</span>'
+    +(reasons.length?'<span class="prioWhy">'+esc(reasons.slice(0,3).join("؛ "))+"</span>":""); }
 function genPlanSelectTarget(schools,o){
   const gov=schools.filter(r=>normSchoolType(r.data.school_type)==="حكومية");
   const priv=schools.filter(r=>normSchoolType(r.data.school_type)!=="حكومية");
@@ -8099,6 +8101,7 @@ function previewGeneratedPlan(){
       visit_date:date,visit_time:null,goal:o.goal,notes:"",status:"planned",
       visits_count:visitCount[r.data.school_name]||0,
       priority:prio.get(r.external_key)||null}; });
+  genPlanState.rows.sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
   const overflow=dist.overflow;
   $("genPlanInfo").textContent="المشرف: "+profileName(supId,"")+" — مدارسه المرتبطة: "+linkedSchoolRecords(supId).length
     +(genPlanState.excluded.size?" (مستثنى "+genPlanState.excluded.size+")":"")
@@ -8125,7 +8128,7 @@ function previewGeneratedPlan(){
         +' <button type="button" class="ghost" onclick="genPlanRestore(this.dataset.k)" data-k="'+esc(r.external_key)+'">إعادة</button>').join("، ")+"</p>":"")
     +(schools.length
     ? genPlanCalendarHtml(otherByDate,o)
-    + '<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>زيارات سابقة</th><th>🎯 الأولوية وسبب الترشيح</th><th>الهدف</th><th>إجراءات</th></tr></thead><tbody>'
+    + '<div class="planTableWrap"><table class="planPreviewTable"><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>زيارات سابقة</th><th>🎯 الأولوية وسبب الترشيح</th><th>الهدف</th><th>إجراءات</th></tr></thead><tbody>'
       +genPlanState.rows.map((r,i)=>'<tr draggable="true" ondragstart="genPlanDragStart(event,'+i+')" ondragover="event.preventDefault()" ondrop="genPlanDropOnRow(event,'+i+')"><td>'+(i+1)+'</td><td><input type="date" value="'+r.visit_date+'" onchange="genPlanEdit('+i+',\'visit_date\',this.value)"></td>'
         +"<td>"+dayNames[planParseDate(r.visit_date).getDay()]+"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")
         +"</td><td>"+esc(r.specialist_name||"—")+"</td><td>"+r.visits_count+"</td><td>"+priorityBadgeHtml(r.priority)+"</td>"
@@ -8495,6 +8498,7 @@ function previewBulkGeneratedPlans(){
           wilayat:r.data.wilayat||info.wilayat||"",specialist_name:info.specialist||"",
           visit_date:date,visit_time:null,goal:o.goal,notes:"",status:"planned",
           priority:prio.get(r.external_key)||null}; });
+      rows.sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
       rows.forEach(r=>{ (occupied[r.visit_date]=occupied[r.visit_date]||new Set()).add(p.id); });
       if(dist.unplaced) note="⚠️ تعذّر الالتزام بكل المحددات لتوزيع "+dist.unplaced+" بندًا؛ خفّف محددًا أو زِد أيام التوزيع/الفترة.";
       if(o.constraints.proximity&&schools.length>1) note+=(note?" ":"")+(proxMode==="coords"?"القرب بالإحداثيات.":"القرب بالتجميع حسب الولاية (لا إحداثيات كافية).");
@@ -8529,7 +8533,7 @@ function previewBulkGeneratedPlans(){
       +'<button type="button" class="secondary" onclick="bulkPlanPdfPreview(this.dataset.id,\'email\')" data-id="'+g.sup.id+'">📧 إرسال PDF للمشرف بالإيميل</button>'
       +'<button type="button" class="ghost" onclick="bulkPlanPdfPreview(this.dataset.id,\'share\')" data-id="'+g.sup.id+'">📤 مشاركة PDF الخطة</button></div>':"")
       +(g.note?'<p class="muted">'+esc(g.note)+'</p>':"")
-      +(g.rows.length?'<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>🎯 الأولوية وسبب الترشيح</th></tr></thead><tbody>'
+      +(g.rows.length?'<div class="planTableWrap"><table class="planPreviewTable"><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>🎯 الأولوية وسبب الترشيح</th></tr></thead><tbody>'
         +g.rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+r.visit_date+"</td><td>"+dayNames[planParseDate(r.visit_date).getDay()]
           +"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")+"</td><td>"+esc(r.specialist_name||"—")+"</td><td>"+priorityBadgeHtml(r.priority)+"</td></tr>").join("")
         +"</tbody></table></div>":"")
@@ -9698,7 +9702,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
- "2026.12.28-8":["ضبط تصميم بطاقات محددات إنشاء الخطة وكل بطاقات الاختيار: شبكة بأعمدة وارتفاعات متساوية، مربع اختيار بمحاذاة ثابتة أعلى البطاقة، نص مرتب، وحقول أعداد بمحاذاة وحجم موحدين أسفل البطاقة، على الجوال والحاسوب."],
+ "2026.12.28-8":["ضبط تصميم بطاقات محددات إنشاء الخطة وكل بطاقات الاختيار: شبكة بأعمدة وارتفاعات متساوية، مربع اختيار بمحاذاة ثابتة أعلى البطاقة، نص مرتب، وحقول أعداد بمحاذاة وحجم موحدين أسفل البطاقة، على الجوال والحاسوب.","مراجعة جدول الخطة المولدة: محاذاة موحدة للأعمدة ورأس ثابت وصفوف مظللة، وشارة أولوية واحدة بلا تكرار نص السبب، وترتيب البنود بالتاريخ مع بقاء مدارس اليوم الواحد متقاربة بالولاية/القرب ومشرف واحد فقط باليوم عند تفعيل المحدد."],
  "2026.12.28-7":["إصلاح حلقة تسجيل الدخول: كان خطأ صياغة يوقف السكربت الرئيسي فلا يستجيب الدخول وترجع الصفحة لشاشة الدخول. الآن يُظهر النظام التطبيق فور نجاح الجلسة، وأي فشل لاحق في تحميل الملف الشخصي أو الإعدادات أو البيانات لا يعيد المستخدم لشاشة الدخول، ويبقى داخل النظام بعد تحديث الصفحة."],
  "2026.12.28-6":["إعادة تصميم جميع الحوارات والنوافذ على شكل بطاقة احترافية: رأس ثابت ظاهر كاملًا بعنوان وزر إغلاق، جسم قابل للتمرير داخل البطاقة، حقول بشبكة مرتبة وتسمية فوق كل حقل، وأزرار إجراء ثابتة أسفل البطاقة، على الجوال والحاسوب دون قص من الأعلى أو الجوانب، ومنها نافذة توليد الخطة التي كانت مقتطعة من الأعلى وحقولها متناثرة."],
  "2026.12.28-5":["إعادة تصميم منطقة الفلاتر والفرز في سجل الزيارات احترافيًا: شبكة مرتبة بتسمية واضحة فوق كل حقل ومسافات متناسقة وأزرار موحدة على الجوال والحاسوب دون قص، مع إصلاح الفرز والفلترة فعليًا: كل فلتر يضيّق النتائج فورًا في الزيارات المنفذة والمخططة معًا، وخيارات الفرز (الأحدث والأقدم حفظًا، تاريخ الزيارة صعودًا ونزولًا، النسبة، اسم المدرسة) تطبق على الجدولين. وإصلاح جذري لحقلي تاريخ فلاتر سجل الزيارات «من/إلى»: استُبدل حقلا التاريخ الأصليان بحقلين نصيين عربيين واضحين «يوم/شهر/سنة» للعرض فقط، يُملآن من زر «التقويم الميلادي» الواحد فقط، فلا يظهر النص المعكوس المشوّه في أي متصفح، ويظهر التاريخ المختار بصيغة يوم/شهر/سنة مع اسمه بالعربية أسفل الحقل."],
@@ -11120,6 +11124,23 @@ html,body{overflow-x:clip!important}
  .modalBody .toolbar{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
 }
 @media print{.modalOverlay{display:none!important}}
+
+/* ===== جدول الخطة المولدة: محاذاة أعمدة وشارات أولوية موحدة ===== */
+.planTableWrap{overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.planPreviewTable{width:100%;min-width:860px;border-collapse:separate;border-spacing:0;font-size:.92rem}
+.planPreviewTable th{position:sticky;top:0;z-index:1;background:linear-gradient(180deg,var(--navy),var(--blue));color:#fff;
+ padding:11px 10px;text-align:center;white-space:nowrap;vertical-align:middle}
+.planPreviewTable thead th:first-child{background:linear-gradient(180deg,var(--navy),var(--blue));color:#fff}
+.planPreviewTable td{padding:10px;border-top:1px solid var(--border);vertical-align:middle;text-align:center}
+.planPreviewTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--blue) 4%,var(--card))}
+.planPreviewTable tbody tr:hover{background:color-mix(in srgb,var(--blue) 8%,var(--card))}
+.planPreviewTable td:nth-child(4),.planPreviewTable td:nth-child(6),
+.planPreviewTable td:nth-child(8),.planPreviewTable td:nth-child(9){text-align:start}
+.planPreviewTable td:nth-child(2){white-space:nowrap;font-weight:700}
+.planPreviewTable td input[type=date]{width:150px;min-height:42px;text-align:center}
+.prioPill{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;white-space:nowrap;
+ background:color-mix(in srgb,var(--accent) 18%,var(--card));border:1px solid color-mix(in srgb,var(--accent) 55%,var(--border));font-weight:700}
+.prioWhy{display:block;margin-top:5px;color:var(--muted);font-size:.84rem;line-height:1.6}
 
 /* ===== بطاقات اختيار موحدة: أعمدة وارتفاعات متساوية ومحاذاة ثابتة ===== */
 .checkGrid,.modalBody .toolbar:has(>label>input[type=checkbox]),
