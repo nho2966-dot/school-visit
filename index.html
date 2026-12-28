@@ -1634,7 +1634,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.28-8";
+const APP_VERSION="2026.12.28-9";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -7961,49 +7961,95 @@ function balanceKindOrder(schools){
 function planWeekKey(ds){ const d=planParseDate(ds); const t=new Date(d); t.setDate(t.getDate()-t.getDay()); return planDateStr(t); }
 /* توزيع المدارس (موسعة بالجولات) على الأيام مع احترام المحددات؛ يرجع تواريخ موازية وعدد غير الموزع */
 function genPlanAssign(expanded,o,per,otherByDate,busyDates){
-  const c=o.constraints||{};
-  const distDays=o.workDays.slice(0,o.daysPerWeek);
-  let start=o.start>per.start?o.start:per.start;
-  if(c.noPast){ const today=planDateStr(new Date()); if(today>start)start=today; }
-  const maxSup=c.oneSupPerDay?1:o.maxSupPerDay;
-  const eligible=ds=>distDays.includes(planParseDate(ds).getDay())
-    &&!(c.avoidDays||[]).includes(planParseDate(ds).getDay())
-    &&(!maxSup||((otherByDate[ds]?.size||0)<maxSup))
-    &&!(c.avoidExisting&&busyDates&&busyDates.has(ds));
-  const periodDays=[]; { const d=planParseDate(start); let g=0;
-    while(planDateStr(d)<=per.end&&g++<400){ const ds=planDateStr(d); if(eligible(ds))periodDays.push(ds); d.setDate(d.getDate()+1); } }
-  let cap=c.dailyCap||o.perDay||(periodDays.length?Math.ceil(expanded.length/periodDays.length):expanded.length)||1;
-  const remaining=expanded.map((r,i)=>({r,i})),dates=new Array(expanded.length).fill(null);
-  const lastDate={},weekCount={}; let blockedInPeriod=0;
-  { const d=planParseDate(start); let g=0;
-    while(planDateStr(d)<=per.end&&g++<400){ const ds=planDateStr(d);
+  const c0=o.constraints||{};
+  const validDay=x=>Number.isInteger(x)&&x>=0&&x<=6;
+  let workDays=[...new Set((o.workDays||[]).map(Number).filter(validDay))];
+  if(!workDays.length)workDays=[0,1,2,3,4];
+  const daysPerWeek=Math.min(7,Math.max(1,Number(o.daysPerWeek)||workDays.length));
+  let distDays=workDays.slice(0,daysPerWeek); if(!distDays.length)distDays=workDays;
+  const okDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x||""))&&!!planParseDate(x);
+  let start=okDate(o.start)&&okDate(per.start)?(o.start>per.start?o.start:per.start)
+    :(okDate(per.start)?per.start:planDateStr(new Date()));
+  if(c0.noPast){ const today=planDateStr(new Date()); if(today>start)start=today; }
+  const end=okDate(per.end)?per.end:start;
+  otherByDate=otherByDate||{}; busyDates=busyDates||new Set();
+  const horizon=Math.max(2200,expanded.length*400+400);
+  /* محاولة توزيع بمجموعة محددات معينة؛ التمديد بعد نهاية الفترة مدمج دائمًا */
+  function attempt(c,capOverride){
+    const maxSup=c.oneSupPerDay?1:(Number(o.maxSupPerDay)||0);
+    const avoid=[...new Set((c.avoidDays||[]).map(Number).filter(validDay))];
+    const eligible=ds=>{ const dow=planParseDate(ds).getDay();
+      return distDays.includes(dow)&&!avoid.includes(dow)
+        &&(!maxSup||((otherByDate[ds]?.size||0)<maxSup))
+        &&!(c.avoidExisting&&busyDates.has(ds)); };
+    const periodDays=[]; { const d=planParseDate(start); let g=0;
+      while(planDateStr(d)<=end&&g++<400){ const ds=planDateStr(d); if(eligible(ds))periodDays.push(ds); d.setDate(d.getDate()+1); } }
+    let cap=capOverride||c.dailyCap||o.perDay||(periodDays.length?Math.ceil(expanded.length/periodDays.length):expanded.length)||1;
+    cap=Math.max(1,Math.floor(cap)||1);
+    const remaining=expanded.map((r,i)=>({r,i})),dates=new Array(expanded.length).fill(null);
+    const lastDate={},weekCount={};
+    const d=planParseDate(start); let guard=0;
+    while(remaining.length&&guard++<horizon){
+      const ds=planDateStr(d);
+      if(eligible(ds)){
+        const wk=planWeekKey(ds); let placedToday=0,dayWilayat=null;
+        while(placedToday<cap&&remaining.length){
+          if(c.weeklyCap&&(weekCount[wk]||0)>=c.weeklyCap)break;
+          const idx=remaining.findIndex(({r})=>{
+            if(c.sameWilayatDay&&dayWilayat&&String(r.data.wilayat||"")!==dayWilayat)return false;
+            if(c.minGap&&lastDate[r.external_key]){
+              const gap=Math.round((planParseDate(ds)-planParseDate(lastDate[r.external_key]))/86400000);
+              if(gap<c.minGap)return false; }
+            return true; });
+          if(idx<0)break;
+          const {r,i}=remaining.splice(idx,1)[0];
+          dates[i]=ds; lastDate[r.external_key]=ds;
+          if(!dayWilayat)dayWilayat=String(r.data.wilayat||"");
+          placedToday++; weekCount[wk]=(weekCount[wk]||0)+1;
+        }
+      }
+      d.setDate(d.getDate()+1);
+    }
+    return {dates,cap,periodDays,unplaced:remaining.length};
+  }
+  let blockedInPeriod=0;
+  { const maxSup=c0.oneSupPerDay?1:(Number(o.maxSupPerDay)||0);
+    const d=planParseDate(start); let g=0;
+    while(planDateStr(d)<=end&&g++<400){ const ds=planDateStr(d);
       if(distDays.includes(planParseDate(ds).getDay())&&maxSup&&(otherByDate[ds]?.size||0)>=maxSup)blockedInPeriod++;
       d.setDate(d.getDate()+1); } }
-  const d=planParseDate(start); let guard=0;
-  while(remaining.length&&guard++<2200){
-    const ds=planDateStr(d);
-    if(eligible(ds)){
-      const wk=planWeekKey(ds); let placedToday=0,dayWilayat=null;
-      while(placedToday<cap&&remaining.length){
-        if(c.weeklyCap&&(weekCount[wk]||0)>=c.weeklyCap)break;
-        const idx=remaining.findIndex(({r})=>{
-          if(c.sameWilayatDay&&dayWilayat&&String(r.data.wilayat||"")!==dayWilayat)return false;
-          if(c.minGap&&lastDate[r.external_key]){
-            const gap=Math.round((planParseDate(ds)-planParseDate(lastDate[r.external_key]))/86400000);
-            if(gap<c.minGap)return false; }
-          return true; });
-        if(idx<0)break;
-        const {r,i}=remaining.splice(idx,1)[0];
-        dates[i]=ds; lastDate[r.external_key]=ds;
-        if(!dayWilayat)dayWilayat=String(r.data.wilayat||"");
-        placedToday++; weekCount[wk]=(weekCount[wk]||0)+1;
-      }
-    }
-    d.setDate(d.getDate()+1);
+  /* تدرّج: احترام كامل أولًا (مع تمديد الفترة)، ثم تخفيف الأقل أهمية واحدًا تلو الآخر
+     مع تسجيل ما خُفّف، حتى لا يرجع التوليد بصفر ما دامت هناك مدارس مستهدفة */
+  const tiers=[
+    {c:{...c0},relaxed:[]},
+    {c:{...c0,avoidExisting:false},relaxed:c0.avoidExisting?["تجنب أيام المشرف المشغولة"]:[]},
+    {c:{...c0,avoidExisting:false,avoidDays:[]},relaxed:[...(c0.avoidExisting?["تجنب أيام المشرف المشغولة"]:[]),...((c0.avoidDays||[]).length?["تجنب أيام محددة"]:[])]},
+    {c:{...c0,avoidExisting:false,avoidDays:[],sameWilayatDay:false,minGap:0},
+     relaxed:[...(c0.avoidExisting?["تجنب أيام المشرف المشغولة"]:[]),...((c0.avoidDays||[]).length?["تجنب أيام محددة"]:[]),
+       ...(c0.sameWilayatDay?["ولاية واحدة باليوم"]:[]),...(c0.minGap?["الفاصل بين زيارتي المدرسة"]:[])]},
+    {c:{...c0,avoidExisting:false,avoidDays:[],sameWilayatDay:false,minGap:0,weeklyCap:0},
+     relaxed:[...(c0.avoidExisting?["تجنب أيام المشرف المشغولة"]:[]),...((c0.avoidDays||[]).length?["تجنب أيام محددة"]:[]),
+       ...(c0.sameWilayatDay?["ولاية واحدة باليوم"]:[]),...(c0.minGap?["الفاصل بين زيارتي المدرسة"]:[]),
+       ...(c0.weeklyCap?["الحد الأسبوعي"]:[])]},
+    {c:{...c0,avoidExisting:false,avoidDays:[],sameWilayatDay:false,minGap:0,weeklyCap:0,oneSupPerDay:false},
+     relaxed:[...(c0.avoidExisting?["تجنب أيام المشرف المشغولة"]:[]),...((c0.avoidDays||[]).length?["تجنب أيام محددة"]:[]),
+       ...(c0.sameWilayatDay?["ولاية واحدة باليوم"]:[]),...(c0.minGap?["الفاصل بين زيارتي المدرسة"]:[]),
+       ...(c0.weeklyCap?["الحد الأسبوعي"]:[]),...(c0.oneSupPerDay?["مشرف واحد باليوم (لأن كل الأيام المتاحة محجوبة بمشرفين آخرين)"]:[])],
+     capOverride:Math.max(1,c0.dailyCap||o.perDay||1)},
+  ];
+  let best=null,relaxed=[];
+  for(const t of tiers){
+    const r=attempt(t.c,t.capOverride);
+    if(!best||r.unplaced<best.unplaced){ best=r; relaxed=t.relaxed; }
+    if(!r.unplaced)break;
   }
+  const dates=best.dates;
   const useDays=[...new Set(dates.filter(Boolean))].sort();
-  return {dates,cap,useDays,periodDays,distDays,unplaced:remaining.length,
-    overflow:useDays.filter(ds=>ds>per.end).length,blockedInPeriod,start};
+  const overflowDays=useDays.filter(ds=>ds>end);
+  return {dates,cap:best.cap,useDays,periodDays:best.periodDays,distDays,unplaced:best.unplaced,
+    overflow:overflowDays.length,extendedTo:overflowDays.length?useDays[useDays.length-1]:"",
+    relaxed,blockedInPeriod,start,
+    reason:best.unplaced?(expanded.length?"تعذّر توزيع "+best.unplaced+" بندًا حتى بعد تمديد الفترة وتخفيف المحددات الأقل أهمية.":"لا مدارس مستهدفة أصلًا."):""};
 }
 function supervisorBusyDates(supId){
   const set=new Set();
@@ -8111,6 +8157,8 @@ function previewGeneratedPlan(){
     +(o.maxSupPerDay?" — حد المشرفين باليوم: "+o.maxSupPerDay:" — بلا حد للمشرفين باليوم")
     +(dist.blockedInPeriod?" — أيام محجوبة بخطط مشرفين آخرين داخل الفترة: "+dist.blockedInPeriod:"")
     +(overflow?" — ⚠️ يمتد التوزيع "+overflow+" يوم بعد نهاية الفترة لاحترام الحدود":"")
+    +(dist.extendedTo?" — 📅 مُدّد التوزيع تلقائيًا بعد نهاية الفترة حتى "+dist.extendedTo+" لاحترام المحددات":"")
+    +(dist.relaxed&&dist.relaxed.length?" — ⚠️ خُفّف عند الحاجة: "+dist.relaxed.join("، "):"")
     +(dist.unplaced?" — ⚠️ تعذّر توزيع "+dist.unplaced+" بندًا ضمن الحدود":"")
     +(()=>{ const all=[...prio.values()],never=all.filter(x=>x.never).length,
         forgotten=all.filter(x=>x.forgotten).length;
@@ -8142,9 +8190,10 @@ function previewGeneratedPlan(){
     : '<p class="error">لا مدارس مستهدفة متاحة لهذا المشرف ضمن النوع والعدد المحددين (أو كلها مستثناة). عدّل الاستهداف أو اربطه بمدارسه أولًا أو أعد المستثناة.</p>');
   const conflicts=genPlanConflicts();
   if(conflicts.some(Boolean)) $("genPlanStatus").textContent="⚠️ توجد بنود تخالف المحددات المختارة ("+[...new Set(conflicts.filter(Boolean))].join("؛ ")+")؛ حرّكها قبل الحفظ.";
-  else if(dist.unplaced) $("genPlanStatus").textContent="⚠️ تعذّر الالتزام بكل المحددات لتوزيع "+dist.unplaced+" بندًا؛ خفّف محددًا أو زِد أيام التوزيع أو الفترة قبل الحفظ.";
+  else if(dist.unplaced) $("genPlanStatus").textContent="⚠️ "+(dist.reason||("تعذّر توزيع "+dist.unplaced+" بندًا"))+" وُزّع الباقي ويمكن حفظه.";
+  else if(dist.extendedTo||(dist.relaxed&&dist.relaxed.length)) $("genPlanStatus").textContent="📅 وُزّعت كل البنود"+(dist.extendedTo?" مع تمديد التوزيع حتى "+dist.extendedTo:"")+(dist.relaxed&&dist.relaxed.length?" وخُفّف: "+dist.relaxed.join("، "):"")+".";
   else if(!$("genPlanStatus").textContent.startsWith("جارٍ")) $("genPlanStatus").textContent="";
-  $("genPlanSaveBtn").disabled=!schools.length||conflicts.some(Boolean)||!!dist.unplaced;
+  $("genPlanSaveBtn").disabled=!genPlanState.rows.length||conflicts.some(Boolean);
   renderGenPlanSchoolPick();
 }
 
@@ -8500,9 +8549,12 @@ function previewBulkGeneratedPlans(){
           priority:prio.get(r.external_key)||null}; });
       rows.sort((a,b)=>a.visit_date.localeCompare(b.visit_date));
       rows.forEach(r=>{ (occupied[r.visit_date]=occupied[r.visit_date]||new Set()).add(p.id); });
-      if(dist.unplaced) note="⚠️ تعذّر الالتزام بكل المحددات لتوزيع "+dist.unplaced+" بندًا؛ خفّف محددًا أو زِد أيام التوزيع/الفترة.";
+      if(dist.unplaced) note="⚠️ "+(dist.reason||("تعذّر توزيع "+dist.unplaced+" بندًا"))+" وُزّع "+rows.length+" بندًا.";
+      else if(dist.extendedTo||(dist.relaxed&&dist.relaxed.length))
+        note="📅 وُزّعت كل البنود ("+rows.length+")"+(dist.extendedTo?" مع تمديد التوزيع تلقائيًا بعد نهاية الفترة حتى "+dist.extendedTo:"")
+          +(dist.relaxed&&dist.relaxed.length?"، وخُفّف عند الحاجة: "+dist.relaxed.join("، "):"")+".";
       if(o.constraints.proximity&&schools.length>1) note+=(note?" ":"")+(proxMode==="coords"?"القرب بالإحداثيات.":"القرب بالتجميع حسب الولاية (لا إحداثيات كافية).");
-      else if(dist.overflow) note="⚠️ يمتد التوزيع "+dist.overflow+" يوم بعد نهاية الفترة لاحترام الحدود.";
+      else if(dist.overflow&&!note) note="⚠️ يمتد التوزيع "+dist.overflow+" يوم بعد نهاية الفترة لاحترام الحدود.";
       if(target.shortGov||target.shortPriv) note+=(note?" ":"")+"⚠️ مستهدفه أكبر من مدارسه المرتبطة المتاحة.";
     }
     return {sup:p,linked:linked.length,target,rows,include,note,existingPlan,prio,load:loadOf(p.id)}; });
@@ -8539,10 +8591,10 @@ function previewBulkGeneratedPlans(){
         +"</tbody></table></div>":"")
       +"</div>"; }).join("")
     ||'<p class="error">لا مشرفون نشطون.</p>';
-  const anyUnplaced=bulkGenState.groups.some(g=>g.note&&g.note.includes("تعذّر الالتزام بكل المحددات"));
-  if(anyUnplaced) $("bulkGenStatus").textContent="⚠️ تعذّر الالتزام بكل المحددات لبعض المشرفين (انظر ملاحظة كل مشرف)؛ خفّف محددًا أو زِد أيام التوزيع/الفترة قبل الحفظ.";
-  else if($("bulkGenStatus").textContent.startsWith("⚠️ تعذّر الالتزام")) $("bulkGenStatus").textContent="";
-  $("bulkGenSaveBtn").disabled=!totalRows||anyUnplaced;
+  const anyUnplaced=bulkGenState.groups.some(g=>g.note&&g.note.includes("تعذّر توزيع"));
+  if(anyUnplaced) $("bulkGenStatus").textContent="⚠️ بعض البنود تعذّر توزيعها حتى بعد التمديد والتخفيف (انظر ملاحظة كل مشرف)؛ البنود الموزعة جاهزة للحفظ.";
+  else if($("bulkGenStatus").textContent.startsWith("⚠️")) $("bulkGenStatus").textContent="";
+  $("bulkGenSaveBtn").disabled=!totalRows;
 }
 async function saveBulkGeneratedPlans(){
   if(!planManager()){ toast("توليد خطة لكل المشرفين للأدمن أو صاحب صلاحية إدارة خطط الزيارات فقط.",true); return; }
@@ -9702,6 +9754,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.28-9":["إصلاح توليد خطة الزيارات الجماعي والفردي: لم يعد يرجع ببنود معاينة صفرًا عند ضيق الفترة أو حجز الأيام؛ يمدّد التوزيع تلقائيًا بعد نهاية الفترة مع تنبيه، وإن لزم خفّف المحددات الأقل أهمية تدريجيًا مع بيان ما خُفّف، ولا يتوقف إلا لسبب حقيقي واضح كعدم وجود مدارس مستهدفة."],
  "2026.12.28-8":["ضبط تصميم بطاقات محددات إنشاء الخطة وكل بطاقات الاختيار: شبكة بأعمدة وارتفاعات متساوية، مربع اختيار بمحاذاة ثابتة أعلى البطاقة، نص مرتب، وحقول أعداد بمحاذاة وحجم موحدين أسفل البطاقة، على الجوال والحاسوب.","مراجعة جدول الخطة المولدة: محاذاة موحدة للأعمدة ورأس ثابت وصفوف مظللة، وشارة أولوية واحدة بلا تكرار نص السبب، وترتيب البنود بالتاريخ مع بقاء مدارس اليوم الواحد متقاربة بالولاية/القرب ومشرف واحد فقط باليوم عند تفعيل المحدد."],
  "2026.12.28-7":["إصلاح حلقة تسجيل الدخول: كان خطأ صياغة يوقف السكربت الرئيسي فلا يستجيب الدخول وترجع الصفحة لشاشة الدخول. الآن يُظهر النظام التطبيق فور نجاح الجلسة، وأي فشل لاحق في تحميل الملف الشخصي أو الإعدادات أو البيانات لا يعيد المستخدم لشاشة الدخول، ويبقى داخل النظام بعد تحديث الصفحة."],
  "2026.12.28-6":["إعادة تصميم جميع الحوارات والنوافذ على شكل بطاقة احترافية: رأس ثابت ظاهر كاملًا بعنوان وزر إغلاق، جسم قابل للتمرير داخل البطاقة، حقول بشبكة مرتبة وتسمية فوق كل حقل، وأزرار إجراء ثابتة أسفل البطاقة، على الجوال والحاسوب دون قص من الأعلى أو الجوانب، ومنها نافذة توليد الخطة التي كانت مقتطعة من الأعلى وحقولها متناثرة."],
