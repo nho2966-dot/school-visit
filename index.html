@@ -1081,7 +1081,7 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 <button type="button" id="navRegistry" class="secondary">🗂️ سجل الزيارات</button>
 <button type="button" id="navPlan" class="secondary">📅 خطة الزيارات<span id="planBadge" class="navBadge hidden"></span></button>
 <button type="button" id="navNew">➕ زيارة جديدة</button>
-<button type="button" id="navExcellence" class="secondary" onclick="openExcellence()">🌟 لوحة المؤشرات الذكية</button>
+<button type="button" id="navExcellence" class="secondary" onclick="window.openExcellence?openExcellence():show('excellenceView')">🌟 لوحة المؤشرات الذكية</button>
 <button type="button" id="navSupervisors" class="secondary hidden">👥 إدارة المشرفين</button>
 <button type="button" id="navReference" class="secondary hidden">🏫 البيانات الأساسية</button>
 <button type="button" id="navImport" class="secondary hidden">📥 استيراد البيانات الأساسية</button>
@@ -1624,7 +1624,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.28-3";
+const APP_VERSION="2026.12.28-4";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3328,10 +3328,15 @@ function deadlineInfo(v){
   return {locked:false,mine,warn:ms<86400000,text:"⏳ متبقٍ للتعديل/الحذف: "+(d?d+" يوم و":"")+h+" ساعة و"+mn+" دقيقة"};
 }
 function show(view){
-  const need={importView:"referenceEdit",referenceView:"referenceEdit",activityView:"activityLog"};
+  /* لوحة المؤشرات هي البديل الرسمي للوحة القديمة وسجل التدقيق: لا شاشة فارغة أبدًا */
+  if(view==="dashboardView"||view==="activityView")view="excellenceView";
+  const need={importView:"referenceEdit",referenceView:"referenceEdit"};
   if(need[view]&&typeof hasPerm==="function"&&!hasPerm(need[view])){ denyPerm(); view="registryView"; }
   if(view==="adminView"&&typeof canAdminPanel==="function"&&!canAdminPanel()){ denyPerm(); view="registryView"; }
-  ["registryView","importView","formView","supervisorsView","dashboardView","referenceView","activityView","reportView","adminView","planView"].forEach(v=>{const el=$(v); if(el) el.classList.toggle("hidden",v!==view);}); window.scrollTo({top:0}); if(typeof showLeftLogoMissingAlert==="function")showLeftLogoMissingAlert(); }
+  if(!$(view))view="registryView";
+  ["registryView","importView","formView","supervisorsView","excellenceView","referenceView","reportView","adminView","planView"].forEach(v=>{const el=$(v); if(el) el.classList.toggle("hidden",v!==view);});
+  if(view==="excellenceView"&&typeof renderExcellence==="function"){ try{renderExcellence();}catch(_){} }
+  window.scrollTo({top:0}); if(typeof showLeftLogoMissingAlert==="function")showLeftLogoMissingAlert(); }
 
 /* ---- أقسام الاستمارة الإضافية ---- */
 function recRowHtml(r,i){ r=r||{};
@@ -4692,6 +4697,8 @@ async function afterLogin(user){
   $("navNew").classList.toggle("hidden",!hasPerm("createVisit"));
   $("exportExcelBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
   $("exportCsvBtn").classList.toggle("hidden",!hasPerm("exportExcel"));
+  try{ await loadAppConfig(); }catch(_){}
+  if(typeof renderLogos==="function"){ try{renderLogos();}catch(_){} }
   $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden");
   show("dashboardView");
   if(profile?.must_change_password) showPasswordModal(false);
@@ -9621,6 +9628,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.28-4":["إصلاح جذري: الشريط الأبيض بشعار الوزارة يمينًا ثابت أعلى كل الشاشات ولا يختفي، وتحميل إعدادات وشعارات قاعدة البيانات عند الدخول، ولوحة المؤشرات الذكية تظهر بمحتواها دائمًا بدل شاشة فارغة."],
   "2026.12.28-3":["محددات إنشاء خطة الزيارات صارت خيارات يختارها منشئ الخطة قبل التوليد الفردي والجماعي (يطبّقها كلها أو بعضها): ١) قرب المدارس من بعضها عند التوزيع الآلي بتجميع مدارس اليوم الواحد متقاربة بالإحداثيات إن توفرت وإلا بالولاية، ٢) الالتزام التام بالمدارس المربوطة بكل مشرف فقط، ٣) عدم خروج أكثر من مشرف في نفس اليوم. ومحددات إضافية مقترحة قابلة للاختيار: حد أقصى لزيارات المشرف باليوم وبالأسبوع، ولاية واحدة باليوم، توازن الحكومي والخاصة عبر الأيام، أولوية المدارس غير المزارة، فاصل أدنى بين زيارتي المدرسة نفسها، عدم تكرار المدرسة، تجنب أيام المشرف المشغولة، عدم جدولة تاريخ ماضٍ، وتجنب أيام محددة. أي تغيير يعيد التوليد فورًا، وإن تعذّر الالتزام بمحدد ظهر تنبيه واضح بسبب التعذر ومُنع الحفظ حتى يُخفَّف محدد أو تُزاد الأيام/الفترة."],
   "2026.12.28-2":["تثبيت الشريط الأبيض الرسمي أعلى كل الشاشات دائمًا ولا يعلوه شيء، ثابتًا عند التمرير، وشعار الوزارة يمينًا محفوظ في قاعدة البيانات ولا يتأثر بأي تحديث أو مسح كاش، مع نسخة افتراضية مضمّنة احتياطية لا تختفي أبدًا إن تعذّر تحميل المحفوظ. وأي تغيير في الشعار الأيمن أو الأيسر يُحفظ في قاعدة البيانات ويُدمج عند كل حفظ إعدادات فلا يمسحه حفظ آخر، والشعار الأيسر ظاهر دائمًا متى أُرفق."],
   "2026.12.28-1":["إصلاح حقلي تاريخ فلاتر سجل الزيارات «من/إلى»: لم يعد نص «يوم/شهر/سنة» يظهر معكوسًا مشوّهًا، وصار التاريخ المختار يظهر بصيغة واضحة يوم/شهر/سنة مع اسمه بالعربية. وصار للنطاق كله زر «التقويم الميلادي» واحد غير مكرر يفتح تقويمًا عربيًا واحدًا تختار فيه تاريخ البداية ثم النهاية مع تظليل النطاق، والفلاتر مرتبة دون قص على الجوال وسطح المكتب. ونظام أزرار موحد احترافي وإبداعي في جميع الشاشات: تدرجات وظلال وحدود وحالات تمرير وضغط وتركيز وتعطيل متناسقة للأزرار الأساسية والثانوية والشبحية والخطرة والتنقل والتبويبات. واتفاق حذف الزيارات: الأدمن يملك صلاحية حذف أي زيارة لأي مشرف في أي وقت وحالة، بزر واضح «حذف أي زيارة» في السجل والاستمارة، مع تأكيد يبيّن بياناتها وسبب اختياري، فتُنقل لسلة المحذوفات ويصل إشعار للمشرف صاحبها ويُسجَّل في سجل النشاط، دون تغيير صلاحيات المشرفين (كل مشرف يحذف زيارته فقط ضمن فترة السماحية)."],
@@ -10758,7 +10766,7 @@ function searchTabHtml(){
 }
 async function renderExcellence(){
   const tabs=$p("proTabs"),content=$p("proTabContent"); if(!tabs||!content)return;
-  const act=actionableAlerts(), actLbl=act.length?badgeLabel(act):"";
+  let act=[]; try{act=actionableAlerts()||[]}catch(_){act=[]} const actLbl=act.length?badgeLabel(act):"";
   tabs.innerHTML=PRO_TABS.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(proTab===k)+'"'
     +(k==="notif"&&act.length?' title="'+E(actLbl)+'"':"")
     +' onclick="proTabSet(\''+k+'\')">'+l
@@ -10923,6 +10931,13 @@ table button{padding:8px 14px;min-height:40px;border-radius:11px}
  .printHeader img,.barLogos img{max-width:100%!important;height:auto!important}
  .barLogos,.printHeader{max-width:100%!important;overflow:hidden}
 }
+
+/* ===== حارس الشريط الأبيض واللوحة: لا يختفيان بأي قاعدة سابقة ===== */
+html,body{overflow-x:clip!important}
+#siteLogos{position:sticky!important;top:0!important;z-index:950!important;display:flex!important;background:#fff!important;color:#111!important;width:100%!important;min-height:64px;visibility:visible!important;opacity:1!important}
+#siteLogos .barLogos{display:flex!important;visibility:visible!important}
+#siteLogos .barLogoR img{display:block!important;visibility:visible!important;opacity:1!important}
+#excellenceView:not(.hidden){display:block!important;visibility:visible!important}
 </style>
 </body>
 </html>
