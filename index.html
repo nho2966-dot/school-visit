@@ -1634,7 +1634,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.28-5";
+const APP_VERSION="2026.12.28-6";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3966,7 +3966,8 @@ async function generateVisitPdfHtml2canvas(v,filter){
     doc.open();
     doc.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
       +'<style>html,body{margin:0;padding:0;background:#fff;width:760px;direction:rtl}*{box-sizing:border-box}</style>'
-      +'</head><body>'+visitReportHtml(v,filter)+'</body></html>');
+      +'</head><body>'+visitReportHtml(v,filter)+'
+</body></html>');
     doc.close();
     const el=doc.body.firstElementChild;
     await Promise.all([...doc.images].map(img=>img.complete?Promise.resolve()
@@ -9669,6 +9670,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.28-6":["إعادة تصميم جميع الحوارات والنوافذ على شكل بطاقة احترافية: رأس ثابت ظاهر كاملًا بعنوان وزر إغلاق، جسم قابل للتمرير داخل البطاقة، حقول بشبكة مرتبة وتسمية فوق كل حقل، وأزرار إجراء ثابتة أسفل البطاقة، على الجوال والحاسوب دون قص من الأعلى أو الجوانب، ومنها نافذة توليد الخطة التي كانت مقتطعة من الأعلى وحقولها متناثرة."],
  "2026.12.28-5":["إعادة تصميم منطقة الفلاتر والفرز في سجل الزيارات احترافيًا: شبكة مرتبة بتسمية واضحة فوق كل حقل ومسافات متناسقة وأزرار موحدة على الجوال والحاسوب دون قص، مع إصلاح الفرز والفلترة فعليًا: كل فلتر يضيّق النتائج فورًا في الزيارات المنفذة والمخططة معًا، وخيارات الفرز (الأحدث والأقدم حفظًا، تاريخ الزيارة صعودًا ونزولًا، النسبة، اسم المدرسة) تطبق على الجدولين. وإصلاح جذري لحقلي تاريخ فلاتر سجل الزيارات «من/إلى»: استُبدل حقلا التاريخ الأصليان بحقلين نصيين عربيين واضحين «يوم/شهر/سنة» للعرض فقط، يُملآن من زر «التقويم الميلادي» الواحد فقط، فلا يظهر النص المعكوس المشوّه في أي متصفح، ويظهر التاريخ المختار بصيغة يوم/شهر/سنة مع اسمه بالعربية أسفل الحقل."],
  "2026.12.28-4":["إصلاح جذري: الشريط الأبيض بشعار الوزارة يمينًا ثابت أعلى كل الشاشات ولا يختفي، وتحميل إعدادات وشعارات قاعدة البيانات عند الدخول، ولوحة المؤشرات الذكية تظهر بمحتواها دائمًا بدل شاشة فارغة."],
   "2026.12.28-3":["محددات إنشاء خطة الزيارات صارت خيارات يختارها منشئ الخطة قبل التوليد الفردي والجماعي (يطبّقها كلها أو بعضها): ١) قرب المدارس من بعضها عند التوزيع الآلي بتجميع مدارس اليوم الواحد متقاربة بالإحداثيات إن توفرت وإلا بالولاية، ٢) الالتزام التام بالمدارس المربوطة بكل مشرف فقط، ٣) عدم خروج أكثر من مشرف في نفس اليوم. ومحددات إضافية مقترحة قابلة للاختيار: حد أقصى لزيارات المشرف باليوم وبالأسبوع، ولاية واحدة باليوم، توازن الحكومي والخاصة عبر الأيام، أولوية المدارس غير المزارة، فاصل أدنى بين زيارتي المدرسة نفسها، عدم تكرار المدرسة، تجنب أيام المشرف المشغولة، عدم جدولة تاريخ ماضٍ، وتجنب أيام محددة. أي تغيير يعيد التوليد فورًا، وإن تعذّر الالتزام بمحدد ظهر تنبيه واضح بسبب التعذر ومُنع الحفظ حتى يُخفَّف محدد أو تُزاد الأيام/الفترة."],
@@ -11024,5 +11026,145 @@ html,body{overflow-x:clip!important}
 #siteLogos .barLogoR img{display:block!important;visibility:visible!important;opacity:1!important}
 #excellenceView:not(.hidden){display:block!important;visibility:visible!important}
 </style>
+<!-- ===== بطاقة الحوارات الاحترافية: رأس ثابت + جسم ممرّر + أزرار ثابتة ===== -->
+<style>
+.modalOverlay{z-index:2000!important;align-items:center!important;justify-content:center!important;
+ padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))!important;
+ box-sizing:border-box}
+.modalBox{display:flex!important;flex-direction:column!important;padding:0!important;overflow:hidden!important;
+ width:min(600px,100%)!important;max-width:100%!important;max-height:calc(100dvh - 24px)!important;
+ border-radius:20px!important;border:1px solid var(--border)}
+#genPlanModal .modalBox,#bulkGenPlanModal .modalBox{width:min(1180px,100%)!important;max-width:1180px!important}
+.modalHead{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:15px 20px;
+ background:linear-gradient(160deg,var(--blue),var(--navy));color:#fff;border-bottom:3px solid var(--accent)}
+.modalHead h3,.modalHead h4{margin:0!important;flex:1 1 auto;min-width:0;color:#fff!important;
+ font-size:1.14rem;line-height:1.5;overflow-wrap:anywhere}
+.modalHead .modalHeadIcon{font-size:1.5rem;flex:0 0 auto;line-height:1}
+.modalClose{flex:0 0 auto;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%!important;
+ background:rgba(255,255,255,.16)!important;color:#fff!important;border:1px solid rgba(255,255,255,.55)!important;
+ font-size:1.25rem;font-weight:800;line-height:1;box-shadow:none!important}
+.modalClose:hover{background:rgba(255,255,255,.32)!important}
+.modalBody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ padding:18px 20px;scrollbar-gutter:stable}
+.modalBody>*:first-child{margin-top:0}
+.modalFoot{flex:0 0 auto;padding:14px 20px calc(14px + env(safe-area-inset-bottom));
+ border-top:1px solid var(--border);background:var(--card);box-shadow:0 -8px 22px rgba(15,40,70,.10)}
+.modalFoot .actions,.modalFoot .toolbar{margin:0!important;display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-start}
+.modalFoot .actions>button,.modalFoot .toolbar>button{flex:1 1 170px;min-height:50px}
+/* حقول مرتبة بشبكة وتسمية فوق كل حقل */
+.modalBody .toolbar{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));
+ gap:12px;align-items:end;margin:0 0 14px}
+.modalBody .toolbar>b{grid-column:1/-1;font-size:.98rem}
+.modalBody .toolbar>span.muted{grid-column:1/-1}
+.modalBody .toolbar>label{display:flex;flex-direction:column;gap:6px;min-width:0;
+ font-weight:700;font-size:.9rem;line-height:1.55}
+.modalBody input:not([type=checkbox]):not([type=radio]):not([type=file]),
+.modalBody select,.modalBody textarea{width:100%!important;max-width:100%;min-height:46px;box-sizing:border-box;
+ padding:9px 11px;border:1px solid var(--border);border-radius:10px;background:var(--input);
+ color:var(--text);font-family:inherit;font-size:1rem;margin:0}
+.modalBody textarea{min-height:84px}
+.modalBody label:has(>input[type=checkbox]),.modalBody label:has(>input[type=radio]){
+ flex-direction:row!important;flex-wrap:wrap;align-items:center;gap:8px;
+ background:color-mix(in srgb,var(--blue) 5%,var(--card));border:1px solid var(--border);
+ border-radius:12px;padding:10px 12px;min-height:50px;font-weight:600}
+.modalBody label:has(>input[type=checkbox]:checked),.modalBody label:has(>input[type=radio]:checked){
+ border-color:var(--blue);background:color-mix(in srgb,var(--blue) 13%,var(--card))}
+.modalBody input[type=checkbox],.modalBody input[type=radio]{width:21px;height:21px;flex:0 0 auto;margin:0;accent-color:var(--navy)}
+.modalBody label:has(>input[type=checkbox]) input[type=number]{width:82px!important;flex:0 0 82px;min-height:42px}
+.modalBody .row{display:flex!important;flex-direction:column;align-items:stretch;gap:6px;
+ padding:9px 0!important;border-top:1px solid var(--border)}
+.modalBody .row>label{font-weight:700;font-size:.92rem}
+.modalBody fieldset.card{min-width:0;margin:0 0 14px!important;padding:14px}
+.modalBody fieldset legend{font-weight:800;padding:0 8px;max-width:100%}
+.modalBody .genSchoolPick .toolbar{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.modalBody #genPlanPreview,.modalBody #bulkGenPreview{max-height:none!important;overflow:visible!important}
+.modalBody table{max-width:100%}
+.modalBody .arCalHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+@media(max-width:760px){
+ .modalOverlay{padding:max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom))!important}
+ .modalBox{max-height:calc(100dvh - 16px)!important;border-radius:16px!important}
+ .modalHead{padding:12px 14px}.modalHead h3{font-size:1.02rem}
+ .modalBody{padding:14px}
+ .modalFoot{padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+ .modalFoot .actions>button,.modalFoot .toolbar>button{flex:1 1 140px}
+ .modalBody .toolbar{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
+}
+@media print{.modalOverlay{display:none!important}}
+</style>
+<script>
+/* تحويل كل حوار إلى بطاقة: رأس ثابت (عنوان + إغلاق) + جسم ممرّر + أزرار ثابتة أسفل */
+(function(){
+"use strict";
+function closeOverlay(ov,box){
+  if(!ov||ov.dataset.mandatory)return;
+  const cancel=[...box.querySelectorAll(".modalFoot button")].find(b=>/إلغاء|إغلاق|تراجع|لاحقًا|فهمت/.test(b.textContent||""));
+  if(cancel){cancel.click();return;}
+  if(ov.id)ov.classList.add("hidden"); else ov.remove();
+}
+function enhance(box){
+  if(!box||box.querySelector(":scope>.modalHead"))return;
+  const kids=[...box.children];
+  if(!kids.length)return;
+  const ov=box.closest(".modalOverlay");
+  const head=document.createElement("div");head.className="modalHead";
+  const body=document.createElement("div");body.className="modalBody";
+  const titleIdx=kids.findIndex((el,i)=>i<3&&/^H[34]$/.test(el.tagName));
+  let rest=kids;
+  if(titleIdx>=0){
+    kids.slice(0,titleIdx+1).forEach(el=>{
+      if(/^H[34]$/.test(el.tagName))head.appendChild(el);
+      else{el.classList.add("modalHeadIcon");head.appendChild(el);}
+    });
+    rest=kids.slice(titleIdx+1);
+  }else{
+    const h=document.createElement("h3");
+    h.textContent=box.getAttribute("aria-label")||ov?.getAttribute("aria-label")||"نافذة";
+    head.appendChild(h);
+  }
+  if(!ov?.dataset.mandatory){
+    const x=document.createElement("button");
+    x.type="button";x.className="modalClose";x.textContent="✕";
+    x.setAttribute("aria-label","إغلاق النافذة");x.title="إغلاق";
+    x.addEventListener("click",()=>closeOverlay(ov,box));
+    head.appendChild(x);
+  }
+  let foot=null;
+  let footIdx=-1;
+  for(let i=rest.length-1;i>=0;i--){
+    const el=rest[i];
+    if(el.classList.contains("actions")||
+       (el.classList.contains("toolbar")&&el.querySelector("button")&&!el.querySelector("input,select,textarea"))){footIdx=i;break;}
+  }
+  if(footIdx>=0){
+    foot=document.createElement("div");foot.className="modalFoot";
+    rest.slice(footIdx).forEach(el=>foot.appendChild(el));
+    rest=rest.slice(0,footIdx);
+  }else{
+    const form=rest.find(el=>el.tagName==="FORM");
+    const submit=form?.querySelector('button[type="submit"],input[type="submit"]');
+    if(form&&submit){
+      if(!form.id)form.id="modalForm"+Math.random().toString(36).slice(2,8);
+      submit.setAttribute("form",form.id);
+      foot=document.createElement("div");foot.className="modalFoot";
+      const act=document.createElement("div");act.className="actions";act.appendChild(submit);foot.appendChild(act);
+    }
+  }
+  rest.forEach(el=>body.appendChild(el));
+  box.append(head,body);
+  if(foot)box.appendChild(foot);
+  body.scrollTop=0;
+}
+function enhanceAll(root){
+  (root||document).querySelectorAll?.(".modalBox").forEach(enhance);
+  if(root?.classList?.contains("modalBox"))enhance(root);
+}
+enhanceAll(document);
+let queued=false;
+new MutationObserver(muts=>{
+  if(queued)return;queued=true;
+  requestAnimationFrame(()=>{queued=false;enhanceAll(document);});
+}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body>
 </html>
