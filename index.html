@@ -997,6 +997,7 @@ html[data-theme="dark"] .stat b{color:#7db8e8}
 #leftLogoAlert{position:fixed;inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1000;pointer-events:auto;touch-action:manipulation;max-width:640px;margin:auto;
  background:linear-gradient(180deg,#fff8e1,#ffedb3);color:#6b4e00;border:2px solid var(--accent);border-radius:16px;
  box-shadow:0 16px 40px rgba(0,0,0,.3);padding:14px 16px;font-weight:600;line-height:1.75}
+body:has(#leftLogoAlert){padding-bottom:250px}
 #leftLogoAlert button{margin-top:8px;width:100%;min-height:52px;font-size:1.05rem;font-weight:800;pointer-events:auto;touch-action:manipulation;cursor:pointer;background:linear-gradient(180deg,var(--blue),var(--navy));color:#fff}
 @media(max-width:760px){
  .card{padding:15px 13px;border-radius:15px}
@@ -1117,19 +1118,28 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 
 <!-- السجل -->
 <div id="registryView">
+<div class="filtersCard no-print">
+<div class="filtersHead"><h3>🔎 البحث والفلاتر والفرز</h3><span class="muted">كل فلتر يضيّق النتائج فورًا، والفرز يطبق على الزيارات المنفذة والمخططة</span></div>
 <div class="toolbar no-print">
-<input type="search" id="searchBox" placeholder="ابحث باسم المدرسة أو الأخصائي أو المشرف...">
+<label class="filterField searchField"><span>بحث</span><input type="search" id="searchBox" placeholder="ابحث باسم المدرسة أو الأخصائي أو المشرف..."></label>
 <button type="button" id="exportExcelBtn" class="secondary">تصدير Excel</button>
 <button type="button" id="exportCsvBtn" class="ghost">CSV</button>
 <button type="button" id="refreshBtn" class="ghost">تحديث</button>
 </div>
 <div class="filters no-print">
-<select id="filterSupervisor" class="hidden"></select><select id="filterSchoolType" aria-label="تصنيف المدرسة"><option value="">كل تصنيفات المدارس</option><option>حكومية</option><option>خاصة</option></select><select id="filterVisitType" aria-label="نوع الزيارة"><option value="">كل أنواع الزيارات</option><option value="specialist">زيارة أخصائي أنظمة مدرسية</option><option value="school">زيارة مدرسية (خاصة)</option></select>
-<select id="filterWilayat"></select><select id="filterSchool"></select><span id="schoolWilayatInfo" class="muted"></span><select id="filterSpecialist"></select><select id="filterYear"></select>
-<select id="filterRating"><option value="">كل التقييمات</option><option>ممتاز</option><option>جيد جدًا</option><option>جيد</option><option>مقبول</option><option>ضعيف</option></select>
-<select id="filterLock"><option value="">كل الحالات</option><option value="open">قابلة للتعديل</option><option value="locked">مقفلة</option><option value="approved">معتمدة</option><option value="pending">بانتظار الاعتماد</option></select>
-<div class="dateRangeFilter" role="group" aria-label="نطاق تاريخ الزيارة"><label class="muted">من<input type="date" id="filterFrom" lang="en-GB" dir="ltr" aria-label="من تاريخ"><span class="arDateTxt" id="filterFrom_ar"></span></label><label class="muted">إلى<input type="date" id="filterTo" lang="en-GB" dir="ltr" aria-label="إلى تاريخ"><span class="arDateTxt" id="filterTo_ar"></span></label><button type="button" id="registryRangeCalBtn" class="secondary no-print arCalBtn" onclick="openArabicDateRange()" aria-label="فتح التقويم الميلادي بواجهة عربية لاختيار نطاق التاريخ من وإلى">📅 التقويم الميلادي</button></div>
-<button type="button" id="clearFiltersBtn" class="ghost">🧹 مسح الفلاتر</button><select id="sortBy"><option value="new">الأحدث حفظًا</option><option value="dateAsc">تاريخ الزيارة ↑</option><option value="pctDesc">النسبة الأعلى</option><option value="pctAsc">النسبة الأدنى</option><option value="school">اسم المدرسة</option></select>
+<label class="filterField"><span>المشرف</span><select id="filterSupervisor" class="hidden"></select></label>
+<label class="filterField"><span>تصنيف المدرسة</span><select id="filterSchoolType" aria-label="تصنيف المدرسة"><option value="">كل تصنيفات المدارس</option><option>حكومية</option><option>خاصة</option></select></label>
+<label class="filterField"><span>نوع الزيارة</span><select id="filterVisitType" aria-label="نوع الزيارة"><option value="">كل أنواع الزيارات</option><option value="specialist">زيارة أخصائي أنظمة مدرسية</option><option value="school">زيارة مدرسية (خاصة)</option></select></label>
+<label class="filterField"><span>الولاية</span><select id="filterWilayat"></select></label>
+<label class="filterField"><span>المدرسة</span><select id="filterSchool"></select><span id="schoolWilayatInfo" class="muted"></span></label>
+<label class="filterField"><span>الأخصائي</span><select id="filterSpecialist"></select></label>
+<label class="filterField"><span>العام الدراسي</span><select id="filterYear"></select></label>
+<label class="filterField"><span>التقييم</span><select id="filterRating"><option value="">كل التقييمات</option><option>ممتاز</option><option>جيد جدًا</option><option>جيد</option><option>مقبول</option><option>ضعيف</option></select></label>
+<label class="filterField"><span>الحالة</span><select id="filterLock"><option value="">كل الحالات</option><option value="open">قابلة للتعديل</option><option value="locked">مقفلة</option><option value="approved">معتمدة</option><option value="pending">بانتظار الاعتماد</option></select></label>
+<div class="dateRangeFilter" role="group" aria-label="نطاق تاريخ الزيارة"><label class="filterField"><span>من تاريخ</span><input type="text" id="filterFromTxt" class="arDateField" readonly inputmode="none" dir="ltr" placeholder="يوم/شهر/سنة" aria-label="من تاريخ — اختر من التقويم الميلادي" title="اختر من التقويم الميلادي" onclick="openArabicDateRange()"><input type="hidden" id="filterFrom"><span class="arDateTxt" id="filterFrom_ar"></span></label><label class="filterField"><span>إلى تاريخ</span><input type="text" id="filterToTxt" class="arDateField" readonly inputmode="none" dir="ltr" placeholder="يوم/شهر/سنة" aria-label="إلى تاريخ — اختر من التقويم الميلادي" title="اختر من التقويم الميلادي" onclick="openArabicDateRange()"><input type="hidden" id="filterTo"><span class="arDateTxt" id="filterTo_ar"></span></label><button type="button" id="registryRangeCalBtn" class="secondary no-print arCalBtn" onclick="openArabicDateRange()" aria-label="فتح التقويم الميلادي بواجهة عربية لاختيار نطاق التاريخ من وإلى">📅 التقويم الميلادي</button></div>
+<label class="filterField sortField"><span>الفرز</span><select id="sortBy" aria-label="فرز الزيارات"><option value="new">الأحدث حفظًا</option><option value="old">الأقدم حفظًا</option><option value="dateDesc">تاريخ الزيارة ↓ الأحدث</option><option value="dateAsc">تاريخ الزيارة ↑ الأقدم</option><option value="pctDesc">النسبة الأعلى</option><option value="pctAsc">النسبة الأدنى</option><option value="school">اسم المدرسة</option></select></label>
+<div class="filterActions"><button type="button" id="clearFiltersBtn" class="ghost">🧹 مسح الفلاتر</button></div>
+</div>
 </div>
 <div id="registryPlanBox"></div>
 <div class="card">
@@ -1624,7 +1634,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.28-4";
+const APP_VERSION="2026.12.28-5";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -2607,12 +2617,7 @@ function registryPlanItemMatches(it,f,plan){
 function visibleVisits(){
   const f=registryFilterValues();
   let list=visits.filter(v=>registryVisitMatches(v,f));
-  const sort=$("sortBy").value;
-  list.sort((a,b)=> sort==="dateAsc"?String(a.visit_date||"").localeCompare(String(b.visit_date||""))
-    : sort==="pctDesc"?(b.percentage??-1)-(a.percentage??-1)
-    : sort==="pctAsc"?(a.percentage??999)-(b.percentage??999)
-    : sort==="school"?String(a.school_name||"").localeCompare(String(b.school_name||""),"ar")
-    : new Date(b.created_at)-new Date(a.created_at));
+  list.sort(registrySortCompare);
   return list;
 }
 function renderVisits(){
@@ -4216,12 +4221,33 @@ function schoolWilayat(name){
   const v=visits.find(x=>x.school_name===name&&x.form_data?.f_1_3);
   return v?.form_data?.f_1_3||"";
 }
+
+/* فرز موحّد للسجل: يطبق على الزيارات المنفذة والمخططة معًا، ببدائل عند غياب القيم */
+function registrySortCompare(a,b){
+  const sort=$("sortBy")?.value||"new";
+  const t=v=>{ const d=Date.parse(v?.created_at||v?.updated_at||""); return isNaN(d)?0:d; };
+  const dt=v=>String(v?.visit_date||"");
+  const pct=v=>{ const n=Number(v?.percentage); return v?.percentage==null||isNaN(n)?null:n; };
+  const bySchool=()=>String(a?.school_name||"").localeCompare(String(b?.school_name||""),"ar");
+  let r=0;
+  if(sort==="old") r=t(a)-t(b);
+  else if(sort==="dateAsc") r=dt(a).localeCompare(dt(b));
+  else if(sort==="dateDesc") r=dt(b).localeCompare(dt(a));
+  else if(sort==="pctDesc") r=(pct(b)??-1)-(pct(a)??-1);
+  else if(sort==="pctAsc") r=(pct(a)??999)-(pct(b)??999);
+  else if(sort==="school") r=bySchool();
+  else r=t(b)-t(a); /* new: الأحدث حفظًا */
+  if(r) return r;
+  return dt(b).localeCompare(dt(a))||bySchool()||String(a?.id||"").localeCompare(String(b?.id||""));
+}
 const FILTER_IDS=["filterSupervisor","filterSchoolType","filterVisitType","filterWilayat","filterSchool","filterSpecialist","filterYear","filterRating","filterLock","filterFrom","filterTo","sortBy"];
 function saveFilters(){ const o={}; FILTER_IDS.forEach(id=>o[id]=$(id)?.value||"");
   o.searchBox=$("searchBox")?.value||""; localStorage.setItem("visitFilters",JSON.stringify(o)); }
 function restoreFilters(){ try{ const o=JSON.parse(localStorage.getItem("visitFilters")||"{}");
   FILTER_IDS.forEach(id=>{ if(o[id]!==undefined&&$(id)) $(id).value=o[id]; });
-  if(o.searchBox) $("searchBox").value=o.searchBox; }catch(_){} }
+  const sortEl=$("sortBy"); if(sortEl&&![...sortEl.options].some(op=>op.value===sortEl.value)) sortEl.value="new";
+  if(o.searchBox) $("searchBox").value=o.searchBox;
+  if(typeof refreshArDates==="function") refreshArDates(); }catch(_){} }
 let filtersRestored=false;
 function populateFilters(){
   const fill=(id,vals,all)=>{ const el=$(id),cur=el.value;
@@ -4241,7 +4267,9 @@ function populateFilters(){
   const sup=$("filterSupervisor"),cur=sup.value;
   sup.innerHTML=`<option value="">كل المشرفين</option>`+profilesAll.map(p=>`<option value="${p.id}">${esc(displayName(p))} — ${esc(roleLabel(p))}</option>`).join("");
   sup.value=cur;
-  sup.classList.toggle("hidden",!(isAdminUser()||currentProfile?.role==="senior"||hasPerm("viewAll")||hasPerm("viewTeam")));
+  const supVisible=(isAdminUser()||currentProfile?.role==="senior"||hasPerm("viewAll")||hasPerm("viewTeam"));
+  sup.classList.toggle("hidden",!supVisible);
+  sup.closest(".filterField")?.classList.toggle("hidden",!supVisible);
   if(!filtersRestored){ filtersRestored=true; restoreFilters(); populateFilters(); }
 }
 function visibleVisits(){
@@ -4265,15 +4293,11 @@ function visibleVisits(){
     if(lock==="pending"&&visitStatus(v)==="approved") return false;
     return true;
   });
-  const sort=$("sortBy").value;
-  list.sort((a,b)=> sort==="dateAsc"?String(a.visit_date||"").localeCompare(String(b.visit_date||""))
-    : sort==="pctDesc"?(b.percentage??-1)-(a.percentage??-1)
-    : sort==="pctAsc"?(a.percentage??999)-(b.percentage??999)
-    : sort==="school"?String(a.school_name||"").localeCompare(String(b.school_name||""),"ar")
-    : new Date(b.created_at)-new Date(a.created_at));
+  list.sort(registrySortCompare);
   return list;
 }
 function renderVisits(){
+  if(typeof renderRegistryPlan==="function") renderRegistryPlan();
   const list=visibleVisits(),pages=Math.max(1,Math.ceil(list.length/PAGE_SIZE));
   if(regPage>pages) regPage=pages;
   const pageList=list.slice((regPage-1)*PAGE_SIZE,regPage*PAGE_SIZE);
@@ -4727,8 +4751,15 @@ FILTER_IDS.forEach(id=>{
       if(w) $("filterWilayat").value=w; populateFilters(); }
     saveFilters(); renderVisits(); renderDashboard(); }); });
 $("clearFiltersBtn").onclick=()=>{ FILTER_IDS.forEach(id=>{ if($(id)) $(id).value=id==="sortBy"?"new":""; });
-  $("searchBox").value=""; localStorage.removeItem("visitFilters"); regPage=1; populateFilters(); renderVisits(); renderDashboard(); };
+  $("searchBox").value=""; localStorage.removeItem("visitFilters"); regPage=1;
+  if(typeof refreshArDates==="function") refreshArDates();
+  populateFilters(); renderVisits(); renderDashboard(); };
 $("searchBox").addEventListener("input",()=>{ regPage=1; saveFilters(); renderVisits(); });
+if(!window.__registryFilterDelegation){ window.__registryFilterDelegation=true;
+  document.addEventListener("change",e=>{ const id=e.target?.id;
+    if(FILTER_IDS.includes(id)){ regPage=1; saveFilters(); renderVisits(); } });
+  document.addEventListener("input",e=>{ if(e.target?.id==="searchBox"){ regPage=1; saveFilters(); renderVisits(); } });
+}
 $("prevPageBtn").onclick=()=>{ if(regPage>1){regPage--; renderVisits();} };
 $("nextPageBtn").onclick=()=>{ regPage++; renderVisits(); };
 $("emailBtn").onclick=()=>emailVisit();
@@ -4816,9 +4847,18 @@ const AR_DAYS=["الأحد","الاثنين","الثلاثاء","الأربعا�
 function arDateText(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||"")); if(!m)return "";
   const d=new Date(+m[1],+m[2]-1,+m[3]);
   return m[3]+"/"+m[2]+"/"+m[1]+" — "+AR_DAYS[d.getDay()]+"، "+(+m[3])+" "+AR_MONTHS[+m[2]-1]+" "+m[1]; }
+function isoToDmy(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||""));
+  return m?m[3]+"/"+m[2]+"/"+m[1]:""; }
+/* حقول فلاتر التاريخ نصية عربية للعرض فقط: تُملأ من التقويم الميلادي الواحد،
+   والقيمة الداخلية ISO في حقل مخفي، فلا placeholder أصلي ينعكس في أي متصفح */
+function syncRangeDateFields(){ ["filterFrom","filterTo"].forEach(id=>{
+  const hid=$(id), txt=$(id+"Txt"), sp=$(id+"_ar"); if(!hid||!txt)return;
+  txt.value=isoToDmy(hid.value);
+  if(sp) sp.textContent=hid.value?arDateText(hid.value):""; }); }
 function refreshArDates(){ document.querySelectorAll('input[type="date"][id]').forEach(inp=>{
-  const sp=$(inp.id+"_ar"); if(sp) sp.textContent=inp.value?arDateText(inp.value):""; }); }
-document.addEventListener("change",e=>{ if(e.target.type==="date") refreshArDates(); });
+  const sp=$(inp.id+"_ar"); if(sp) sp.textContent=inp.value?arDateText(inp.value):""; });
+  syncRangeDateFields(); }
+document.addEventListener("change",e=>{ if(e.target.type==="date"||e.target.id==="filterFrom"||e.target.id==="filterTo") refreshArDates(); });
 /* توحيد كل منتقيات التاريخ في الموقع: زر تقويم ميلادي عربي + نص التاريخ بالعربية
    بجانب كل حقل تاريخ أينما وجد (استمارة، فلاتر، خطة، توليد، سجل نشاط...)،
    بما فيها الحقول المولّدة لاحقًا عبر مراقب تغييرات. */
@@ -6409,7 +6449,8 @@ function renderRegistryPlan(){
       &&["planned","postponed"].includes(it.status||"planned")&&it.visit_date>=today
       &&(isAdminUser()||hasPerm("approve_visit_plan")||hasPerm("view_full_plan")
          ||hasPerm("manage_visit_plan")||it.supervisor_id===currentUser.id))
-    .sort((a,b)=>(a.visit_date+(a.visit_time||"")).localeCompare(b.visit_date+(b.visit_time||"")));
+    .sort((a,b)=>{ const r=(typeof registrySortCompare==="function")?registrySortCompare(a,b):0;
+      return r||(a.visit_date+(a.visit_time||"")).localeCompare(b.visit_date+(b.visit_time||"")); });
   const privileged=isAdminUser()||hasPerm("approve_visit_plan");
   const itemPlanIds=new Set(items.map(it=>it.plan_id));
   const statusPlans=visitPlans.filter(pl=>itemPlanIds.has(pl.id)
@@ -9628,6 +9669,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.28-5":["إعادة تصميم منطقة الفلاتر والفرز في سجل الزيارات احترافيًا: شبكة مرتبة بتسمية واضحة فوق كل حقل ومسافات متناسقة وأزرار موحدة على الجوال والحاسوب دون قص، مع إصلاح الفرز والفلترة فعليًا: كل فلتر يضيّق النتائج فورًا في الزيارات المنفذة والمخططة معًا، وخيارات الفرز (الأحدث والأقدم حفظًا، تاريخ الزيارة صعودًا ونزولًا، النسبة، اسم المدرسة) تطبق على الجدولين. وإصلاح جذري لحقلي تاريخ فلاتر سجل الزيارات «من/إلى»: استُبدل حقلا التاريخ الأصليان بحقلين نصيين عربيين واضحين «يوم/شهر/سنة» للعرض فقط، يُملآن من زر «التقويم الميلادي» الواحد فقط، فلا يظهر النص المعكوس المشوّه في أي متصفح، ويظهر التاريخ المختار بصيغة يوم/شهر/سنة مع اسمه بالعربية أسفل الحقل."],
  "2026.12.28-4":["إصلاح جذري: الشريط الأبيض بشعار الوزارة يمينًا ثابت أعلى كل الشاشات ولا يختفي، وتحميل إعدادات وشعارات قاعدة البيانات عند الدخول، ولوحة المؤشرات الذكية تظهر بمحتواها دائمًا بدل شاشة فارغة."],
   "2026.12.28-3":["محددات إنشاء خطة الزيارات صارت خيارات يختارها منشئ الخطة قبل التوليد الفردي والجماعي (يطبّقها كلها أو بعضها): ١) قرب المدارس من بعضها عند التوزيع الآلي بتجميع مدارس اليوم الواحد متقاربة بالإحداثيات إن توفرت وإلا بالولاية، ٢) الالتزام التام بالمدارس المربوطة بكل مشرف فقط، ٣) عدم خروج أكثر من مشرف في نفس اليوم. ومحددات إضافية مقترحة قابلة للاختيار: حد أقصى لزيارات المشرف باليوم وبالأسبوع، ولاية واحدة باليوم، توازن الحكومي والخاصة عبر الأيام، أولوية المدارس غير المزارة، فاصل أدنى بين زيارتي المدرسة نفسها، عدم تكرار المدرسة، تجنب أيام المشرف المشغولة، عدم جدولة تاريخ ماضٍ، وتجنب أيام محددة. أي تغيير يعيد التوليد فورًا، وإن تعذّر الالتزام بمحدد ظهر تنبيه واضح بسبب التعذر ومُنع الحفظ حتى يُخفَّف محدد أو تُزاد الأيام/الفترة."],
   "2026.12.28-2":["تثبيت الشريط الأبيض الرسمي أعلى كل الشاشات دائمًا ولا يعلوه شيء، ثابتًا عند التمرير، وشعار الوزارة يمينًا محفوظ في قاعدة البيانات ولا يتأثر بأي تحديث أو مسح كاش، مع نسخة افتراضية مضمّنة احتياطية لا تختفي أبدًا إن تعذّر تحميل المحفوظ. وأي تغيير في الشعار الأيمن أو الأيسر يُحفظ في قاعدة البيانات ويُدمج عند كل حفظ إعدادات فلا يمسحه حفظ آخر، والشعار الأيسر ظاهر دائمًا متى أُرفق."],
@@ -10872,13 +10914,56 @@ input[type=date]{direction:ltr!important;text-align:center!important;unicode-bid
 .filters select{max-width:100%}
 .dateRangeFilter{flex:2 1 440px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;min-width:0}
 .dateRangeFilter label{display:flex;flex-direction:column;gap:6px;font-weight:700;min-width:0}
-.dateRangeFilter input[type=date]{width:100%;min-width:0;box-sizing:border-box}
+.dateRangeFilter input[type=date],.dateRangeFilter input.arDateField{width:100%;min-width:0;box-sizing:border-box}
+.dateRangeFilter input.arDateField{text-align:center;cursor:pointer;font-variant-numeric:tabular-nums;background:var(--card)}
+.dateRangeFilter input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 .dateRangeFilter .arCalBtn{align-self:end;min-height:44px}
 .arCalGrid button.inRange{background:var(--accentSoft,#e6f2ea);border-color:var(--accent,#1b6b4a)}
 @media screen and (max-width:760px){
  .dateRangeFilter{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  .dateRangeFilter .arCalBtn{grid-column:1/-1;width:100%}
 }
+/* ===== منطقة الفلاتر والفرز: شبكة احترافية بتسميات واضحة ===== */
+.filtersCard{background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--blue) 4%,var(--card)));
+ border:1px solid var(--border);border-radius:18px;box-shadow:var(--cardShadow);padding:16px;margin-bottom:14px}
+.filtersHead{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.filtersHead h3{margin:0;font-size:1.08rem}
+.filtersCard .toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:end;margin-bottom:12px}
+.filtersCard .toolbar .searchField input{height:46px;min-height:46px;max-height:46px}
+.filtersCard .toolbar>button{height:46px;min-height:46px;align-self:end;white-space:nowrap}
+.filtersCard .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;
+ background:transparent;border:none;box-shadow:none;padding:0;margin:0}
+.filterField{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:.88rem;min-width:0}
+.filterField>span:first-child{color:var(--navy);padding-inline-start:2px}
+html[data-theme="dark"] .filterField>span:first-child{color:var(--text)}
+.filterField select,.filterField input{width:100%;min-width:0;box-sizing:border-box;min-height:46px;font-size:.95rem;
+ padding:10px 12px;border:1.5px solid var(--border);border-radius:12px;background:var(--input);
+ color:var(--text);font-family:inherit;font-size:1rem}
+.filterField select:focus,.filterField input:focus{outline:2px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:1px;border-color:var(--blue)}
+.filtersCard .dateRangeFilter{grid-column:span 3;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end;min-width:0}
+.filtersCard .dateRangeFilter .arCalBtn{min-height:46px;white-space:nowrap}
+.filterActions{display:flex;align-items:end}
+.filterActions button{width:100%;min-height:46px}
+#schoolWilayatInfo{font-size:.8rem;font-weight:400}
+@media screen and (max-width:760px){
+ .filtersCard{padding:12px}
+ .filtersCard .toolbar{grid-template-columns:minmax(0,1fr) auto auto}
+ .filtersCard .toolbar .searchField{grid-column:1/-1}
+ .filtersCard .filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .filtersCard .dateRangeFilter{grid-column:1/-1}
+}
+@media screen and (max-width:430px){
+ .filtersCard .dateRangeFilter{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .filtersCard .dateRangeFilter .arCalBtn{grid-column:1/-1;width:100%}
+}
+/* ===== حراس عامة لجميع الشاشات: لا قص ولا تمرير أفقي ولا تداخل ===== */
+html,body{max-width:100%;overflow-x:clip}
+img,svg,video,canvas{max-width:100%}
+.card,.filtersCard{min-width:0}
+table{max-width:100%}
+button,.btn{white-space:normal;overflow-wrap:anywhere}
+input,select,textarea{max-width:100%;box-sizing:border-box}
+
 /* ===== نظام أزرار موحد احترافي وإبداعي — جميع الشاشات ===== */
 button,.btn{--btnShadow:0 4px 14px rgba(23,63,99,.18),inset 0 1px 0 rgba(255,255,255,.25);
  border-radius:14px;min-height:44px;padding:10px 18px;font-weight:800;letter-spacing:.1px;
