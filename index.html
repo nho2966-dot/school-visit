@@ -9754,7 +9754,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
- "2026.12.28-9":["إصلاح توليد خطة الزيارات الجماعي والفردي: لم يعد يرجع ببنود معاينة صفرًا عند ضيق الفترة أو حجز الأيام؛ يمدّد التوزيع تلقائيًا بعد نهاية الفترة مع تنبيه، وإن لزم خفّف المحددات الأقل أهمية تدريجيًا مع بيان ما خُفّف، ولا يتوقف إلا لسبب حقيقي واضح كعدم وجود مدارس مستهدفة."],
+ "2026.12.28-9":["ضبط تباعد حقول كل الحوارات: التسمية ملاصقة لحقلها بمسافات موحدة صغيرة دون فراغات عمودية ضخمة.","إصلاح توليد خطة الزيارات الجماعي والفردي: لم يعد يرجع ببنود معاينة صفرًا عند ضيق الفترة أو حجز الأيام؛ يمدّد التوزيع تلقائيًا بعد نهاية الفترة مع تنبيه، وإن لزم خفّف المحددات الأقل أهمية تدريجيًا مع بيان ما خُفّف، ولا يتوقف إلا لسبب حقيقي واضح كعدم وجود مدارس مستهدفة."],
  "2026.12.28-8":["ضبط تصميم بطاقات محددات إنشاء الخطة وكل بطاقات الاختيار: شبكة بأعمدة وارتفاعات متساوية، مربع اختيار بمحاذاة ثابتة أعلى البطاقة، نص مرتب، وحقول أعداد بمحاذاة وحجم موحدين أسفل البطاقة، على الجوال والحاسوب.","مراجعة جدول الخطة المولدة: محاذاة موحدة للأعمدة ورأس ثابت وصفوف مظللة، وشارة أولوية واحدة بلا تكرار نص السبب، وترتيب البنود بالتاريخ مع بقاء مدارس اليوم الواحد متقاربة بالولاية/القرب ومشرف واحد فقط باليوم عند تفعيل المحدد."],
  "2026.12.28-7":["إصلاح حلقة تسجيل الدخول: كان خطأ صياغة يوقف السكربت الرئيسي فلا يستجيب الدخول وترجع الصفحة لشاشة الدخول. الآن يُظهر النظام التطبيق فور نجاح الجلسة، وأي فشل لاحق في تحميل الملف الشخصي أو الإعدادات أو البيانات لا يعيد المستخدم لشاشة الدخول، ويبقى داخل النظام بعد تحديث الصفحة."],
  "2026.12.28-6":["إعادة تصميم جميع الحوارات والنوافذ على شكل بطاقة احترافية: رأس ثابت ظاهر كاملًا بعنوان وزر إغلاق، جسم قابل للتمرير داخل البطاقة، حقول بشبكة مرتبة وتسمية فوق كل حقل، وأزرار إجراء ثابتة أسفل البطاقة، على الجوال والحاسوب دون قص من الأعلى أو الجوانب، ومنها نافذة توليد الخطة التي كانت مقتطعة من الأعلى وحقولها متناثرة."],
@@ -11158,9 +11158,15 @@ html,body{overflow-x:clip!important}
  border-color:var(--blue);background:color-mix(in srgb,var(--blue) 13%,var(--card))}
 .modalBody input[type=checkbox],.modalBody input[type=radio]{width:21px;height:21px;flex:0 0 auto;margin:0;accent-color:var(--navy)}
 .modalBody label:has(>input[type=checkbox]) input[type=number]{width:82px!important;flex:0 0 82px;min-height:42px}
-.modalBody .row{display:flex!important;flex-direction:column;align-items:stretch;gap:6px;
- padding:9px 0!important;border-top:1px solid var(--border)}
-.modalBody .row>label{font-weight:700;font-size:.92rem}
+.modalBody .row{display:flex!important;flex-direction:column;align-items:stretch;gap:5px;
+ padding:8px 0!important;margin:0!important;border-top:1px solid var(--border)}
+/* التسمية ملاصقة لحقلها: إلغاء flex-basis الكبير الموروث من .row label الذي كان يصنع فراغًا عموديًا ضخمًا */
+.modalBody .row>label,.modalBody .toolbar>label{flex:none!important;min-height:0!important;
+ margin:0!important;line-height:1.5;font-weight:700;font-size:.92rem}
+.modalBody .row>input,.modalBody .row>select,.modalBody .row>textarea{flex:none!important;margin:0!important}
+.modalBody .row>span.muted{margin:0!important;line-height:1.5}
+.modalBody>*{margin-top:0}
+.modalBody>p{margin:8px 0}
 .modalBody fieldset.card{min-width:0;margin:0 0 14px!important;padding:14px}
 .modalBody fieldset legend{font-weight:800;padding:0 8px;max-width:100%}
 .modalBody .genSchoolPick .toolbar{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
