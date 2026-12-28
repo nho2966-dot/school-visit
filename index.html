@@ -1122,7 +1122,7 @@ html[data-theme="dark"] .stat b{color:#7db8e8}
 <select id="filterWilayat"></select><select id="filterSchool"></select><span id="schoolWilayatInfo" class="muted"></span><select id="filterSpecialist"></select><select id="filterYear"></select>
 <select id="filterRating"><option value="">كل التقييمات</option><option>ممتاز</option><option>جيد جدًا</option><option>جيد</option><option>مقبول</option><option>ضعيف</option></select>
 <select id="filterLock"><option value="">كل الحالات</option><option value="open">قابلة للتعديل</option><option value="locked">مقفلة</option><option value="approved">معتمدة</option><option value="pending">بانتظار الاعتماد</option></select>
-<label class="muted">من <input type="date" id="filterFrom"></label><label class="muted">إلى <input type="date" id="filterTo"></label>
+<div class="dateRangeFilter" role="group" aria-label="نطاق تاريخ الزيارة"><label class="muted">من<input type="date" id="filterFrom" lang="en-GB" dir="ltr" aria-label="من تاريخ"><span class="arDateTxt" id="filterFrom_ar"></span></label><label class="muted">إلى<input type="date" id="filterTo" lang="en-GB" dir="ltr" aria-label="إلى تاريخ"><span class="arDateTxt" id="filterTo_ar"></span></label><button type="button" id="registryRangeCalBtn" class="secondary no-print arCalBtn" onclick="openArabicDateRange()" aria-label="فتح التقويم الميلادي بواجهة عربية لاختيار نطاق التاريخ من وإلى">📅 التقويم الميلادي</button></div>
 <button type="button" id="clearFiltersBtn" class="ghost">🧹 مسح الفلاتر</button><select id="sortBy"><option value="new">الأحدث حفظًا</option><option value="dateAsc">تاريخ الزيارة ↑</option><option value="pctDesc">النسبة الأعلى</option><option value="pctAsc">النسبة الأدنى</option><option value="school">اسم المدرسة</option></select>
 </div>
 <div id="registryPlanBox"></div>
@@ -1584,7 +1584,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.24-4";
+const APP_VERSION="2026.12.28-1";
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -3495,6 +3495,7 @@ function updateFormButtons(){
   $("copySummaryBtn").classList.toggle("hidden",!v);
   $("copyTemplateBtn").classList.toggle("hidden",!v);
   $("deleteVisitBtn").classList.toggle("hidden",!(v&&(hasPerm("deleteAny")||(hasPerm("deleteOwn")&&!info.locked&&info.mine))));
+  $("deleteVisitBtn").textContent=(v&&hasPerm("deleteAny")&&!info.mine)?"🗑️ حذف أي زيارة (صلاحية الأدمن)":"🗑️ حذف الزيارة";
 }
 /* إيميل الأخصائي */
 function visitSummaryText(v){
@@ -4245,7 +4246,7 @@ function renderVisits(){
       ${hasPerm("approve")&&visitStatus(v)!=="approved"?`<button type="button" class="ghost" data-approve="${v.id}">${visitSuspended(v)?"اعتماد ضمن الخطة":"اعتماد"}</button>`:""}${hasPerm("approve")&&visitSuspended(v)?`<button type="button" class="ghost" data-reject-offplan="${v.id}">رفض المعلّقة</button>`:""}
       ${hasPerm("unapprove")&&visitStatus(v)==="approved"?`<button type="button" class="ghost" data-unapprove="${v.id}">↩️ إلغاء الاعتماد</button>`:""}
       ${info.locked&&info.mine?`<button type="button" class="ghost" data-unlock="${v.id}">طلب فتح</button>`:""}
-      ${((editable&&hasPerm("deleteOwn"))||hasPerm("deleteAny"))?`<button type="button" class="danger" data-del="${v.id}">حذف</button>`:""}
+      ${((editable&&hasPerm("deleteOwn"))||hasPerm("deleteAny"))?`<button type="button" class="danger" data-del="${v.id}" title="${hasPerm("deleteAny")&&!info.mine?"صلاحية الأدمن: حذف زيارة أي مشرف":"حذف الزيارة"}">🗑️ ${hasPerm("deleteAny")&&!info.mine?"حذف أي زيارة":"حذف"}</button>`:""}
      </div></td></tr>`;
   }).join("");
   const bind=(attr,fn)=>document.querySelectorAll("["+attr+"]").forEach(b=>b.onclick=()=>fn(visits.find(v=>v.id===b.getAttribute(attr))));
@@ -4258,11 +4259,14 @@ async function deleteVisit(id){
   const info=v?deadlineInfo(v):null;
   const canDelete=v&&(hasPerm("deleteAny")||(hasPerm("deleteOwn")&&!info.locked&&info.mine));
   if(!canDelete){ toast("لا يمكنك حذف هذه الزيارة: الحذف للمشرف ضمن فترة السماحية، وللأدمن في جميع الأوقات.",true); return; }
-  const msg=isAdminUser()
-    ? "⚠️ تأكيد حذف الأدمن\n\nسيُحذف نهائيًا:\nالمدرسة: "+(v.school_name||"")+"\nالأخصائي: "+(v.specialist_name||"")+"\nتاريخ الزيارة: "+(v.visit_date||"")+"\nرقم الزيارة: "+(v.form_data?.f_0_1||"")+"\nالحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة",suspended:"معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(v)]||"")+"\n\nلا يمكن التراجع. هل أنت متأكد؟"
-    : "حذف هذه الزيارة نهائيًا؟\nالمدرسة: "+(v.school_name||"")+" — الأخصائي: "+(v.specialist_name||"")+" — التاريخ: "+(v.visit_date||"");
+  const deletingOthers=hasPerm("deleteAny")&&!info.mine;
+  const msg=deletingOthers
+    ? "⚠️ تأكيد حذف الأدمن لأي زيارة\n\nستُنقل إلى سلة المحذوفات:\nالمدرسة: "+(v.school_name||"")+"\nالأخصائي: "+(v.specialist_name||"")+"\nالمشرف صاحب الزيارة: "+(visitSupervisorName(v)||"")+"\nتاريخ الزيارة: "+(v.visit_date||"")+"\nرقم الزيارة: "+(v.form_data?.f_0_1||"")+"\nالحالة: "+({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة",suspended:"معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(v)]||"")+"\n\nسيصل إشعار للمشرف صاحبها ويُسجَّل الحذف في سجل النشاط، ويمكن استعادتها من سلة المحذوفات. هل أنت متأكد؟"
+    : "حذف هذه الزيارة ونقلها إلى سلة المحذوفات؟\nالمدرسة: "+(v.school_name||"")+" — الأخصائي: "+(v.specialist_name||"")+" — التاريخ: "+(v.visit_date||"");
   if(!confirm(msg)) return;
-  const snapshot={visit_id:id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",visit_number:v.form_data?.f_0_1||"",owner_id:v.supervisor_id};
+  let reason="";
+  if(deletingOthers){ reason=prompt("سبب حذف زيارة المشرف (اختياري، يظهر في الإشعار وسجل النشاط):",""); if(reason===null) return; reason=reason.trim(); }
+  const snapshot={visit_id:id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",visit_number:v.form_data?.f_0_1||"",owner_id:v.supervisor_id,reason};
   await createVisitNotification("visit_delete",snapshot);
   const {error}=await sb.from("visits").update({deleted_at:new Date().toISOString(),deleted_by:currentUser.id}).eq("id",id);
   if(error){ toast("تعذّر الحذف: "+arabicDbError(error.message),true); return; }
@@ -4760,7 +4764,7 @@ const AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو",
 const AR_DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 function arDateText(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||"")); if(!m)return "";
   const d=new Date(+m[1],+m[2]-1,+m[3]);
-  return AR_DAYS[d.getDay()]+"، "+(+m[3])+" "+AR_MONTHS[+m[2]-1]+" "+m[1]; }
+  return m[3]+"/"+m[2]+"/"+m[1]+" — "+AR_DAYS[d.getDay()]+"، "+(+m[3])+" "+AR_MONTHS[+m[2]-1]+" "+m[1]; }
 function refreshArDates(){ document.querySelectorAll('input[type="date"][id]').forEach(inp=>{
   const sp=$(inp.id+"_ar"); if(sp) sp.textContent=inp.value?arDateText(inp.value):""; }); }
 document.addEventListener("change",e=>{ if(e.target.type==="date") refreshArDates(); });
@@ -4775,7 +4779,9 @@ function decorateDateInputs(root){
     const hasBtn=parent&&[...parent.querySelectorAll("button")].some(b=>String(b.getAttribute("onclick")||"").includes("openArabicCalendar"));
     if(!inp.id) inp.id="arDate_"+(++arCalSeq);
     inp.dataset.arCalDone="1";
-    if(!hasBtn){
+    inp.lang="en-GB"; inp.dir="ltr";
+    const isRangeField=(inp.id==="filterFrom"||inp.id==="filterTo");
+    if(!hasBtn&&!isRangeField){
       const btn=document.createElement("button");
       btn.type="button"; btn.className="secondary no-print arCalBtn";
       btn.textContent="📅 التقويم الميلادي";
@@ -4811,29 +4817,61 @@ window.openArabicCalendar=function(inputId){
   renderArabicCalendar(); ov.classList.remove("hidden");
   ov.querySelector(".arCalGrid button.sel,.arCalGrid button.today,.arCalGrid button:not(.arCalBlank)")?.focus();
 };
+window.openArabicDateRange=function(){
+  const fromEl=$("filterFrom"), toEl=$("filterTo"); if(!fromEl||!toEl)return;
+  const cur=/^(\d{4})-(\d{2})-(\d{2})$/.exec(fromEl.value||toEl.value||"");
+  const base=cur?new Date(+cur[1],+cur[2]-1,+cur[3]):new Date();
+  arCalState={mode:"range",from:fromEl.value||"",to:toEl.value||"",
+    stage:(fromEl.value&&!toEl.value)?"to":"from",
+    y:base.getFullYear(),m:base.getMonth(),sel:fromEl.value||""};
+  let ov=$("arCalModal");
+  if(!ov){ ov=document.createElement("div"); ov.id="arCalModal"; ov.className="modalOverlay hidden";
+    ov.addEventListener("click",e=>{ if(e.target===ov)closeArabicCalendar(); }); document.body.appendChild(ov); }
+  renderArabicCalendar(); ov.classList.remove("hidden");
+  ov.querySelector(".arCalGrid button.sel,.arCalGrid button.today,.arCalGrid button:not(.arCalBlank)")?.focus();
+};
 function closeArabicCalendar(){ const ov=$("arCalModal"); if(ov)ov.classList.add("hidden");
-  if(arCalState) $(arCalState.inputId)?.focus(); }
+  if(arCalState&&arCalState.mode==="range") $("registryRangeCalBtn")?.focus();
+  else if(arCalState) $(arCalState.inputId)?.focus(); }
 window.closeArabicCalendar=closeArabicCalendar;
 window.arCalMove=function(dir){ if(!arCalState)return;
   arCalState.m+=dir; if(arCalState.m<0){arCalState.m=11;arCalState.y--;}
   if(arCalState.m>11){arCalState.m=0;arCalState.y++;} renderArabicCalendar(); };
-window.arCalPick=function(iso){ if(!arCalState)return; const inp=$(arCalState.inputId); if(!inp)return;
+window.arCalPick=function(iso){ if(!arCalState)return;
+  if(arCalState.mode==="range"){
+    const fromEl=$("filterFrom"), toEl=$("filterTo"); if(!fromEl||!toEl)return;
+    if(!iso){ fromEl.value=""; toEl.value="";
+      fromEl.dispatchEvent(new Event("change",{bubbles:true}));
+      toEl.dispatchEvent(new Event("change",{bubbles:true}));
+      refreshArDates(); closeArabicCalendar(); return; }
+    if(arCalState.stage==="from"||(arCalState.from&&arCalState.to)){
+      arCalState.from=iso; arCalState.to=""; arCalState.sel=iso; arCalState.stage="to";
+      renderArabicCalendar(); return; }
+    let a=arCalState.from, b=iso; if(b<a){ const t=a; a=b; b=t; }
+    fromEl.value=a; toEl.value=b;
+    fromEl.dispatchEvent(new Event("change",{bubbles:true}));
+    toEl.dispatchEvent(new Event("change",{bubbles:true}));
+    refreshArDates(); closeArabicCalendar(); return; }
+  const inp=$(arCalState.inputId); if(!inp)return;
   inp.value=iso; inp.dispatchEvent(new Event("change",{bubbles:true}));
   formDirty=true; if(typeof saveDraft==="function")saveDraft();
   refreshArDates(); closeArabicCalendar(); };
 function renderArabicCalendar(){ const ov=$("arCalModal"); if(!ov||!arCalState)return;
   const {y,m,sel}=arCalState, first=new Date(y,m,1), days=new Date(y,m+1,0).getDate();
+  const isRange=arCalState.mode==="range", rFrom=isRange?arCalState.from:"", rTo=isRange?arCalState.to:"";
   const today=new Date(), todayIso=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0")+"-"+String(today.getDate()).padStart(2,"0");
   let cells=AR_DAYS.map(d=>'<span class="arCalDow">'+d+'</span>').join("");
   for(let i=0;i<first.getDay();i++) cells+='<span class="arCalBlank"></span>';
   for(let d=1;d<=days;d++){ const iso=y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
-    cells+='<button type="button" class="'+(iso===sel?"sel":"")+(iso===todayIso?" today":"")
+    const inRange=isRange&&rFrom&&rTo&&iso>rFrom&&iso<rTo;
+    cells+='<button type="button" class="'+((iso===sel||iso===rFrom||iso===rTo)?"sel":"")+(inRange?" inRange":"")+(iso===todayIso?" today":"")
       +'" onclick="arCalPick(\''+iso+'\')" aria-label="'+esc(arDateText(iso))+'" aria-pressed="'+(iso===sel)+'">'+d+'</button>'; }
   ov.innerHTML='<div class="modalBox arCal" role="dialog" aria-modal="true" aria-label="التقويم الميلادي بواجهة عربية">'
     +'<div class="arCalHead"><button type="button" class="ghost" onclick="arCalMove(-1)" aria-label="الشهر السابق">› السابق</button>'
     +'<b>'+AR_MONTHS[m]+' '+y+' م</b>'
     +'<button type="button" class="ghost" onclick="arCalMove(1)" aria-label="الشهر التالي">التالي ‹</button></div>'
-    +'<div class="arCalGrid" dir="rtl">'+cells+'</div>'
+    +(isRange?'<p class="muted" style="margin:8px 0 0">'+(arCalState.stage==="from"?"اختر تاريخ البداية (من)، ثم تاريخ النهاية (إلى).":"البداية: <b>"+esc(arDateText(rFrom))+"</b> — الآن اختر تاريخ النهاية (إلى).")+'</p>':"")
+    +'<div class="arCalGrid" dir="rtl">'+cells+'</div>' 
     +'<div class="actions" style="margin-top:12px"><button type="button" class="secondary" onclick="arCalPick(\''+todayIso+'\')">اليوم: '+esc(arDateText(todayIso))+'</button>'
     +'<button type="button" class="ghost" onclick="arCalPick(\'\')">مسح التاريخ</button>'
     +'<button type="button" class="ghost" onclick="closeArabicCalendar()">إغلاق</button></div></div>';
@@ -9385,6 +9423,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+  "2026.12.28-1":["إصلاح حقلي تاريخ فلاتر سجل الزيارات «من/إلى»: لم يعد نص «يوم/شهر/سنة» يظهر معكوسًا مشوّهًا، وصار التاريخ المختار يظهر بصيغة واضحة يوم/شهر/سنة مع اسمه بالعربية. وصار للنطاق كله زر «التقويم الميلادي» واحد غير مكرر يفتح تقويمًا عربيًا واحدًا تختار فيه تاريخ البداية ثم النهاية مع تظليل النطاق، والفلاتر مرتبة دون قص على الجوال وسطح المكتب. ونظام أزرار موحد احترافي وإبداعي في جميع الشاشات: تدرجات وظلال وحدود وحالات تمرير وضغط وتركيز وتعطيل متناسقة للأزرار الأساسية والثانوية والشبحية والخطرة والتنقل والتبويبات. واتفاق حذف الزيارات: الأدمن يملك صلاحية حذف أي زيارة لأي مشرف في أي وقت وحالة، بزر واضح «حذف أي زيارة» في السجل والاستمارة، مع تأكيد يبيّن بياناتها وسبب اختياري، فتُنقل لسلة المحذوفات ويصل إشعار للمشرف صاحبها ويُسجَّل في سجل النشاط، دون تغيير صلاحيات المشرفين (كل مشرف يحذف زيارته فقط ضمن فترة السماحية)."],
   "2026.12.24-4":["إصلاح زر تنبيه الشعار الأيسر: صار يفتح منتقي الصور مباشرة من التنبيه الثابت على الجوال ويحفظ الصورة فورًا في قاعدة البيانات، بدل الاعتماد على التنقل إلى بطاقة المظهر وحده."],
   "2026.12.24-3":["إعادة تصميم شاملة احترافية لجميع النوافذ والشاشات والبطاقات والحوارات بنظام تصميم موحد: حقول مرتبة بتسمية فوق الحقل وبعرض متناسب، شبكات حقول وخيارات تفعيل ببطاقات، مسافات وحدود وظلال وألوان متناسقة، أزرار وتبويبات وجداول وفلاتر موحدة، وحوارات بحركة ناعمة، على الجوال دون قص أو تمرير أفقي. وإصلاح تنبيه الشعار الأيسر: صار تنبيهًا ثابتًا أسفل الشاشة يظهر في كل النوافذ ولا يضيع مع التمرير حتى يُرفق الشعار مرة واحدة فيُحفظ فورًا."],
   "2026.12.24-2":["إصلاح عدم ظهور تنبيه إرفاق الشعار الأيسر: كان سجل حذف صريح قديم يكتم التنبيه ويمنع الاستعادة معًا فبقي الشريط الأبيض بلا شعار أيسر وبلا تنبيه. الآن أي نسخة محفوظة تُستعاد تلقائيًا حتى مع وجود سجل الحذف القديم، وإن لم توجد نسخة ظهر تنبيه الإرفاق للأدمن الرئيسي دائمًا عند الدخول مع زر يفتح المظهر، ولا يُخفى التنبيه بإعادة تطبيق الإعدادات أو رسائل التحديث، ويختفي فقط عند إرفاق الشعار فيُحفظ فورًا ويبقى بعد التحديث."],
@@ -10618,6 +10657,64 @@ input[type=date]{min-width:0}
  button,.btn{font-size:.86rem!important}
  .seg button{flex-basis:44%}
 }
+/* نطاق تاريخ السجل: قيمة التاريخ بترتيبها الداخلي يوم/شهر/سنة دون انعكاس، وزر تقويم واحد */
+input[type=date]{direction:ltr!important;text-align:center!important;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.arDateTxt{direction:rtl;text-align:right;unicode-bidi:plaintext}
+.filters>*{flex:1 1 190px;min-width:0}
+.filters select{max-width:100%}
+.dateRangeFilter{flex:2 1 440px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;min-width:0}
+.dateRangeFilter label{display:flex;flex-direction:column;gap:6px;font-weight:700;min-width:0}
+.dateRangeFilter input[type=date]{width:100%;min-width:0;box-sizing:border-box}
+.dateRangeFilter .arCalBtn{align-self:end;min-height:44px}
+.arCalGrid button.inRange{background:var(--accentSoft,#e6f2ea);border-color:var(--accent,#1b6b4a)}
+@media screen and (max-width:760px){
+ .dateRangeFilter{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .dateRangeFilter .arCalBtn{grid-column:1/-1;width:100%}
+}
+/* ===== نظام أزرار موحد احترافي وإبداعي — جميع الشاشات ===== */
+button,.btn{--btnShadow:0 4px 14px rgba(23,63,99,.18),inset 0 1px 0 rgba(255,255,255,.25);
+ border-radius:14px;min-height:44px;padding:10px 18px;font-weight:800;letter-spacing:.1px;
+ line-height:1.35;box-shadow:var(--btnShadow);border:1px solid transparent;
+ transition:transform .15s ease,box-shadow .15s ease,filter .15s ease,background .15s ease;
+ -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:not(.ghost):not(.secondary):not(.danger):not(.comboOpt):not(.chipBtn):not(.segBtn){
+ background:linear-gradient(160deg,color-mix(in srgb,var(--blue) 88%,#fff),var(--navy) 78%);color:#fff}
+button.secondary{background:linear-gradient(160deg,color-mix(in srgb,var(--blue) 72%,#fff),var(--blue) 80%);color:#fff;
+ border-color:color-mix(in srgb,var(--blue) 70%,transparent)}
+button.ghost{background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--blue) 5%,var(--card)));
+ color:var(--navy);border:1.5px solid color-mix(in srgb,var(--blue) 32%,var(--border));
+ box-shadow:0 2px 8px rgba(23,63,99,.07)}
+html[data-theme="dark"] button.ghost{color:var(--text)}
+button.danger{background:linear-gradient(160deg,#d6453d,var(--danger) 80%);color:#fff;
+ border-color:color-mix(in srgb,var(--danger) 65%,transparent);
+ box-shadow:0 4px 14px rgba(179,38,30,.28),inset 0 1px 0 rgba(255,255,255,.25)}
+@media(hover:hover){
+ button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.06);
+  box-shadow:0 7px 20px rgba(23,63,99,.24),inset 0 1px 0 rgba(255,255,255,.3)}
+ button.ghost:not(:disabled):hover{border-color:var(--blue);color:var(--blue)}
+ button.danger:not(:disabled):hover{box-shadow:0 7px 20px rgba(179,38,30,.34),inset 0 1px 0 rgba(255,255,255,.3)}
+}
+button:not(:disabled):active{transform:translateY(0) scale(.98);filter:brightness(.97)}
+button:focus-visible,.btn:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 75%,#fff);outline-offset:2px}
+button:disabled{opacity:.48;cursor:not-allowed;box-shadow:none;transform:none;filter:grayscale(.25)}
+/* التنقل والتبويبات والأقسام: نفس اللغة البصرية */
+#mainNav button,#adminTabs button,.proTabs button,#sectionNav button,.bottomNav button{
+ border-radius:999px;box-shadow:0 2px 8px rgba(23,63,99,.10)}
+#mainNav button.active,#adminTabs button.active,.proTabs button.active,#sectionNav button.active,
+.bottomNav button.active{background:linear-gradient(160deg,var(--blue),var(--navy));color:#fff;
+ box-shadow:0 5px 16px rgba(23,63,99,.30)}
+.seg button{border-radius:999px;min-height:40px;box-shadow:none}
+.seg button[aria-pressed="true"],.seg button.active{
+ background:linear-gradient(160deg,var(--blue),var(--navy));color:#fff;box-shadow:0 4px 12px rgba(23,63,99,.26)}
+.topTools button{border-radius:12px;box-shadow:none;backdrop-filter:blur(4px)}
+.stepper button{border-radius:12px}
+.chipItem button,.comboOpt,.chipBtn{box-shadow:none;min-height:36px}
+button.arCalBtn{border-radius:14px}
+.arCalGrid button,.proCalDay button{border-radius:10px;box-shadow:none;min-height:40px}
+.arCalGrid button.sel{background:linear-gradient(160deg,var(--blue),var(--navy));color:#fff}
+table button{padding:8px 14px;min-height:40px;border-radius:11px}
+@media(prefers-reduced-motion:reduce){button,.btn{transition:none}button:not(:disabled):hover{transform:none}}
+@media print{button,.btn{box-shadow:none!important;transform:none!important}}
 @media print{
  table{width:100%;table-layout:auto}
  th,td{overflow-wrap:anywhere;word-break:break-word}
