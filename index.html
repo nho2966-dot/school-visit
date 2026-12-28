@@ -1428,6 +1428,7 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
+<script>try{document.getElementById("appVer").textContent="2026.12.28-10";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1634,7 +1635,8 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.28-9";
+const APP_VERSION="2026.12.28-10";
+try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
   return "https://api.whatsapp.com/send?"+(d?("phone="+d+"&"):"")+"text="+encodeURIComponent(text||""); };
@@ -9754,6 +9756,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.28-10":["حزمة الأفكار الخبيرة الست: تبويب فحص إطلاق آلي بقائمة فحص وتأكيدات يدوية وفحص حي لقاعدة البيانات، تغطية إحداثيات المدارس مع أقرب جار ومسافة مسار واستيراد إحداثيات جماعي لتوزيع القرب الحقيقي، تنبيهات ذكية قبل الزيارة وبعد تأخرها ومتابعة التوصيات دون تكرار، لوحة متابعة تنفيذ الخطة لكل مشرف ومدرسة، نسخ احتياطي بضغطة واحدة مع سجل نسخ واستعادة، وتقارير مقارنة بين فترتين للمشرفين والمدارس والولايات والحكومية/الخاصة مع تنزيل CSV."],
  "2026.12.28-9":["ضبط تباعد حقول كل الحوارات: التسمية ملاصقة لحقلها بمسافات موحدة صغيرة دون فراغات عمودية ضخمة.","إصلاح توليد خطة الزيارات الجماعي والفردي: لم يعد يرجع ببنود معاينة صفرًا عند ضيق الفترة أو حجز الأيام؛ يمدّد التوزيع تلقائيًا بعد نهاية الفترة مع تنبيه، وإن لزم خفّف المحددات الأقل أهمية تدريجيًا مع بيان ما خُفّف، ولا يتوقف إلا لسبب حقيقي واضح كعدم وجود مدارس مستهدفة."],
  "2026.12.28-8":["ضبط تصميم بطاقات محددات إنشاء الخطة وكل بطاقات الاختيار: شبكة بأعمدة وارتفاعات متساوية، مربع اختيار بمحاذاة ثابتة أعلى البطاقة، نص مرتب، وحقول أعداد بمحاذاة وحجم موحدين أسفل البطاقة، على الجوال والحاسوب.","مراجعة جدول الخطة المولدة: محاذاة موحدة للأعمدة ورأس ثابت وصفوف مظللة، وشارة أولوية واحدة بلا تكرار نص السبب، وترتيب البنود بالتاريخ مع بقاء مدارس اليوم الواحد متقاربة بالولاية/القرب ومشرف واحد فقط باليوم عند تفعيل المحدد."],
  "2026.12.28-7":["إصلاح حلقة تسجيل الدخول: كان خطأ صياغة يوقف السكربت الرئيسي فلا يستجيب الدخول وترجع الصفحة لشاشة الدخول. الآن يُظهر النظام التطبيق فور نجاح الجلسة، وأي فشل لاحق في تحميل الملف الشخصي أو الإعدادات أو البيانات لا يعيد المستخدم لشاشة الدخول، ويبقى داخل النظام بعد تحديث الصفحة."],
@@ -10292,6 +10295,34 @@ function smartAlerts(){
     text:"مسودة خطة بانتظار موافقة المشرف",sub:"مراجعة خطة",act:"plan",
     when:p.review_sent_at||p.review_deadline||new Date().toISOString(),repeat:1,
     dedupe:"planrev|"+p.id}));}catch(_){}
+  /* تنبيهات ذكية قبل الزيارة وبعدها: مفاتيح تفرد ثابتة فلا تتكرر،
+     وفتحها يعلّمها مطّلَعًا عليها محليًا فتختفي شارتها. */
+  try{ const mine=typeof isAdminUser==="function"&&isAdminUser();
+    (typeof planItems!=="undefined"?planItems:[])
+      .filter(it=>(mine||it.supervisor_id===currentUser?.id)&&it.status!=="cancelled"
+        &&(typeof planItemRegistryVisible!=="function"||planItemRegistryVisible(it)||mine))
+      .forEach(it=>{ const d=String(it.visit_date||"").slice(0,10); if(!d||expertPlanDone(it))return;
+        const diff=Math.round((parseD(d)-parseD(today))/86400000);
+        if(diff>=0&&diff<=2) out.push({cat:"plan",hot:true,icon:"🧭",
+          title:diff===0?"زيارة اليوم":diff===1?"زيارة غدًا":"زيارة بعد يومين",
+          desc:it.school_name+(it.goal?" — "+it.goal:"")+(mine?" • "+expertSupName(it.supervisor_id):""),
+          text:"قبل الزيارة: "+it.school_name+" — "+d,sub:"تنبيه ذكي قبل الزيارة",act:"plan",
+          when:d,repeat:1,dedupe:"smart-before|"+it.id+"|"+d});
+        else if(diff<0&&diff>=-14) out.push({cat:"due",hot:true,icon:"📌",
+          title:"زيارة مخططة متأخرة منذ "+Math.abs(diff)+(Math.abs(diff)===1?" يوم":" أيام"),
+          desc:it.school_name+" — كانت مخططة "+d+(mine?" • "+expertSupName(it.supervisor_id):""),
+          text:"بعد الزيارة: متأخرة "+it.school_name+" — "+d,sub:"تنبيه ذكي بعد الزيارة",act:"plan",
+          when:d,repeat:1,dedupe:"smart-after|"+it.id+"|"+d});
+      });
+    (typeof visits!=="undefined"?visits:[]).forEach(v=>{
+      const nd=String(v.form_data?.next_visit_date||"").slice(0,10); if(!nd)return;
+      const diff=Math.round((parseD(nd)-parseD(today))/86400000);
+      if(diff>=0&&diff<=1) out.push({cat:"due",hot:true,icon:"🗓️",
+        title:diff===0?"زيارة متابعة اليوم":"زيارة متابعة غدًا",desc:v.school_name,
+        text:"متابعة: "+v.school_name+" — "+nd,sub:"تنبيه ذكي",visitId:v.id,
+        when:nd,repeat:1,dedupe:"smart-follow|"+v.id+"|"+nd});
+    });
+  }catch(_){}
   /* التوصيات المتأخرة والحسابات بانتظار التفعيل وطلبات الفتح تأتي من notifications() أعلاه فقط،
      فلا تُضاف مرة ثانية هنا حتى لا يتضخم عدد الشارة بتكرار لا دلالة له. */
   /* دمج المكرر في إشعار واحد بعدّاد تكرار وآخر وقت */
@@ -10574,6 +10605,7 @@ function mapHtml(){
     +(stops.length?'<ol style="line-height:2">'+stops.map(s=>'<li><b>'+E(s.school)+'</b> — '+E(s.wilayat||"")+(s.time?" • "+E(String(s.time).slice(0,5)):"")
       +(s.coords?' <span class="proTag ok">إحداثيات محفوظة</span>':' <span class="proTag warn">بلا إحداثيات</span>')+'</li>').join("")+'</ol>'
       :'<p class="muted">لا بنود خطة معتمدة/ظاهرة في هذا التاريخ.</p>')+'</div>'
+    +expertCoordsCard()
     +(canEdit?'<div class="proCard" style="margin-top:12px"><h3>📌 حفظ إحداثيات مدرسة</h3><p class="muted">أدخل إحداثيات حقيقية تعرفها أو استوردها من Excel بعمودي «خط العرض» و«خط الطول».</p>'
       +'<div class="toolbar"><select id="proCoordSchool" aria-label="المدرسة">'+schools.map(r=>'<option value="'+E(r.id)+'">'+E(r.data.school_name)+'</option>').join("")+'</select>'
       +'<input id="proCoordLat" type="number" step="any" placeholder="خط العرض" aria-label="خط العرض">'
@@ -10758,9 +10790,9 @@ function backupHtml(){
   return '<div class="proGrid">'
    +'<div class="proCard"><h3>💾 النسخ الاحتياطي والاستعادة</h3>'
    +(canBackup?'<p class="muted">لقطة أسبوعية آلية داخل قاعدة البيانات (الأحد 02:00، آخر 12 لقطة) إضافة للتصدير والاستعادة اليدوية.</p>'
-     +'<div class="toolbar"><button type="button" onclick="proSnapshotNow()">إنشاء لقطة الآن</button>'
+     +'<div class="toolbar"><button type="button" onclick="expertBackupNow()">💾 نسخ احتياطي الآن بضغطة واحدة</button>'
      +'<button type="button" class="secondary" onclick="proListSnapshots()">عرض اللقطات وتنزيل/استعادة</button>'
-     +'</div><div id="proSnapshots"></div><div id="manualBackupBox"></div>'
+     +'</div><div id="proSnapshots"></div>'+expertBackupLog()+'<div id="manualBackupBox"></div>'
      :'<p class="muted">النسخ الاحتياطي والاستعادة لصاحب صلاحية النسخ الاحتياطي أو الأدمن.</p>')+'</div>'
    +'<div class="proCard"><h3>🗞️ تقرير دوري '+E(rep.label)+'</h3>'
    +'<div class="toolbar"><label>الدورية <select id="proReportKind" onchange="proReportKindSet(this.value)">'
@@ -10805,7 +10837,7 @@ window.proRestoreSnapshot=async id=>{
   for(const [table,rows] of jobs){ if(!Array.isArray(rows)||!rows.length){results.push(table+": لا بيانات");continue;}
     const {error:e}=await sb.from(table).upsert(rows);
     results.push(table+": "+(e?"تعذّر ("+e.message+")":"استُعيد "+rows.length)); }
-  if(typeof logActivity==="function")logActivity("backup_restore",{snapshot:id,results});
+  expertLogBackup("استعادة لقطة"); if(typeof logActivity==="function")logActivity("backup_restore",{snapshot:id,results});
   if(typeof toast==="function")toast("نتيجة الاستعادة — "+results.join(" • "));
   await ensureData(); renderExcellence(); };
 
@@ -10886,8 +10918,278 @@ window.proAssistAsk=()=>{ const q=$p("proAssistQ")?.value||""; if(!q.trim())retu
   chat.innerHTML='<div class="proChatMsg me">'+E(q)+'</div><div class="proChatMsg">'+E(assistantAnswer(q))+'</div>'+chat.innerHTML;
   $p("proAssistQ").value=""; };
 
+
+/* ================= حزمة الأفكار الخبيرة: إطلاق، متابعة خطة، مقارنات ================= */
+let expertPeriod="all", expertCmpA="month", expertCmpB="prevMonth", expertLaunchMsg="";
+function expertProfiles(){ try{return typeof profilesAll!=="undefined"?profilesAll:[];}catch(_){return[];} }
+function expertSupName(id){ const p=expertProfiles().find(x=>x.id===id);
+  if(p)return typeof displayName==="function"?displayName(p):(p.full_name||p.email||"مشرف");
+  const v=(typeof visits!=="undefined"?visits:[]).find(x=>x.supervisor_id===id);
+  return v&&typeof visitSupervisorName==="function"?visitSupervisorName(v):"مشرف"; }
+function expertPlanDone(it){
+  if(["done","completed"].includes(it.status))return true;
+  return (typeof visits!=="undefined"?visits:[]).some(v=>v.supervisor_id===it.supervisor_id
+    &&v.school_name===it.school_name&&String(v.visit_date||"").slice(0,10)===String(it.visit_date||"").slice(0,10)
+    &&!["suspended","rejected"].includes(typeof visitStatus==="function"?visitStatus(v):v.status));
+}
+function expertPeriodRange(kind){
+  const now=new Date(),y=now.getFullYear(),m=now.getMonth();
+  if(kind==="month")return [dstr(new Date(y,m,1)),dstr(new Date(y,m+1,0))];
+  if(kind==="prevMonth")return [dstr(new Date(y,m-1,1)),dstr(new Date(y,m,0))];
+  if(kind==="semester")return m>=8||m===0?[dstr(new Date(m===0?y-1:y,8,1)),dstr(new Date(m===0?y:y+1,0,31))]
+    :[dstr(new Date(y,1,1)),dstr(new Date(y,5,30))];
+  if(kind==="prevSemester")return m>=8||m===0?[dstr(new Date(y,1,1)),dstr(new Date(y,5,30))]
+    :[dstr(new Date(y-1,8,1)),dstr(new Date(y,0,31))];
+  if(kind==="year")return [y+"-01-01",y+"-12-31"];
+  if(kind==="prevYear")return [(y-1)+"-01-01",(y-1)+"-12-31"];
+  return ["0000-01-01","9999-12-31"];
+}
+function expertInPeriod(date,kind){ const d=String(date||"").slice(0,10); if(!d)return false;
+  const r=expertPeriodRange(kind); return d>=r[0]&&d<=r[1]; }
+function expertMeter(pct){ const p=Math.max(0,Math.min(100,Math.round(pct||0)));
+  return '<div class="proMeter" role="progressbar" aria-valuenow="'+p+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+p+'%"></i></div>'; }
+function expertTable(head,rows,empty){
+  return rows.length?'<div style="overflow-x:auto"><table><thead><tr>'+head.map(h=>'<th>'+E(h)+'</th>').join("")
+    +'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'
+    :'<p class="muted">'+E(empty||"لا بيانات بعد.")+'</p>';
+}
+
+/* ---- 1) فحص إطلاق آلي ---- */
+function expertLaunchManual(){ try{return JSON.parse(localStorage.getItem("expertLaunchManual")||"{}");}catch(_){return{};} }
+window.expertLaunchToggle=k=>{ const m=expertLaunchManual(); m[k]=!m[k];
+  try{localStorage.setItem("expertLaunchManual",JSON.stringify(m));}catch(_){} renderExcellence(); };
+function launchHtml(){
+  const manual=expertLaunchManual();
+  const profs=expertProfiles();
+  const sups=profs.filter(p=>p.role==="supervisor"&&p.is_active!==false);
+  const testSup=profs.find(p=>/test|تجريبي/i.test((p.email||"")+" "+(p.full_name||"")));
+  let oh={}; try{oh=typeof officialHeader==="function"?officialHeader():{};}catch(_){}
+  const rightOk=!!(oh.src||window.__OFFICIAL_SRC), leftOk=!!oh.leftSrc;
+  const pdfOk=typeof shareVisitPdf==="function"||typeof printVisit==="function"||typeof visitReportHtml==="function";
+  const schools=schoolsList(), withCoords=schools.filter(r=>schoolCoords(r.data)).length;
+  const checks=[
+    ["جلسة الدخول الحالية",!!(typeof currentUser!=="undefined"&&currentUser),"مسجّل دخولك الآن وبقيت داخل النظام."],
+    ["حساب مشرف عادي موجود للفحص",sups.length>0,sups.length?sups.length+" مشرفًا عاديًا نشطًا في البيانات المحمّلة.":"لم تصل حسابات مشرفين عاديين للبيانات المحمّلة؛ افتح إدارة المشرفين أولًا."],
+    ["مشرف تجريبي مخصص",!!testSup,testSup?("موجود: "+(testSup.full_name||testSup.email)):"لا حساب يحمل «تجريبي/test»؛ أنشئ واحدًا قبل الإطلاق وافحص به العزل."],
+    ["عزل الصلاحيات (فحص آلي للبيانات)",sups.every(p=>p.role!=="admin"),"المشرفون العاديون بلا دور أدمن؛ الفحص الحي بحساب تجريبي ما زال مطلوبًا أدناه."],
+    ["الشعار الأيمن (الوزارة)",rightOk,rightOk?"ظاهر من قاعدة البيانات أو النسخة الاحتياطية المضمّنة.":"غير ظاهر — أصلحه قبل الإطلاق."],
+    ["الشعار الأيسر",leftOk,leftOk?"محفوظ ويظهر يسار الشريط الأبيض.":"غير محفوظ بعد؛ أرفقه مرة واحدة من تنبيه الشعار."],
+    ["محرك PDF",pdfOk,pdfOk?"دوال تقرير/PDF محمّلة؛ عاين PDF زيارة حقيقية قبل الإطلاق.":"دوال PDF غير محمّلة."],
+    ["إحداثيات المدارس",schools.length>0&&withCoords===schools.length,withCoords+" من "+schools.length+" مدرسة لها إحداثيات؛ الباقي يُجمَّع بالولاية في التوزيع."],
+    ["بيانات أساسية محمّلة",schools.length>0,schools.length+" مدرسة في البيانات الأساسية."],
+    ["خطة زيارات موجودة",(typeof planItems!=="undefined"?planItems:[]).length>0,(typeof planItems!=="undefined"?planItems:[]).length+" بند خطة محمّلًا."]
+  ];
+  const manualItems=[
+    ["iso","دخلت بالمشرف التجريبي ورأى زياراته وخطته فقط دون تبويبات الأدمن"],
+    ["pdf","عاينت PDF زيارة على جهازك: الشعاران والاتجاه والاسم العربي سليمة"],
+    ["recovery","وصل رابط استعادة كلمة المرور لبريد المشرف التجريبي وفتح"],
+    ["logoPersist","أرفقت الشعار الأيسر وبقي ظاهرًا بعد تحديث الصفحة"],
+    ["email","وصل PDF الزيارة آليًا لبريد المشرف/الأخصائي المقصود"]
+  ];
+  const autoPass=checks.filter(c=>c[1]).length, manPass=manualItems.filter(([k])=>manual[k]).length;
+  const total=checks.length+manualItems.length, passed=autoPass+manPass;
+  return '<div class="proCard"><h3>🚀 فحص الإطلاق قبل إرسال النظام للمشرفين</h3>'
+    +'<p>اكتمل <b>'+passed+' من '+total+'</b> فحصًا ('+autoPass+' آليًا، '+manPass+' يدويًا مؤكدًا).</p>'
+    +expertMeter(total?passed/total*100:0)
+    +'<div class="toolbar" style="margin-top:10px"><button type="button" onclick="expertLaunchProbe()">🔎 فحص حي لقاعدة البيانات والنسخ الاحتياطي</button></div>'
+    +(expertLaunchMsg?'<p class="muted" role="status">'+E(expertLaunchMsg)+'</p>':"")
+    +expertTable(["الفحص الآلي","الحالة","التفصيل"],checks.map(c=>'<tr><td>'+E(c[0])+'</td><td>'
+      +(c[1]?'<span class="proTag ok">✓ ناجح</span>':'<span class="proTag warn">⚠ يحتاج إجراء</span>')
+      +'</td><td>'+E(c[2])+'</td></tr>'))
+    +'<h3>تأكيدات يدوية على جهازك</h3>'
+    +manualItems.map(([k,l])=>'<div class="row"><label style="display:flex;gap:8px;align-items:flex-start;flex:1">'
+      +'<input type="checkbox" '+(manual[k]?"checked":"")+' onchange="expertLaunchToggle(\''+k+'\')"> <span>'+E(l)+'</span></label></div>').join("")
+    +'<p class="muted">لا تُرسل حزمة الإطلاق للمشرفين حتى تنجح الفحوص الآلية وتؤكد اليدوية بنفسك على جهازك.</p></div>';
+}
+window.expertLaunchProbe=async()=>{
+  expertLaunchMsg="جارٍ الفحص الحي…"; renderExcellence();
+  const parts=[];
+  try{ const {data,error}=await sb.from("profiles").select("id,role,is_active");
+    parts.push(error?"الحسابات: تعذّر ("+error.message+")":"الحسابات: "+(data||[]).length+" حسابًا، منهم "+(data||[]).filter(p=>p.role==="supervisor"&&p.is_active!==false).length+" مشرفًا عاديًا نشطًا"); }catch(e){parts.push("الحسابات: تعذّر");}
+  try{ const {data,error}=await sb.from("backup_snapshots").select("id,created_at").order("created_at",{ascending:false}).limit(1);
+    parts.push(error||!data?.length?"النسخ الاحتياطي: لا لقطة متاحة بعد":"أحدث لقطة نسخ احتياطي: "+String(data[0].created_at).slice(0,16).replace("T"," ")); }catch(e){parts.push("النسخ الاحتياطي: تعذّر الفحص");}
+  try{ const {error}=await sb.from("notifications").select("id,dedupe_key").limit(1);
+    parts.push(error?"إزالة تكرار الإشعارات: عمود dedupe_key غير متاح بعد":"إزالة تكرار الإشعارات: مفعّلة في قاعدة البيانات"); }catch(e){parts.push("إزالة تكرار الإشعارات: تعذّر الفحص");}
+  expertLaunchMsg=parts.join(" • "); renderExcellence();
+};
+
+/* ---- 4) متابعة تنفيذ الخطة ---- */
+window.expertPeriodSet=v=>{expertPeriod=v; renderExcellence();};
+function trackingHtml(){
+  const today=todayStr();
+  const items=(typeof planItems!=="undefined"?planItems:[])
+    .filter(it=>expertInPeriod(it.visit_date,expertPeriod)&&it.status!=="cancelled");
+  const bySup={},bySchool={};
+  items.forEach(it=>{
+    const done=expertPlanDone(it),overdue=!done&&String(it.visit_date)<today;
+    const s=bySup[it.supervisor_id]||(bySup[it.supervisor_id]={id:it.supervisor_id,n:0,done:0,overdue:0,upcoming:0});
+    s.n++; if(done)s.done++; else if(overdue)s.overdue++; else s.upcoming++;
+    const sc=bySchool[it.school_name]||(bySchool[it.school_name]={name:it.school_name,wilayat:it.wilayat||"",n:0,done:0,overdue:0,last:""});
+    sc.n++; if(done)sc.done++; if(overdue)sc.overdue++;
+    if(String(it.visit_date)>sc.last)sc.last=String(it.visit_date);
+  });
+  const supRows=Object.values(bySup).sort((a,b)=>b.n-a.n).map(s=>{
+    const pct=s.n?Math.round(s.done/s.n*100):0;
+    return '<tr><td>'+E(expertSupName(s.id))+'</td><td>'+s.n+'</td><td>'+s.done+'</td><td>'+s.overdue+'</td><td>'+s.upcoming
+      +'</td><td style="min-width:130px">'+expertMeter(pct)+' '+pct+'%</td></tr>';});
+  const schoolRows=Object.values(bySchool).sort((a,b)=>b.overdue-a.overdue||b.n-a.n).slice(0,60).map(sc=>{
+    const pct=sc.n?Math.round(sc.done/sc.n*100):0;
+    return '<tr><td>'+E(sc.name)+'</td><td>'+E(sc.wilayat)+'</td><td>'+sc.n+'</td><td>'+sc.done+'</td><td>'+sc.overdue
+      +'</td><td>'+E(sc.last)+'</td><td>'+pct+'%</td></tr>';});
+  const doneAll=items.filter(expertPlanDone).length;
+  const overdueAll=items.filter(it=>!expertPlanDone(it)&&String(it.visit_date)<today).length;
+  return '<div class="proCard"><h3>📈 متابعة تنفيذ الخطة</h3>'
+    +'<div class="toolbar"><label>الفترة <select onchange="expertPeriodSet(this.value)">'
+    +[["all","كل الفترات"],["month","هذا الشهر"],["semester","هذا الفصل"],["year","هذه السنة"]]
+      .map(([k,l])=>'<option value="'+k+'"'+(expertPeriod===k?" selected":"")+'>'+l+'</option>').join("")
+    +'</select></label><span class="muted">البنود: '+items.length+' • المنفذة: '+doneAll+' • المتأخرة: '+overdueAll
+    +' • الإنجاز: '+(items.length?Math.round(doneAll/items.length*100):0)+'%</span></div>'
+    +'<h3>حسب المشرف</h3>'
+    +expertTable(["المشرف","مخططة","منفذة","متأخرة","قادمة","نسبة الإنجاز"],supRows,"لا بنود خطة في هذه الفترة.")
+    +'<h3>حسب المدرسة (الأكثر تأخرًا أولًا)</h3>'
+    +expertTable(["المدرسة","الولاية","مخططة","منفذة","متأخرة","آخر تاريخ مخطط","الإنجاز"],schoolRows,"لا بنود خطة في هذه الفترة.")
+    +'</div>';
+}
+
+/* ---- 6) تقارير مقارنة بين الفترات والمشرفين والمدارس ---- */
+window.expertCmpSet=(which,v)=>{ if(which==="a")expertCmpA=v; else expertCmpB=v; renderExcellence(); };
+function expertAggVisits(list,keyFn){
+  const m={}; list.forEach(v=>{const k=keyFn(v)||"—"; const x=m[k]||(m[k]={label:k,n:0,p:[]});
+    x.n++; if(v.percentage!=null)x.p.push(v.percentage);});
+  Object.values(m).forEach(x=>x.avg=avg(x.p)); return m;
+}
+function expertCmpTable(title,a,b){
+  const keys=[...new Set([...Object.keys(a),...Object.keys(b)])]
+    .sort((x,y)=>((b[y]?.n||0)+(a[y]?.n||0))-((b[x]?.n||0)+(a[x]?.n||0))).slice(0,30);
+  const cell=x=>x?x.n+" زيارة • "+(x.avg==null?"—":x.avg+"%"):"—";
+  const delta=(x,y)=>{ if(!x||!y||x.avg==null||y.avg==null)return "—";
+    const d=Math.round((x.avg-y.avg)*10)/10; return (d>0?"+":"")+d+" نقطة"; };
+  return '<div class="proCard"><h3>'+E(title)+'</h3>'
+    +expertTable(["الفئة","الفترة الأولى","الفترة الثانية","فرق المتوسط"],
+      keys.map(k=>'<tr><td>'+E(k)+'</td><td>'+E(cell(a[k]))+'</td><td>'+E(cell(b[k]))+'</td><td>'+E(delta(a[k],b[k]))+'</td></tr>'),
+      "لا زيارات في الفترتين.")+'</div>';
+}
+function compareHtml(){
+  const all=(typeof visits!=="undefined"?visits:[])
+    .filter(v=>!["suspended","rejected"].includes(typeof visitStatus==="function"?visitStatus(v):v.status));
+  const A=all.filter(v=>expertInPeriod(v.visit_date||v.created_at,expertCmpA));
+  const B=all.filter(v=>expertInPeriod(v.visit_date||v.created_at,expertCmpB));
+  const opts=[["month","هذا الشهر"],["prevMonth","الشهر الماضي"],["semester","هذا الفصل"],
+    ["prevSemester","الفصل الماضي"],["year","هذه السنة"],["prevYear","السنة الماضية"],["all","كل الفترات"]];
+  const sel=(which,val)=>'<select onchange="expertCmpSet(\''+which+'\',this.value)" aria-label="فترة المقارنة">'
+    +opts.map(([k,l])=>'<option value="'+k+'"'+(val===k?" selected":"")+'>'+l+'</option>').join("")+'</select>';
+  const sum=list=>{const p=list.map(v=>v.percentage).filter(x=>x!=null);
+    return list.length+" زيارة • متوسط "+(p.length?avg(p)+"%":"—");};
+  return '<div class="proCard"><h3>⚖️ تقارير مقارنة</h3>'
+    +'<div class="toolbar"><label>الفترة الأولى '+sel("a",expertCmpA)+'</label>'
+    +'<label>الفترة الثانية '+sel("b",expertCmpB)+'</label>'
+    +'<button type="button" class="secondary" onclick="expertCompareCsv()">⬇️ تنزيل CSV</button></div>'
+    +'<p>الأولى: <b>'+E(sum(A))+'</b> • الثانية: <b>'+E(sum(B))+'</b></p></div>'
+    +'<div class="proGrid">'
+    +expertCmpTable("بين المشرفين",
+      expertAggVisits(A,v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):expertSupName(v.supervisor_id)),
+      expertAggVisits(B,v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):expertSupName(v.supervisor_id)))
+    +expertCmpTable("بين المدارس",expertAggVisits(A,v=>v.school_name),expertAggVisits(B,v=>v.school_name))
+    +expertCmpTable("بين الولايات",
+      expertAggVisits(A,v=>typeof visitWilayat==="function"?visitWilayat(v):""),
+      expertAggVisits(B,v=>typeof visitWilayat==="function"?visitWilayat(v):""))
+    +expertCmpTable("حكومية / خاصة",
+      expertAggVisits(A,v=>typeof schoolTypeOfVisit==="function"?schoolTypeOfVisit(v):""),
+      expertAggVisits(B,v=>typeof schoolTypeOfVisit==="function"?schoolTypeOfVisit(v):""))
+    +'</div>';
+}
+window.expertCompareCsv=()=>{
+  const all=(typeof visits!=="undefined"?visits:[]);
+  const rows=[["الفترة","المشرف","المدرسة","الولاية","التاريخ","النسبة","التقييم"]];
+  [["الأولى",expertCmpA],["الثانية",expertCmpB]].forEach(([label,kind])=>{
+    all.filter(v=>expertInPeriod(v.visit_date||v.created_at,kind)).forEach(v=>rows.push([label,
+      typeof visitSupervisorName==="function"?visitSupervisorName(v):expertSupName(v.supervisor_id),
+      v.school_name||"",typeof visitWilayat==="function"?visitWilayat(v):"",
+      String(v.visit_date||"").slice(0,10),v.percentage??"",v.rating||""]));});
+  const csv="\ufeff"+rows.map(r=>r.map(x=>'"'+String(x??"").replace(/"/g,'""')+'"').join(",")).join("\n");
+  downloadBlob(new Blob([csv],{type:"text/csv;charset=utf-8"}),"تقرير-مقارنة.csv");
+};
+
+/* ---- 2) إحداثيات: مسافة حقيقية واستيراد جماعي ---- */
+function expertHaversine(a,b){ const R=6371,rad=x=>x*Math.PI/180;
+  const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);
+  const h=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
+  return Math.round(2*R*Math.asin(Math.sqrt(h))*10)/10; }
+function expertCoordsCard(){
+  const schools=schoolsList(),withC=schools.filter(r=>schoolCoords(r.data));
+  const stops=routeStops().filter(s=>s.coords);
+  let routeKm=0; for(let i=1;i<stops.length;i++)routeKm+=expertHaversine(stops[i-1].coords,stops[i].coords);
+  routeKm=Math.round(routeKm*10)/10;
+  const pairs=[];
+  withC.slice(0,120).forEach((r,i)=>{ let best=null;
+    withC.slice(0,120).forEach((q,j)=>{ if(i===j)return;
+      const d=expertHaversine(schoolCoords(r.data),schoolCoords(q.data));
+      if(!best||d<best.d)best={name:q.data.school_name,d}; });
+    if(best)pairs.push({name:r.data.school_name,near:best.name,d:best.d}); });
+  pairs.sort((a,b)=>a.d-b.d);
+  const pct=schools.length?Math.round(withC.length/schools.length*100):0;
+  const canEdit=typeof hasPerm==="function"&&(hasPerm("referenceEdit")||(typeof isAdminUser==="function"&&isAdminUser()));
+  return '<div class="proCard" style="margin-top:12px"><h3>📍 تغطية الإحداثيات والقرب الحقيقي</h3>'
+    +'<p>'+withC.length+' من '+schools.length+' مدرسة لها إحداثيات ('+pct+'%) — التوزيع الآلي يستخدم المسافة الحقيقية لهذه، والتجميع بالولاية لغيرها.</p>'
+    +expertMeter(pct)
+    +(stops.length>1?'<p>مسافة مسار خطة اليوم المختار بين محطاته ذات الإحداثيات: <b>'+routeKm+' كم</b> تقريبًا (خط مستقيم).</p>':"")
+    +(pairs.length?'<h3>أقرب جار لكل مدرسة (الأقرب أولًا)</h3>'
+      +expertTable(["المدرسة","أقرب مدرسة","المسافة"],
+        pairs.slice(0,15).map(p=>'<tr><td>'+E(p.name)+'</td><td>'+E(p.near)+'</td><td>'+p.d+' كم</td></tr>')):"")
+    +(canEdit?'<h3>استيراد إحداثيات جماعي</h3><p class="muted">الصق سطرًا لكل مدرسة: اسم المدرسة، خط العرض، خط الطول — وتُطابَق بالاسم وتُحفظ في البيانات الأساسية.</p>'
+      +'<textarea id="expertCoordsBulk" rows="4" style="width:100%" placeholder="مدرسة المثال، 23.61، 58.54" aria-label="استيراد إحداثيات جماعي"></textarea>'
+      +'<div class="toolbar"><button type="button" onclick="expertImportCoords()">حفظ الإحداثيات المستوردة</button></div>'
+      +'<p id="expertCoordsMsg" class="muted" role="status"></p>':"")
+    +'</div>';
+}
+window.expertImportCoords=async()=>{
+  const txt=$p("expertCoordsBulk")?.value||"",msg=$p("expertCoordsMsg");
+  const schools=schoolsList(); let ok=0,miss=[];
+  for(const line of txt.split(/\n+/).map(s=>s.trim()).filter(Boolean)){
+    const parts=line.split(/[,،\t;]/).map(s=>s.trim());
+    const nums=parts.map(x=>parseFloat(String(x).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+    const lat=nums[nums.length-2],lng=nums[nums.length-1];
+    const name=parts.slice(0,-2).join(" ").trim();
+    const rec=schools.find(r=>norm(r.data.school_name)===norm(name))
+      ||schools.find(r=>norm(r.data.school_name).includes(norm(name))&&name);
+    if(!rec||!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){miss.push(line);continue;}
+    const data={...rec.data,latitude:lat,longitude:lng};
+    const {error}=await sb.from("reference_records").update({data}).eq("id",rec.id);
+    if(error){miss.push(line+" ("+error.message+")");continue;}
+    rec.data=data; ok++;
+  }
+  if(msg)msg.textContent="حُفظت إحداثيات "+ok+" مدرسة"+(miss.length?" • تعذّر "+miss.length+": "+miss.slice(0,5).join("؛ "):"")+".";
+  if(typeof logActivity==="function")logActivity("school_coordinates_bulk",{saved:ok,failed:miss.length});
+  if(ok)setTimeout(()=>renderExcellence(),1200);
+};
+
+/* ---- 5) نسخ احتياطي بضغطة مع سجل ---- */
+function expertBackupLog(){
+  let local=[]; try{local=JSON.parse(localStorage.getItem("expertBackupLog")||"[]");}catch(_){}
+  const acts=(typeof activityAll!=="undefined"?activityAll:[])
+    .filter(a=>/backup/.test(a.action||""))
+    .map(a=>({at:a.created_at,what:a.action==="backup_restore"?"استعادة لقطة":"إنشاء لقطة"}));
+  const all=[...local,...acts].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,12);
+  return '<h3>سجل النسخ والاستعادة</h3>'+(all.length
+    ?all.map(x=>'<div class="row"><span style="flex:1">'+E(x.what)+'</span><span class="muted"><bdi>'
+      +E(typeof fmtDateTime==="function"?fmtDateTime(x.at):x.at)+'</bdi></span></div>').join("")
+    :'<p class="muted">لا عمليات نسخ مسجلة بعد في البيانات المحمّلة.</p>');
+}
+function expertLogBackup(what){
+  let local=[]; try{local=JSON.parse(localStorage.getItem("expertBackupLog")||"[]");}catch(_){}
+  local.unshift({at:new Date().toISOString(),what});
+  try{localStorage.setItem("expertBackupLog",JSON.stringify(local.slice(0,30)));}catch(_){}
+}
+window.expertBackupNow=async()=>{
+  if(typeof createBackupSnapshot==="function")await createBackupSnapshot();
+  expertLogBackup("إنشاء لقطة بضغطة واحدة");
+  if(typeof proListSnapshots==="function")await proListSnapshots();
+  renderExcellence();
+};
+
 /* ================= لوحة المؤشرات الذكية: التبويبات ================= */
 const PRO_TABS=[["search","🔎 بحث شامل"],["notif","🔔 مركز الإشعارات"],["indicators","📊 مؤشرات تفاعلية"],
+ ["launch","🚀 فحص الإطلاق"],["tracking","📈 متابعة الخطة"],["compare","⚖️ تقارير مقارنة"],
  ["map","🗺️ خريطة المدارس"],["calendar","🗓️ تقويم موحد"],["audit","🧾 سجل التدقيق"],
  ["assistant","🧠 مساعد ذكي"],["backup","💾 نسخ وتقارير"],["access","♿ وصول وأداء"]];
 function searchTabHtml(){
@@ -10898,7 +11200,9 @@ function searchTabHtml(){
 async function renderExcellence(){
   const tabs=$p("proTabs"),content=$p("proTabContent"); if(!tabs||!content)return;
   let act=[]; try{act=actionableAlerts()||[]}catch(_){act=[]} const actLbl=act.length?badgeLabel(act):"";
-  tabs.innerHTML=PRO_TABS.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(proTab===k)+'"'
+  const canLaunch=(typeof isAdminUser==="function"&&isAdminUser())||(typeof hasPerm==="function"&&hasPerm("manageUsers"));
+  if(proTab==="launch"&&!canLaunch)proTab="tracking";
+  tabs.innerHTML=PRO_TABS.filter(([k])=>k!=="launch"||canLaunch).map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(proTab===k)+'"'
     +(k==="notif"&&act.length?' title="'+E(actLbl)+'"':"")
     +' onclick="proTabSet(\''+k+'\')">'+l
     +(k==="notif"&&act.length?'<span class="navBadge" style="position:static;margin-inline-start:6px" title="'+E(actLbl)+'" aria-label="'+E(actLbl)+'">'+(act.length>99?"99+":act.length)+'</span>':"")
@@ -10907,6 +11211,7 @@ async function renderExcellence(){
   await ensureData();
   try{
     content.innerHTML=proTab==="search"?searchTabHtml():proTab==="notif"?notifHtml():proTab==="indicators"?indicatorsHtml()
+      :proTab==="launch"?launchHtml():proTab==="tracking"?trackingHtml():proTab==="compare"?compareHtml()
       :proTab==="map"?mapHtml():proTab==="calendar"?calendarHtml():proTab==="audit"?auditHtml()
       :proTab==="assistant"?assistantHtml():proTab==="backup"?backupHtml():perfA11yHtml();
   }catch(e){ content.innerHTML='<p class="error">تعذّر عرض هذا القسم: '+E(e.message)+'</p>'; return; }
