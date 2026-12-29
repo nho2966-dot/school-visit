@@ -1428,8 +1428,8 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.29-6";}catch(_){}</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>try{document.getElementById("appVer").textContent="2026.12.29-7";}catch(_){}</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -1438,7 +1438,11 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 "use strict";
 const SUPABASE_URL = "https://krfpzytyjxwyaulplrrx.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_pJr1HECFr14vHkqCXoeDEg_zn4fr4LJ";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+/* جلسة محفوظة صراحة: تبقى بعد تحديث الصفحة وإغلاق المتصفح، وتُجدَّد تلقائيًا */
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:true }
+});
+let manualSignOut=false; /* خروج مقصود بزر تسجيل الخروج فقط */
 
 let SECTIONS = [
 ["بيانات الزيارة",[["العام الدراسي","text"],["رقم الزيارة","number"],["تاريخ الزيارة","date"],["اسم المشرف القائم بالزيارة","text"]]],
@@ -1635,7 +1639,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.29-6";
+const APP_VERSION="2026.12.29-7";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -3203,6 +3207,12 @@ $("loginForm").addEventListener("submit",async e=>{
   try{
     const {data,error}=await sb.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
     if(error||!data?.user){ $("loginError").textContent="تعذّر الدخول: تأكد من البريد وكلمة المرور."; return; }
+    manualSignOut=false;
+    try{ const u=new URL(location.href);
+      if(u.searchParams.has("reset")||u.searchParams.has("_upd")){
+        u.searchParams.delete("reset"); u.searchParams.delete("email"); u.searchParams.delete("_upd");
+        history.replaceState(null,"",u.pathname+(u.searchParams.toString()?"?"+u.searchParams.toString():"")+u.hash); }
+    }catch(_){}
     await afterLogin(data.user);
   }catch(err){
     /* نجاح الجلسة لا يُلغى بخطأ تحميل لاحق: afterLogin نفسه محصّن، وهذا احتياط أخير */
@@ -3210,7 +3220,7 @@ $("loginForm").addEventListener("submit",async e=>{
     else $("loginError").textContent="تعذّر الدخول حاليًا، تحقق من الاتصال ثم حاول مجددًا.";
   }finally{ $("loginBtn").disabled=false; }
 });
-$("signOutBtn").onclick=async()=>{ try{ await sb.rpc("touch_presence",{p_offline:true}); }catch(_){} stopPresence(); await sb.auth.signOut(); afterLogout(); };
+$("signOutBtn").onclick=async()=>{ manualSignOut=true; try{ await sb.rpc("touch_presence",{p_offline:true}); }catch(_){} stopPresence(); await sb.auth.signOut(); afterLogout(); };
 $("navRegistry").onclick=()=>{ show("registryView"); loadVisits(); };
 $("navNew").onclick=newVisit;
 $("navImport").onclick=()=>{ if(!hasPerm("referenceEdit")){ denyPerm(); return; } show("importView"); };
@@ -4732,7 +4742,7 @@ async function afterLogin(user){
     currentProfile=profile;
     const isAdmin=profile?.role==="admin";
     try{ refreshUserInfo(); }catch(_){}
-    if(profile&&!profile.is_active){ document.body.innerHTML='<div style="padding:40px;text-align:center;font-family:Tahoma"><h2>⛔ الحساب موقوف</h2><p>حسابك موقوف أو غير مفعّل، ولا يمكنك استخدام النظام حاليًا. تواصل مع مدير النظام.</p></div>';
+    if(profile&&profile.is_active===false){ manualSignOut=true; document.body.innerHTML='<div style="padding:40px;text-align:center;font-family:Tahoma"><h2>⛔ الحساب موقوف</h2><p>حسابك موقوف أو غير مفعّل، ولا يمكنك استخدام النظام حاليًا. تواصل مع مدير النظام.</p></div>';
       window.__afterLoginPromise=null; window.__afterLoginUserId=null;
       try{ await sb.auth.signOut(); }catch(_){} return; }
     try{
@@ -5355,19 +5365,63 @@ $("pwForm").addEventListener("submit",async e=>{ e.preventDefault();
     try{ history.replaceState(null,"",location.pathname); }catch(_){}
     if(user&&!currentUser) await afterLogin(user); }
 });
+/* تحصين الجلسة ضد حلقة الخروج: حدث SIGNED_OUT العابر (تجديد رمز في تبويب آخر
+   على النطاق نفسه، أو تعثر شبكة لحظي) لا يطرد المستخدم؛ نتحقق من الجلسة
+   ونحاول تجديدها، ولا نخرج إلا بخروج مقصود أو غياب جلسة مؤكد. */
+let signedOutCheckTimer=null;
+async function verifySessionOrLogout(){
+  if(manualSignOut||!currentUser){ if(currentUser)afterLogout(); return; }
+  for(let i=0;i<3;i++){
+    try{
+      const {data}=await sb.auth.getSession();
+      if(data?.session?.user){ /* الجلسة حية: ابقَ داخل النظام */
+        $("loginView")?.classList.add("hidden"); $("appView")?.classList.remove("hidden");
+        return; }
+      const {data:ref}=await sb.auth.refreshSession();
+      if(ref?.session?.user){
+        $("loginView")?.classList.add("hidden"); $("appView")?.classList.remove("hidden");
+        return; }
+    }catch(_){}
+    await new Promise(r=>setTimeout(r,1200));
+  }
+  if(!manualSignOut&&currentUser){
+    afterLogout();
+    const le=$("loginError");
+    if(le)le.textContent="انتهت جلستك، سجّل دخولك من جديد.";
+  }
+}
 sb.auth.onAuthStateChange((event,session)=>{
-  if(event==="PASSWORD_RECOVERY"){ recoveryMode=true;
-    $("loginView")?.classList.add("hidden");
-    showPasswordModal(true); return; }
-  if((event==="SIGNED_IN"||event==="INITIAL_SESSION")&&session?.user&&!recoveryMode&&!resetRequestMode)
-    afterLogin(session.user);
-  if(event==="SIGNED_OUT"&&currentUser) afterLogout();
+  /* تأجيل أي عمل على قاعدة البيانات خارج رد النداء نفسه: استدعاؤها داخله
+     قد يعلّق قفل الجلسة في مكتبة Supabase ويبدو كخروج/تعليق بعد الدخول. */
+  setTimeout(()=>{
+    if(event==="PASSWORD_RECOVERY"){ recoveryMode=true;
+      $("loginView")?.classList.add("hidden");
+      showPasswordModal(true); return; }
+    if((event==="SIGNED_IN"||event==="INITIAL_SESSION")&&session?.user&&!recoveryMode&&!resetRequestMode){
+      manualSignOut=false; afterLogin(session.user); }
+    if(event==="TOKEN_REFRESHED"&&session?.user&&currentUser){
+      $("loginView")?.classList.add("hidden"); $("appView")?.classList.remove("hidden"); }
+    if(event==="SIGNED_OUT"&&currentUser){
+      if(manualSignOut){ afterLogout(); return; }
+      clearTimeout(signedOutCheckTimer);
+      signedOutCheckTimer=setTimeout(verifySessionOrLogout,400);
+    }
+  },0);
 });
 sb.auth.getSession().then(({data})=>{
   if(recoveryMode){ $("loginView")?.classList.add("hidden"); showPasswordModal(true); return; }
   if(resetRequestMode) return; // ابقَ على شاشة الاستعادة ولو وجدت جلسة سابقة
-  if(data.session?.user) afterLogin(data.session.user);
+  if(data.session?.user){ manualSignOut=false; afterLogin(data.session.user); }
 }).catch(()=>{});
+/* عند العودة للتبويب: إن كانت الجلسة حية وشاشة الدخول ظاهرة أعد الدخول فورًا */
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden||!currentUser||manualSignOut)return;
+  if($("loginView")&&!$("loginView").classList.contains("hidden"))
+    sb.auth.getSession().then(({data})=>{
+      if(data?.session?.user){ $("loginView")?.classList.add("hidden");
+        $("appView")?.classList.remove("hidden"); }
+    }).catch(()=>{});
+});
 
 /* ================= لوحة تحكم الأدمن ================= */
 let EDIT_SECTIONS=null, EDIT_TARGET="specialist", adminTab="users";
@@ -9756,6 +9810,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.29-7":["ضمّ مرجع إحداثيات 84 مدرسة في بركاء والمصنعة أرسلته إلى النظام: يطابقه البحث الآلي بمدارسك بالرمز ثم الاسم المرن والولاية والتصنيف، فتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي، وتبقى متوسطة الثقة للمعاينة والاعتماد اليدوي فقط، مع تنبيه عند التباس فرعين. باقي المدارس يكملها البحث المصنف مدرسة وGoogle Earth كما هو.","إصلاح حلقة الخروج بعد الدخول: حدث خروج عابر من الجلسة لم يعد يطردك من النظام فورًا؛ يتحقق النظام من الجلسة ويحاول تجديدها ويبقيك داخل النظام ما دامت جلستك صالحة، ولا تظهر شاشة الدخول إلا عند خروجك بنفسك أو انتهاء الجلسة فعلًا. وحُصّن الدخول ضد قيمة تفعيل فارغة في الملف الشخصي، وضد بقاء رابط الاستعادة في العنوان، وثُبّت إصدار مكتبة الجلسة حتى لا يتغير سلوكها صامتًا."],
  "2026.12.29-6":["أتمتة كاملة لبحث الإحداثيات وحفظها: زر «بحث وحفظ آلي» يبحث عن كل المدارس الناقصة ويحفظ تلقائيًا النتائج عالية الثقة (٧٠٪ فأكثر) المصنفة مدرسة دون معاينة يدوية، ثم يعرض تقريرًا نهائيًا بالأعداد (فُحصت/وُجدت/حُفظت آليًا/متوسطة الثقة تنتظر اعتمادك/لم تُوجد) وقائمة ما لم يُوجد ليتجه إلى زر Google Earth أسفل. النتائج متوسطة ومنخفضة الثقة لا تُحفظ آليًا أبدًا وتبقى للمعاينة، ووضع المعاينة اليدوية بزر البحث العادي يبقى خيارًا كما هو."],
  "2026.12.29-5":["تحديد إحداثيات المدارس التي لم يعثر عليها البحث الآلي بمساعدة Google Earth: لكل مدرسة بلا إحداثيات زر «حدّد في Google Earth» يفتح بحث Earth باسم المدرسة والولاية، ونافذة إرشاد قصيرة تلصق فيها رابط Earth أو الإحداثيات فيستخرج النظام خط العرض والطول من الرابط (@lat,lng) ويعرض معاينة بروابط تحقق قبل الحفظ في البيانات الأساسية، مع تنبيه إن كانت الإحداثيات خارج سلطنة عُمان أو معكوسة. بصراحة: Google Earth لا يوفر واجهة بحث آلية مجانية، فالتحديد يدوي بمساعدته لا بحثًا آليًا داخله."],
  "2026.12.29-4":["حصر البحث الآلي عن الإحداثيات بكلمة «مدرسة» فقط: كل استعلام يتضمن «مدرسة»، ولا تُقبل إلا النتائج المصنفة مدرسة في الخرائط (amenity=school أو مبنى مدرسة)، واستُبعدت مواقع القرى والمناطق التقريبية وأي مكان آخر مهما تشابه الاسم. والبحث عن اسم المدرسة مرن مع الهاء والتاء المربوطة والهمزات: «عاتكة/عاتكه» و«أسماء/اسماء» و«الصفاء/الصفا» تُطابَق وتُبحث بصيغها المتبادلة."],
@@ -11153,7 +11208,7 @@ function expertCoordsCard(){
       +expertTable(["المدرسة","أقرب مدرسة","المسافة"],
         pairs.slice(0,15).map(p=>'<tr><td>'+E(p.name)+'</td><td>'+E(p.near)+'</td><td>'+p.d+' كم</td></tr>')):"")
     +(canEdit?'<h3>🔎 بحث آلي عن الإحداثيات</h3>'
-      +'<p class="muted">البحث محصور بكلمة «مدرسة» فقط: يجلب المدارس المصنفة مدرسة في خرائط OpenStreetMap (amenity=school) في جنوب الباطنة دفعة واحدة ويطابقها بأسماء مدارسك بتطبيع عربي مرن مع الهاء والتاء المربوطة والهمزات ومطابقة ضبابية وحدود الولاية، ثم يكمل بمدارس خاصة مصنفة مدرسة وببحث نصي يتضمن «مدرسة» دائمًا للباقي، ولا يقبل إلا نتيجة مصنفة مدرسة — مواقع القرى والمناطق التقريبية وأي مكان آخر مستبعدة تمامًا. كلها مجانية بلا بطاقة ولا مفتاح، لأن بحث Google المباشر يحتاج مفتاحًا. وضعان: «بحث وحفظ آلي» يحفظ تلقائيًا النتائج عالية الثقة المصنفة مدرسة دون معاينة ويعرض تقريرًا نهائيًا، و«ابحث آليًا» يعرض كل النتائج للمعاينة والاعتماد اليدوي قبل الحفظ. النتائج متوسطة ومنخفضة الثقة لا تُحفظ آليًا أبدًا. والتحديث اليدوي وGoogle Earth والاستيراد الجماعي تبقى متاحة أسفل.</p>'
+      +'<p class="muted">يبدأ البحث بمرجع مدمج لإحداثيات 84 مدرسة في بركاء والمصنعة (عالية الثقة تُحفظ آليًا ومتوسطة الثقة للمعاينة فقط)، ثم البحث محصور بكلمة «مدرسة» فقط: يجلب المدارس المصنفة مدرسة في خرائط OpenStreetMap (amenity=school) في جنوب الباطنة دفعة واحدة ويطابقها بأسماء مدارسك بتطبيع عربي مرن مع الهاء والتاء المربوطة والهمزات ومطابقة ضبابية وحدود الولاية، ثم يكمل بمدارس خاصة مصنفة مدرسة وببحث نصي يتضمن «مدرسة» دائمًا للباقي، ولا يقبل إلا نتيجة مصنفة مدرسة — مواقع القرى والمناطق التقريبية وأي مكان آخر مستبعدة تمامًا. كلها مجانية بلا بطاقة ولا مفتاح، لأن بحث Google المباشر يحتاج مفتاحًا. وضعان: «بحث وحفظ آلي» يحفظ تلقائيًا النتائج عالية الثقة المصنفة مدرسة دون معاينة ويعرض تقريرًا نهائيًا، و«ابحث آليًا» يعرض كل النتائج للمعاينة والاعتماد اليدوي قبل الحفظ. النتائج متوسطة ومنخفضة الثقة لا تُحفظ آليًا أبدًا. والتحديث اليدوي وGoogle Earth والاستيراد الجماعي تبقى متاحة أسفل.</p>'
       +'<div class="geoActions"><button type="button" id="expertGeoAutoBtn" onclick="expertGeoSearchAuto()">🤖 بحث وحفظ آلي — عالية الثقة تُحفظ دون معاينة</button>'
       +'<button type="button" class="secondary" id="expertGeoBtn" onclick="expertGeoSearch()">🔎 ابحث آليًا مع المعاينة اليدوية قبل الحفظ</button>'
       +'<button type="button" class="secondary hidden" id="expertGeoStopBtn" onclick="expertGeoStopSearch()">⏹ إيقاف البحث</button>'
@@ -11234,6 +11289,42 @@ const EXPERT_GEO_OVERTURE=[
  [["مدرسة الفياض الخاصة","Al Fayad Private School"],23.323495,57.504344,"العوابي"],
  [["مدرسة القرآن الكريم جامع علي حسن"],23.70862,57.872173,"بركاء"]
 ];
+/* مرجع مدمج: إحداثيات 84 مدرسة في بركاء والمصنعة أرسلها ناصر في 2026-12-29
+   (الاسم، الولاية، التصنيف، الرمز، خط العرض، خط الطول، الثقة، المصدر).
+   عالية جدًا=95 وعالية=88 تُحفظ آليًا عند مطابقة مؤكدة، ومتوسطة=55 للمعاينة فقط. */
+const EXPERT_GEO_REFERENCE=[["أبو محمد الأزدي","بركاء","حكومية","",23.680609,57.956925,95,"Places (local-search) + OpenStreetMap — place_id 3137870479854176"],["أسماء بنت النعمان","بركاء","حكومية","3334",23.712601,57.848053,88,"Places (local-search) — place_id 426077667166561"],["أم إياس","بركاء","حكومية","",23.764009,57.764737,88,"Places (local-search) — place_id 1050746813228517"],["أنيسة بنت الحارث","بركاء","حكومية","",23.677424,57.995966,88,"Places (local-search) — place_id 952022640409193"],["ابن رشد","بركاء","حكومية","3348",23.679652,57.991424,88,"بطاقة مكان Places عبر بحث الويب — place_id 1208142543976269"],["ابن سيرين","بركاء","حكومية","3355",23.70609,57.916204,88,"Places (local-search) — place_id 1003719248241800"],["الأمل","بركاء","حكومية","3317",23.70372,57.897284,88,"بطاقة مكان Places عبر بحث الويب — place_id 1469952713931694"],["الإدريسي","بركاء","حكومية","3352",23.65026,57.889551,88,"بطاقة مكان Places عبر بحث الويب — place_id 549921258028469"],["الإمام بركات بن محمد","بركاء","حكومية","",23.655367,57.893992,55,"Places (local-search) — place_id 1697999667819851"],["الباسط","بركاء","حكومية","3305",23.705856,57.916246,88,"بطاقة مكان Places عبر بحث الويب — place_id 467752019551723"],["البله","بركاء","حكومية","3329",23.712793,57.753718,88,"Places (local-search) — place_id 647078014511137"],["الثناء","بركاء","حكومية","3332",23.705783,57.870463,88,"Places (local-search) — place_id 654554427138960"],["الرميس","بركاء","حكومية","3304",23.677813,57.995874,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — OpenStreetMap (node/4615622893)"],["السوادي","بركاء","حكومية","",23.765291,57.763428,88,"Places (local-search) — place_id 430202553415947"],["الشيخ محمد بن الحواري","بركاء","حكومية","3336",23.650179,57.889719,88,"Places (local-search) — place_id 2094528597685335"],["الصمود","بركاء","حكومية","",23.63455,57.914018,88,"Places (local-search) — place_id 1913991949383042"],["العقدة","بركاء","حكومية","3315",23.699444,57.784444,55,"Wikimapia (مدرسة العقدة)"],["النعمان","بركاء","حكومية","",23.70618,57.879601,88,"Places (local-search) — place_id 852415246934113"],["ثابت بن قيس","بركاء","حكومية","",23.716266,57.845903,88,"Places (local-search) — place_id 1301110264457411"],["حمود بن عزان البوسعيدي","بركاء","حكومية","3309",23.765879,57.764557,88,"بطاقة مكان Places عبر بحث الويب — place_id 600432262610627"],["خولة بنت ثعلبة","بركاء","حكومية","",23.706248,57.8696,88,"Places (local-search) — place_id 3847348705523418"],["دار الفكر","بركاء","حكومية","3314",23.71384393,57.8480849,88,"Places (local-search) — place_id 961349575467624"],["دار الهدى","بركاء","حكومية","3328",23.685994,57.891459,88,"بطاقة مكان Places عبر بحث الويب — place_id 3361664997303870"],["درة الهاشمية","بركاء","حكومية","",23.702251,57.899123,88,"Places (local-search) — place_id 1358148261805010"],["رياض السلام","بركاء","حكومية","",23.705743,57.879714,88,"Places (local-search) — place_id 1138471510895963"],["زهور عمان","بركاء","حكومية","",23.651799,57.889927,88,"Places (local-search) — place_id 987446586580699"],["زينب أم المؤمنين","بركاء","حكومية","",23.700194,57.784338,88,"Places (local-search) — place_id 1003084785006321"],["سحبان وائل","بركاء","حكومية","3325",23.71026117,57.76790796,88,"Places (local-search) — place_id 1306609213922911"],["شراف بنت خليفة","بركاء","حكومية","",23.712272,57.772207,88,"Places (local-search) — place_id 1153651552841136"],["عبد بن الجلندى","بركاء","حكومية","",23.679426,57.990951,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — OpenStreetMap (way/1107576382)"],["عبدالله بن وهب","بركاء","حكومية","3335",23.702351,57.9016,88,"بطاقة مكان Places عبر بحث الويب — place_id 1332605934750883"],["عمان العز","بركاء","حكومية","3351",23.705867,57.918429,88,"بطاقة مكان Places عبر بحث الويب — place_id 1298390164737158"],["عمرو بن الجموح","بركاء","حكومية","3311",23.704943,57.886648,55,"بطاقة مكان Places عبر بحث الويب — place_id 952512013150459"],["نفيسة بنت أمية","بركاء","حكومية","3340",23.651695,57.89087,88,"بطاقة مكان Places عبر بحث الويب — place_id 1108986947628984"],["هند بنت أسيد الأنصارية","بركاء","حكومية","",23.678966,57.995647,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — OpenStreetMap (node/8658437144)"],["أجيال بركاء","بركاء","خاصة","",23.679244,57.994604,88,"Places (local-search) — place_id 9064150586973448"],["التكوين","بركاء","خاصة","",23.702865,57.917049,95,"Places (local-search) + Overture Maps — place_id 1295437594323458"],["التكوين","بركاء","خاصة","",23.699862,57.890388,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — Overture Maps"],["الشفاعة","بركاء","خاصة","327",23.7130367,57.76643031,55,"VerifyED نقلًا عن GIS وزارة التعليم (رمز خاص 327)"],["العالم الجديد الدولية","بركاء","خاصة","",23.69486,58.062071,95,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — OpenStreetMap (way/293316243) + Overture Maps"],["العهد الحديث","بركاء","خاصة","",23.648815,57.893531,88,"Places (local-search) — place_id 524788110571515"],["الفراهيدي","بركاء","خاصة","",23.666306,57.892704,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — Overture Maps"],["الفنلندية العمانية","بركاء","خاصة","",23.63523,58.04919,55,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — Overture Maps (مدرسة فنلندا عمان / Finland Oman School)"],["القارئ العبقري","بركاء","خاصة","",23.691684,57.892065,55,"Places (local-search) — place_id 4566635990282657"],["القرآن الكريم جامع علي حسن","بركاء","خاصة","",23.70862,57.872173,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — Overture Maps"],["المروج الخضراء","بركاء","خاصة","",23.682623,57.86904,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — OpenStreetMap + Overture Maps (node/11360564969)"],["المنارة العلمية","بركاء","خاصة","",23.652922,57.891754,88,"ملف CSV الحالي (إحداثيات-مدارس-جنوب-الباطنة.csv) — Overture Maps"],["المنتدى","بركاء","خاصة","",23.680422,57.965772,88,"Places (local-search) — place_id 3889043641309923"],["حصاد العلم","بركاء","خاصة","",23.700782,57.871366,55,"بطاقة مكان Places عبر بحث الويب — place_id 1022561863222801"],["ذو النورين","بركاء","خاصة","",23.705766,57.883966,55,"بطاقة مكان Places عبر بحث الويب — place_id 1233342754428149"],["أبو عبالي الساحل","المصنعة","حكومية","3212",23.769831,57.683513,88,"OpenStreetMap way/1042183155 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["أسعد بن زرارة","المصنعة","حكومية","3230",23.762144,57.651287,88,"OpenStreetMap way/1041961754 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["أم حبيبة","المصنعة","حكومية","3223",23.776965,57.635376,88,"OpenStreetMap way/1041961760 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["أم كلثوم بنت عقبة","المصنعة","حكومية","3210",23.776168,57.634935,88,"OpenStreetMap way/1041961749 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["الإمام الصلت بن مالك","المصنعة","حكومية","3201",23.754467,57.626124,88,"OpenStreetMap way/1092899350 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["الإمام خنبش بن محمد","المصنعة","حكومية","3205",23.76821727,57.54699988,88,"Places (local-search) — place_id 643262188365367"],["البيروني","المصنعة","حكومية","3239",23.78375942,57.61444229,88,"Places (local-search) — place_id 1686412318604867"],["الخليل بن أحمد الفراهيدي","المصنعة","حكومية","3203",23.809364,57.549113,88,"OpenStreetMap way/1090690005 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["الرجاء","المصنعة","حكومية","3227",23.78496571,57.53167292,88,"Places (local-search) — place_id 1378248903538578"],["الشرس","المصنعة","حكومية","",23.790886,57.603709,88,"OpenStreetMap way/1042006963 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["الشيخ سعيد بن محرز النزوي","المصنعة","حكومية","3217",23.744548,57.575449,88,"OpenStreetMap way/474953161 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["الصفاء","المصنعة","حكومية","3211",23.770889,57.683837,88,"OpenStreetMap way/1042183154 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["الطفيل بن عمرو","المصنعة","حكومية","3215",23.78738716,57.59444713,88,"Places (local-search) — place_id 1810720506412202"],["العلاء بن وهب","المصنعة","حكومية","3233",23.7443012,57.70718828,88,"Places (local-search) — place_id 9498074890238336"],["الملدة","المصنعة","حكومية","3218",23.747822,57.567009,88,"OpenStreetMap way/474950740 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["درة المعرفة","المصنعة","حكومية","3234",23.76210992,57.60342732,88,"Places (local-search) — place_id 626531189898803"],["شمس الهدى","المصنعة","حكومية","3231",23.761474,57.652719,88,"OpenStreetMap way/1041961753 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["شموس الابتكار","المصنعة","حكومية","3238",23.77767658,57.63390435,88,"Places (local-search) — place_id 2985952028234563"],["ضياء العلم","المصنعة","حكومية","3235",23.743013,57.574953,88,"OpenStreetMap way/474953163 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["عاتكة بنت أبي صفرة","المصنعة","حكومية","3208",23.735774,57.680715,88,"OpenStreetMap way/1042215156 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["كعب بن سور","المصنعة","حكومية","3207",23.737708,57.686466,88,"OpenStreetMap way/1042537097 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["هالة بنت خويلد","المصنعة","حكومية","3236",23.76700952,57.54941659,88,"Places (local-search) — place_id 504769849307091"],["واحة المجد","المصنعة","حكومية","3240",23.788791,57.594375,55,"Places عبر نتيجة بحث ويب (meta.ai place) — place_id 600145769421500"],["ودام الساحل","المصنعة","حكومية","3219",23.80732,57.555871,88,"OpenStreetMap way/1091672977 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["ابن الهيثم","المصنعة","خاصة","",23.77271906,57.53978487,88,"Places (local-search) — place_id 1411180800288754"],["الإيضاح","المصنعة","خاصة","",23.7545727,57.64922533,55,"Places (local-search) — place_id 1308790060166891"],["الدار","المصنعة","خاصة","",23.75847905,57.59854811,88,"Places (local-search) — place_id 1255057325583855"],["الروافد","المصنعة","خاصة","",23.78426119,57.59739984,88,"Places (local-search) — place_id 591984213685756"],["المدرسة الهندية بالمصنعة","المصنعة","خاصة","",23.760281,57.555038,88,"Overture Maps (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["النور الساطع","المصنعة","خاصة","",23.74206711,57.69041053,88,"Places (local-search) — place_id 1160401829024398"],["اليقظان","المصنعة","خاصة","",23.7682883,57.64638381,88,"Places (local-search) — place_id 1497030371254500"],["اليقين لتحفيظ القرآن","المصنعة","خاصة","",23.803359,57.545844,88,"OpenStreetMap way/1090677484 (ملف إحداثيات-مدارس-جنوب-الباطنة.csv)"],["جنات الصغار","المصنعة","خاصة","",23.74194499,57.57784064,55,"Places (local-search) — place_id 2612206928979115"],["ضياء العلا","المصنعة","خاصة","",23.77172006,57.5463911,55,"Places (local-search) — ظهرت في نتائج بحث ضياء العلم — place_id 1108478587425301"]];
+function expertGeoMatchReference(rec){
+  const name=rec.data.school_name||"", wil=rec.data.wilayat||"";
+  const code=String(rec.data.school_code||"").trim();
+  const type=typeof normSchoolType==="function"?normSchoolType(rec.data.school_type):"";
+  const scored=[];
+  for(const [rName,rWil,rType,rCode,lat,lng,rConf,rSource] of EXPERT_GEO_REFERENCE){
+    const codeMatch=!!(code&&rCode&&String(rCode).trim()===code);
+    const wilMatch=!!(wil&&norm(rWil)===norm(wil));
+    const sim=expertGeoSim(name,rName);
+    if(!codeMatch&&sim<0.75)continue;
+    if(codeMatch&&sim<0.4)continue; /* رمز وحده مع اسم مختلف تمامًا: لا مطابقة */
+    if(!wilMatch&&!codeMatch)continue;
+    let conf=rConf;
+    if(codeMatch&&wilMatch&&conf>=70)conf=Math.max(conf,92);
+    if(!wilMatch)conf=Math.min(conf,60);
+    if(sim<0.9&&!codeMatch)conf=Math.min(conf,65);
+    if(type&&rType&&norm(type)!==norm(rType))conf=Math.min(conf,60);
+    if(rConf<70)conf=Math.min(conf,60); /* متوسطة الثقة للمعاينة فقط أبدًا */
+    scored.push({rec,lat,lng,conf,approx:false,source:"reference-barka-musanaah",
+      place:rName+" — ولاية "+rWil+(rCode?" • رمز "+rCode:"")+" • "+rSource});
+  }
+  if(!scored.length)return null;
+  scored.sort((a,b)=>b.conf-a.conf);
+  const best=scored[0], second=scored[1];
+  /* التباس فرعين/مطابقتين متقاربتين بعيدتين (مثل فرعي التكوين): معاينة فقط */
+  if(second&&(best.conf-second.conf<=3||norm(best.place.split(" —")[0])===norm(second.place.split(" —")[0]))
+     &&Math.hypot((best.lat-second.lat)*111,(best.lng-second.lng)*102)>0.2){
+    best.conf=Math.min(best.conf,60);
+    best.place+=" • توجد مطابقة مرجعية أخرى قريبة الثقة — راجع قبل الاعتماد";
+  }
+  return best;
+}
 function expertGeoCleanName(name){
   return String(name||"").replace(/\([^)]*\)/g," ").replace(/الصفوف.*$/," ")
     .replace(/\s+/g," ").trim();
@@ -11469,7 +11560,7 @@ async function expertGeoSearchOneOnline(rec){
   return best;
 }
 function expertGeoSourceLabel(r){
-  return {"osm-overpass":"OpenStreetMap — مدرسة","overture":"Overture Maps — مدرسة",
+  return {"reference-barka-musanaah":"مرجع بركاء والمصنعة (84 مدرسة)","osm-overpass":"OpenStreetMap — مدرسة","overture":"Overture Maps — مدرسة",
     "osm-nominatim":"OpenStreetMap — مدرسة"}[r.source]||r.source||"";
 }
 function expertGeoRender(){
@@ -11523,7 +11614,8 @@ window.expertGeoSearch=async()=>{
     const remaining=[];
     for(const rec of missing){
       if(expertGeoStopFlag)break;
-      const hit=expertGeoMatchLocal(rec,cands);
+      /* المرجع المدمج أولًا: بالرمز ثم الاسم المرن والولاية */
+      const hit=expertGeoMatchReference(rec)||expertGeoMatchLocal(rec,cands);
       if(hit){ expertGeoResults.push(hit); found++; }
       else remaining.push(rec);
     }
