@@ -1428,7 +1428,7 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.29-4";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.29-5";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1635,7 +1635,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.29-4";
+const APP_VERSION="2026.12.29-5";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -9756,6 +9756,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.29-5":["تحديد إحداثيات المدارس التي لم يعثر عليها البحث الآلي بمساعدة Google Earth: لكل مدرسة بلا إحداثيات زر «حدّد في Google Earth» يفتح بحث Earth باسم المدرسة والولاية، ونافذة إرشاد قصيرة تلصق فيها رابط Earth أو الإحداثيات فيستخرج النظام خط العرض والطول من الرابط (@lat,lng) ويعرض معاينة بروابط تحقق قبل الحفظ في البيانات الأساسية، مع تنبيه إن كانت الإحداثيات خارج سلطنة عُمان أو معكوسة. بصراحة: Google Earth لا يوفر واجهة بحث آلية مجانية، فالتحديد يدوي بمساعدته لا بحثًا آليًا داخله."],
  "2026.12.29-4":["حصر البحث الآلي عن الإحداثيات بكلمة «مدرسة» فقط: كل استعلام يتضمن «مدرسة»، ولا تُقبل إلا النتائج المصنفة مدرسة في الخرائط (amenity=school أو مبنى مدرسة)، واستُبعدت مواقع القرى والمناطق التقريبية وأي مكان آخر مهما تشابه الاسم. والبحث عن اسم المدرسة مرن مع الهاء والتاء المربوطة والهمزات: «عاتكة/عاتكه» و«أسماء/اسماء» و«الصفاء/الصفا» تُطابَق وتُبحث بصيغها المتبادلة."],
  "2026.12.29-3":["إصلاح زر البحث الآلي عن الإحداثيات: استجابة فورية مرئية من أول نقرة، وحالة البحث والتقدم والنتائج تبقى ظاهرة بعد التنقل بين الشاشات وإعادة الرسم بدل أن يبدو الزر متاحًا وهو مقفل، وسباق مرايا خرائط بمهلة أقصر وتسريع البحث التكميلي، ورسالة خطأ واضحة عند تعذر الاتصال.","مراجعة أبعاد جميع الشاشات والحقول والنوافذ قياسًا ولقطات على الحاسوب والجوال: تبويبات الأدمن والمؤشرات تلتف بشبكة كاملة دون تمرير أفقي أو تبويبات خارج الشاشة، أزرار النوافذ والمشاركة بارتفاع متناسب دون امتداد، خلايا التقويم الموحد مضغوطة دون أعمدة طويلة، شارات التنقل داخل الشاشة، تنبيه الشعار الأيسر مدمج لا يغطي الأزرار، ومسافات تمرير آمنة أسفل الشريط الأبيض وفوق شريط التنقل."],
  "2026.12.29-2":["تحسين جذري للبحث الآلي عن إحداثيات المدارس بعد أن وجد البحث السابق 11 مدرسة فقط من 151: الآن يجلب كل مدارس جنوب الباطنة دفعة واحدة من OpenStreetMap (Overpass) مع حدود الولايات الست ويطابقها محليًا بتطبيع عربي ومطابقة ضبابية تراعي الولاية، ويكمل بمدارس خاصة من Overture Maps وبموقع القرية/المنطقة التقريبي من GeoNames للمدارس المسماة باسم قريتها (موسوم تقريبيًا وغير معتمد تلقائيًا)، ثم بحث تكميلي بصيغ متعددة للباقي. كل نتيجة بمصدرها وثقتها ورابط تحقق في خرائط Google، والمعاينة والاعتماد اليدوي والتحديث اليدوي كما هي."],
@@ -11156,6 +11157,9 @@ function expertCoordsCard(){
       +'<button type="button" class="secondary hidden" id="expertGeoStopBtn" onclick="expertGeoStopSearch()">⏹ إيقاف البحث</button>'
       +'<button type="button" class="secondary hidden" id="expertGeoSaveBtn" onclick="expertGeoSaveApproved()">💾 حفظ النتائج المعتمدة</button></div>'
       +'<p id="expertGeoMsg" class="geoMsg" role="status" aria-live="polite"></p><div id="expertGeoResults" class="geoResults"></div>'
+      +'<h3>🌍 تحديد الإحداثيات في Google Earth</h3>'
+      +'<p class="muted">للمدارس التي لم يعثر عليها البحث الآلي: اضغط «حدّد في Google Earth» بجانب المدرسة فيفتح بحث Earth باسمها وولايتها، قرّب حتى يصبح مبنى المدرسة في منتصف الشاشة، ثم انسخ رابط الصفحة والصقه في النافذة التي تظهر هنا فيستخرج النظام خط العرض والطول من الرابط ويعرضهما للمعاينة قبل الحفظ. بصراحة: Google Earth لا يوفر واجهة بحث آلية مجانية، فلا يبحث النظام داخله آليًا؛ التحديد يدوي بمساعدته.</p>'
+      +expertEarthMissingHtml(schools)
       +'<h3>استيراد إحداثيات جماعي</h3><p class="muted">الصق سطرًا لكل مدرسة: اسم المدرسة، خط العرض، خط الطول — وتُطابَق بالاسم وتُحفظ في البيانات الأساسية.</p>'
       +'<textarea id="expertCoordsBulk" rows="4" style="width:100%" placeholder="مدرسة المثال، 23.61، 58.54" aria-label="استيراد إحداثيات جماعي"></textarea>'
       +'<div class="toolbar"><button type="button" onclick="expertImportCoords()">حفظ الإحداثيات المستوردة</button></div>'
@@ -11565,6 +11569,160 @@ window.expertGeoSaveApproved=async()=>{
   expertGeoSetMsg("حُفظت إحداثيات "+ok+" مدرسة في البيانات الأساسية"
     +(fail?" • تعذّر "+fail:"")+" ✓");
   if(ok)setTimeout(()=>renderExcellence(),1200);
+};
+
+/* ---- 2ج) تحديد الإحداثيات بمساعدة Google Earth ----
+   Google Earth لا يوفر واجهة بحث آلية مجانية (لا API بحث بلا مفتاح/بطاقة)،
+   فالتحديد يدوي بمساعدته: زر لكل مدرسة بلا إحداثيات يفتح بحث Earth باسم
+   المدرسة والولاية، ونافذة إرشاد تلصق فيها رابط Earth أو الإحداثيات فيُستخرج
+   خط العرض والطول من الرابط (@lat,lng) ويُعرض للمعاينة قبل الحفظ. */
+let expertEarthCurrentId=null, expertEarthParsed=null;
+function expertEarthSearchUrl(rec){
+  const name=String(rec?.data?.school_name||"").trim();
+  const wil=String(rec?.data?.wilayat||"").trim();
+  const q=(/مدرسة|مدرسه|مدارس/.test(name)?name:"مدرسة "+name)
+    +(wil?" "+wil:"")+" سلطنة عمان";
+  return "https://earth.google.com/web/search/"+encodeURIComponent(q)+"/";
+}
+function expertEarthMissingHtml(schools){
+  const missing=(schools||[]).filter(r=>!schoolCoords(r.data));
+  if(!missing.length)
+    return '<p class="geoMsg">كل المدارس لها إحداثيات محفوظة ✓ لا حاجة لتحديد Earth.</p>';
+  const rows=missing.map(r=>'<div class="earthRow" data-name="'+E((r.data.school_name||"")+" "+(r.data.wilayat||""))+'">'
+    +'<span class="earthRowName"><b>'+E(r.data.school_name)+'</b>'
+    +(r.data.wilayat?' <span class="muted">— '+E(r.data.wilayat)+'</span>':"")
+    +' <span class="proTag warn">بلا إحداثيات</span></span>'
+    +'<button type="button" class="secondary earthBtn" data-id="'+E(r.id)+'" onclick="expertEarthOpen(this.dataset.id)">🌍 حدّد في Google Earth</button></div>').join("");
+  return '<p><b>'+missing.length+' مدرسة بلا إحداثيات</b> — حدّدها واحدة واحدة في Earth:</p>'
+    +'<input type="search" id="expertEarthFilter" placeholder="ابحث عن مدرسة…" aria-label="تصفية المدارس بلا إحداثيات" '
+    +'oninput="expertEarthFilterRows(this.value)" style="width:100%;margin:6px 0 10px">'
+    +'<div class="earthList" id="expertEarthList">'+rows+'</div>';
+}
+window.expertEarthFilterRows=q=>{
+  const needle=String(q||"").trim();
+  document.querySelectorAll("#expertEarthList .earthRow").forEach(row=>{
+    row.style.display=(!needle||(row.dataset.name||"").includes(needle))?"":"none"; });
+};
+/* استخراج خط العرض والطول من رابط Google Earth (@lat,lng) أو رابط خرائط
+   Google (!3d..!4d.. أو q=lat,lng) أو إحداثيات ملصقة مباشرة (lat, lng)
+   أو بصيغة الدرجات والدقائق والثواني. يقبل الأرقام العربية. */
+function expertEarthParse(text){
+  let t=String(text||"").trim();
+  if(!t)return null;
+  t=t.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d))
+     .replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d))
+     .replace(/٫/g,".").replace(/−/g,"-");
+  try{ t=decodeURIComponent(t); }catch(_){}
+  let lat=null,lng=null,how="";
+  /* !3d/!4d في رابط خرائط Google هي إحداثيات المكان نفسه، أدق من مركز الشاشة @ */
+  let m=t.match(/!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/);
+  if(m){ lat=parseFloat(m[1]); lng=parseFloat(m[2]); how="رابط خرائط Google (إحداثيات المكان)"; }
+  if(lat===null){ m=t.match(/@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/);
+    if(m){ lat=parseFloat(m[1]); lng=parseFloat(m[2]); how="رابط Earth/الخرائط (@lat,lng)"; } }
+  if(lat===null){ m=t.match(/[?&](?:q|query|ll|center|destination)=(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/i);
+    if(m){ lat=parseFloat(m[1]); lng=parseFloat(m[2]); how="رابط خرائط Google"; } }
+  if(lat===null){
+    const dms=[...t.matchAll(/(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*["″]?\s*([NSEW])/gi)];
+    if(dms.length>=2){
+      const conv=x=>{ const v=+x[1]+(+x[2])/60+(+x[3])/3600;
+        return /[SW]/i.test(x[4])?-v:v; };
+      const a=dms.find(x=>/[NS]/i.test(x[4])), b=dms.find(x=>/[EW]/i.test(x[4]));
+      if(a&&b){ lat=conv(a); lng=conv(b); how="درجات ودقائق وثوانٍ"; }
+    }
+  }
+  if(lat===null){ m=t.match(/(-?\d{1,3}\.\d+)\s*[,،;]\s*(-?\d{1,3}\.\d+)/);
+    if(m){ lat=parseFloat(m[1]); lng=parseFloat(m[2]); how="إحداثيات ملصقة"; } }
+  if(lat===null||!isFinite(lat)||!isFinite(lng))return null;
+  if(Math.abs(lat)>90||Math.abs(lng)>180)return null;
+  /* رابط العرض العالمي الافتراضي في Earth (@0,-0.78) ليس موقع مدرسة */
+  if(Math.abs(lat)<1&&Math.abs(lng)<1)return {invalid:"world"};
+  let swapped=false;
+  /* معكوسة على الأرجح: العرض في نطاق طول عُمان والطول في نطاق عرضها */
+  if(lat>=51&&lat<=60.5&&lng>=16&&lng<=27){ const tmp=lat; lat=lng; lng=tmp; swapped=true; }
+  const inOman=lat>=16&&lat<=27&&lng>=51&&lng<=60.5;
+  return {lat,lng,how,swapped,inOman};
+}
+window.expertEarthParse=expertEarthParse;
+window.expertEarthOpen=id=>{
+  const rec=schoolsList().find(r=>String(r.id)===String(id));
+  if(!rec){ if(typeof toast==="function")toast("لم تُوجد المدرسة في البيانات الأساسية.",true); return; }
+  expertEarthCurrentId=rec.id; expertEarthParsed=null;
+  const url=expertEarthSearchUrl(rec);
+  window.open(url,"_blank","noopener");
+  let m=$p("expertEarthModal");
+  if(!m){ m=document.createElement("div"); m.id="expertEarthModal";
+    m.className="modalOverlay hidden"; document.body.appendChild(m); }
+  m.innerHTML='<div class="modalBox" role="dialog" aria-modal="true" aria-label="تحديد إحداثيات '+E(rec.data.school_name)+' في Google Earth">'
+    +'<div class="modalHead"><span class="modalHeadIcon">🌍</span><h3>تحديد إحداثيات: '+E(rec.data.school_name)
+    +(rec.data.wilayat?' — '+E(rec.data.wilayat):"")+'</h3>'
+    +'<button type="button" class="modalClose" aria-label="إغلاق" onclick="expertEarthClose()">×</button></div>'
+    +'<div class="modalBody">'
+    +'<p>فُتح بحث <b>Google Earth</b> عن هذه المدرسة في تبويب جديد. بصراحة: Earth لا يوفر واجهة بحث آلية مجانية، فالتحديد يدوي بمساعدته:</p>'
+    +'<ol style="line-height:2;margin:8px 0;padding-inline-start:22px">'
+    +'<li>في Earth اختر نتيجة المدرسة الصحيحة، وقرّب حتى يصبح <b>مبنى المدرسة في منتصف الشاشة تمامًا</b> — إحداثيات الرابط هي مركز الشاشة.</li>'
+    +'<li>انسخ <b>رابط الصفحة</b> من شريط العنوان (يحمل <bdi>@خط العرض,خط الطول</bdi>)، أو انسخ الإحداثيات نفسها.</li>'
+    +'<li>ارجع إلى هنا والصق الرابط أو الإحداثيات أسفل، وراجع المعاينة، ثم احفظ.</li></ol>'
+    +'<p><a class="proTag" target="_blank" rel="noopener" href="'+E(url)+'">🌍 فتح بحث Google Earth مرة أخرى</a></p>'
+    +'<label style="display:block;font-weight:700;margin:10px 0 6px">الصق رابط Google Earth أو الإحداثيات'
+    +'<textarea id="expertEarthPaste" rows="3" dir="ltr" style="text-align:left" '
+    +'placeholder="https://earth.google.com/web/@23.71,57.89,...  أو  23.71, 57.89" '
+    +'aria-label="رابط Google Earth أو الإحداثيات" oninput="expertEarthPreview()"></textarea></label>'
+    +'<div id="expertEarthPreview" role="status" aria-live="polite"></div>'
+    +'</div>'
+    +'<div class="modalFoot"><div class="toolbar">'
+    +'<button type="button" id="expertEarthSaveBtn" onclick="expertEarthSave()" disabled>💾 حفظ الإحداثيات</button>'
+    +'<button type="button" class="ghost" onclick="expertEarthClose()">إلغاء</button>'
+    +'</div></div></div>';
+  m.classList.remove("hidden");
+  m.onclick=e=>{ if(e.target===m)expertEarthClose(); };
+  setTimeout(()=>{ $p("expertEarthPaste")?.focus(); },60);
+};
+window.expertEarthClose=()=>{ const m=$p("expertEarthModal");
+  if(m)m.classList.add("hidden"); expertEarthCurrentId=null; expertEarthParsed=null; };
+window.expertEarthPreview=()=>{
+  const box=$p("expertEarthPreview"),save=$p("expertEarthSaveBtn");
+  const raw=$p("expertEarthPaste")?.value||"";
+  expertEarthParsed=expertEarthParse(raw);
+  if(save)save.disabled=true;
+  if(!box)return;
+  if(!raw.trim()){ box.innerHTML=""; return; }
+  if(!expertEarthParsed){
+    box.innerHTML='<p class="geoMsg">⚠️ لم أجد إحداثيات في الملصق. الصق رابط Earth كاملًا من شريط العنوان (فيه <bdi>@lat,lng</bdi>) أو إحداثيات بصيغة <bdi>23.71, 57.89</bdi>.</p>';
+    return;
+  }
+  if(expertEarthParsed.invalid==="world"){
+    expertEarthParsed=null;
+    box.innerHTML='<p class="geoMsg">⚠️ هذا رابط العرض العالمي الافتراضي في Earth، لا موقع مدرسة. قرّب على مبنى المدرسة حتى يصبح في منتصف الشاشة ثم انسخ الرابط من جديد.</p>';
+    return;
+  }
+  const r=expertEarthParsed;
+  const maps="https://www.google.com/maps/search/?api=1&query="+r.lat+","+r.lng;
+  const earth="https://earth.google.com/web/@"+r.lat+","+r.lng+",800a,35y,0h,0t,0r";
+  box.innerHTML='<div class="geoMsg">معاينة قبل الحفظ — خط العرض <bdi><b>'+r.lat.toFixed(6)+'</b></bdi>، خط الطول <bdi><b>'+r.lng.toFixed(6)+'</b></bdi>'
+    +' <span class="proTag">المصدر: '+E(r.how)+'</span>'
+    +(r.swapped?' <span class="proTag warn">كانت معكوسة فصُحّح ترتيبها</span>':"")
+    +(r.inOman?' <span class="proTag ok">داخل سلطنة عُمان ✓</span>'
+      :' <span class="proTag hot">⚠️ خارج سلطنة عُمان — تحقق قبل الحفظ</span>')
+    +'<br><a target="_blank" rel="noopener" href="'+E(maps)+'">تحقق في خرائط Google</a>'
+    +' • <a target="_blank" rel="noopener" href="'+E(earth)+'">تحقق في Google Earth</a></div>';
+  if(save)save.disabled=false;
+};
+window.expertEarthSave=async()=>{
+  const rec=schoolsList().find(r=>String(r.id)===String(expertEarthCurrentId));
+  const r=expertEarthParsed||expertEarthParse($p("expertEarthPaste")?.value||"");
+  if(!rec||!r||r.invalid){ if(typeof toast==="function")toast("الصق رابط Earth أو إحداثيات صحيحة وراجع المعاينة أولًا.",true); return; }
+  const btn=$p("expertEarthSaveBtn"); if(btn)btn.disabled=true;
+  const data={...rec.data,latitude:r.lat,longitude:r.lng,
+    coords_source:"google-earth-manual",coords_confidence:null,coords_approx:false,
+    coords_checked_at:new Date().toISOString()};
+  const {error}=await sb.from("reference_records").update({data}).eq("id",rec.id);
+  if(error){ if(btn)btn.disabled=false;
+    if(typeof toast==="function")toast("تعذّر حفظ الإحداثيات: "+error.message,true); return; }
+  rec.data=data;
+  if(typeof logActivity==="function")logActivity("school_coordinates_earth",
+    {school:rec.data.school_name,lat:r.lat,lng:r.lng});
+  if(typeof toast==="function")toast("حُفظت إحداثيات "+rec.data.school_name+" من Google Earth ✓");
+  expertEarthClose(); renderExcellence();
 };
 
 /* ---- 5) نسخ احتياطي بضغطة مع سجل ---- */
@@ -12181,6 +12339,13 @@ new MutationObserver(()=>{if(queued)return;queued=true;
  .geoResultLbl{display:flex;gap:10px;align-items:flex-start;min-width:0;cursor:pointer;line-height:1.65}
  .geoResultLbl input[type=checkbox]{width:24px;height:24px;flex:0 0 auto;margin-top:3px;accent-color:var(--navy)}
  .geoResultLbl>span{min-width:0;overflow-wrap:anywhere}
+ /* قائمة تحديد Google Earth للمدارس بلا إحداثيات */
+ .earthList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:10px;margin:10px 0}
+ .earthRow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0;
+  border:1.5px solid var(--border);border-radius:14px;padding:12px;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--blue) 6%,var(--card)),var(--card) 55%)}
+ .earthRowName{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;line-height:1.7}
+ .earthBtn{flex:0 1 auto;min-height:50px;white-space:normal;line-height:1.45}
  /* حقول: تسمية ملاصقة، ارتفاع موحد، لا فراغات */
  input:not([type=checkbox]):not([type=radio]):not([type=file]),select{min-height:46px}
  textarea{max-width:100%;box-sizing:border-box}
