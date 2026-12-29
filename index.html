@@ -9756,7 +9756,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
- "2026.12.29-4":["حصر البحث الآلي عن الإحداثيات بكلمة «مدرسة» فقط: كل استعلام يتضمن «مدرسة»، ولا تُقبل إلا النتائج المصنفة مدرسة في الخرائط (amenity=school أو مبنى مدرسة)، واستُبعدت مواقع القرى والمناطق التقريبية وأي مكان آخر مهما تشابه الاسم."],
+ "2026.12.29-4":["حصر البحث الآلي عن الإحداثيات بكلمة «مدرسة» فقط: كل استعلام يتضمن «مدرسة»، ولا تُقبل إلا النتائج المصنفة مدرسة في الخرائط (amenity=school أو مبنى مدرسة)، واستُبعدت مواقع القرى والمناطق التقريبية وأي مكان آخر مهما تشابه الاسم. والبحث عن اسم المدرسة مرن مع الهاء والتاء المربوطة والهمزات: «عاتكة/عاتكه» و«أسماء/اسماء» و«الصفاء/الصفا» تُطابَق وتُبحث بصيغها المتبادلة."],
  "2026.12.29-3":["إصلاح زر البحث الآلي عن الإحداثيات: استجابة فورية مرئية من أول نقرة، وحالة البحث والتقدم والنتائج تبقى ظاهرة بعد التنقل بين الشاشات وإعادة الرسم بدل أن يبدو الزر متاحًا وهو مقفل، وسباق مرايا خرائط بمهلة أقصر وتسريع البحث التكميلي، ورسالة خطأ واضحة عند تعذر الاتصال.","مراجعة أبعاد جميع الشاشات والحقول والنوافذ قياسًا ولقطات على الحاسوب والجوال: تبويبات الأدمن والمؤشرات تلتف بشبكة كاملة دون تمرير أفقي أو تبويبات خارج الشاشة، أزرار النوافذ والمشاركة بارتفاع متناسب دون امتداد، خلايا التقويم الموحد مضغوطة دون أعمدة طويلة، شارات التنقل داخل الشاشة، تنبيه الشعار الأيسر مدمج لا يغطي الأزرار، ومسافات تمرير آمنة أسفل الشريط الأبيض وفوق شريط التنقل."],
  "2026.12.29-2":["تحسين جذري للبحث الآلي عن إحداثيات المدارس بعد أن وجد البحث السابق 11 مدرسة فقط من 151: الآن يجلب كل مدارس جنوب الباطنة دفعة واحدة من OpenStreetMap (Overpass) مع حدود الولايات الست ويطابقها محليًا بتطبيع عربي ومطابقة ضبابية تراعي الولاية، ويكمل بمدارس خاصة من Overture Maps وبموقع القرية/المنطقة التقريبي من GeoNames للمدارس المسماة باسم قريتها (موسوم تقريبيًا وغير معتمد تلقائيًا)، ثم بحث تكميلي بصيغ متعددة للباقي. كل نتيجة بمصدرها وثقتها ورابط تحقق في خرائط Google، والمعاينة والاعتماد اليدوي والتحديث اليدوي كما هي."],
  "2026.12.29-1":["إعادة تصميم تقارير المقارنة على شكل بطاقات احترافية: بطاقة لكل مشرف ومدرسة وولاية وفئة تعرض الفترتين وفرق المتوسط بشارة ملوّنة، بشبكة متجاوبة دون قص أو تمرير أفقي.","بحث آلي عن إحداثيات المدارس الناقصة من خرائط OpenStreetMap باسم المدرسة والولاية، مع معاينة النتائج وثقة المطابقة ورابط تحقق في خرائط Google وحفظ المعتمدة فقط في البيانات الأساسية، وإبقاء التحديث اليدوي والاستيراد الجماعي.",
@@ -11151,7 +11151,7 @@ function expertCoordsCard(){
       +expertTable(["المدرسة","أقرب مدرسة","المسافة"],
         pairs.slice(0,15).map(p=>'<tr><td>'+E(p.name)+'</td><td>'+E(p.near)+'</td><td>'+p.d+' كم</td></tr>')):"")
     +(canEdit?'<h3>🔎 بحث آلي عن الإحداثيات</h3>'
-      +'<p class="muted">البحث محصور بكلمة «مدرسة» فقط: يجلب المدارس المصنفة مدرسة في خرائط OpenStreetMap (amenity=school) في جنوب الباطنة دفعة واحدة ويطابقها بأسماء مدارسك بتطبيع عربي ومطابقة ضبابية وحدود الولاية، ثم يكمل بمدارس خاصة مصنفة مدرسة وببحث نصي يتضمن «مدرسة» دائمًا للباقي، ولا يقبل إلا نتيجة مصنفة مدرسة — مواقع القرى والمناطق التقريبية وأي مكان آخر مستبعدة تمامًا. كلها مجانية بلا بطاقة ولا مفتاح، لأن بحث Google المباشر يحتاج مفتاحًا. يعرض النتائج للمعاينة مع مصدر كل نتيجة وثقتها ورابط تحقق في خرائط Google قبل الحفظ، والتحديث اليدوي والاستيراد الجماعي يبقيان متاحين أسفل.</p>'
+      +'<p class="muted">البحث محصور بكلمة «مدرسة» فقط: يجلب المدارس المصنفة مدرسة في خرائط OpenStreetMap (amenity=school) في جنوب الباطنة دفعة واحدة ويطابقها بأسماء مدارسك بتطبيع عربي مرن مع الهاء والتاء المربوطة والهمزات ومطابقة ضبابية وحدود الولاية، ثم يكمل بمدارس خاصة مصنفة مدرسة وببحث نصي يتضمن «مدرسة» دائمًا للباقي، ولا يقبل إلا نتيجة مصنفة مدرسة — مواقع القرى والمناطق التقريبية وأي مكان آخر مستبعدة تمامًا. كلها مجانية بلا بطاقة ولا مفتاح، لأن بحث Google المباشر يحتاج مفتاحًا. يعرض النتائج للمعاينة مع مصدر كل نتيجة وثقتها ورابط تحقق في خرائط Google قبل الحفظ، والتحديث اليدوي والاستيراد الجماعي يبقيان متاحين أسفل.</p>'
       +'<div class="geoActions"><button type="button" id="expertGeoBtn" onclick="expertGeoSearch()">🔎 ابحث آليًا عن إحداثيات المدارس الناقصة</button>'
       +'<button type="button" class="secondary hidden" id="expertGeoStopBtn" onclick="expertGeoStopSearch()">⏹ إيقاف البحث</button>'
       +'<button type="button" class="secondary hidden" id="expertGeoSaveBtn" onclick="expertGeoSaveApproved()">💾 حفظ النتائج المعتمدة</button></div>'
@@ -11230,16 +11230,40 @@ function expertGeoCleanName(name){
   return String(name||"").replace(/\([^)]*\)/g," ").replace(/الصفوف.*$/," ")
     .replace(/\s+/g," ").trim();
 }
+/* مرونة الهاء والتاء المربوطة والهمزات: ة/ه سواء، وأ إ آ إلى ا، وؤ إلى و،
+   وئ إلى ي، والهمزة المفردة ء تُحذف (الصفاء=الصفا)، وى إلى ي، والتشكيل يُزال.
+   تُستخدم في المطابقة المحلية وفي توليد صيغ الاستعلام المتبادلة. */
+function expertGeoFlex(s){
+  return String(s||"").replace(/[\u064B-\u0652\u0640]/g,"")
+    .replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ؤ/g,"و")
+    .replace(/ئ/g,"ي").replace(/ء/g,"").replace(/ى/g,"ي");
+}
+/* صيغ متبادلة لاسم المدرسة للبحث: الأصل، والمطبّعة (ة→ه وهمزات مبسطة)،
+   وعكس الهاء الأخيرة إلى تاء مربوطة (عاتكه→عاتكة) — بلا تكرار */
+function expertGeoQueryVariants(core){
+  const out=[],seen=new Set();
+  const add=v=>{ v=String(v||"").replace(/\s+/g," ").trim();
+    if(v&&!seen.has(v)){seen.add(v);out.push(v);} };
+  /* تبسيط خفيف للاستعلام: همزات أإآؤئ مبسطة وة→ه مع إبقاء الهمزة المفردة
+     (أسماء→اسماء لا اسما)؛ حذف ء الكامل للمطابقة المحلية فقط */
+  const light=String(core||"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه")
+    .replace(/ؤ/g,"و").replace(/ئ/g,"ي");
+  add(core);
+  add(light);
+  add(core.replace(/ه(?=\s|$)/g,"ة"));
+  add(light.replace(/ه(?=\s|$)/g,"ة"));
+  return out.slice(0,3);
+}
 function expertGeoCoreName(name){
   return expertGeoCleanName(name)
-    .replace(/مدرسة|مدارس|للتعليم الأساسي|للتعليم الاساسي|للبنين|للبنات|بنات|بنين|الخاصة|الخاصه/g," ")
+    .replace(/مدرسة|مدرسه|مدارس|للتعليم الأساسي|للتعليم الاساسي|للبنين|للبنات|بنات|بنين|الخاصة|الخاصه/g," ")
     .replace(/\s+/g," ").trim();
 }
 const EXPERT_GEO_STOP=new Set(["مدرسه","مدارس","للتعليم","الاساسي","للبنين","للبنات","بنات","بنين",
  "الخاصه","خاصه","ما","بعد","العام","الثانويه","الابتدائيه","الاعداديه","التحضيريه","مبني","الشيخ",
  "school","schools","private","basic","education","for","boys","girls","the","al","bin","bint","ibn","international","الدوليه","العالميه"]);
 function expertGeoTokens(s){
-  return norm(s).replace(/[^\p{L}\p{N} ]/gu," ").split(/\s+/)
+  return expertGeoFlex(norm(s)).replace(/[^\p{L}\p{N} ]/gu," ").split(/\s+/)
     .filter(w=>w.length>1&&!/^\d+$/.test(w)&&!EXPERT_GEO_STOP.has(w));
 }
 function expertGeoLev(a,b){
@@ -11361,7 +11385,7 @@ async function expertGeoLoadCandidates(){
       place:names[0]+(wilOf(lat,lng)?" — ولاية "+wilOf(lat,lng):"")});
   }
   for(const [names,lat,lng,wil] of EXPERT_GEO_OVERTURE){
-    if(!names.some(n=>/مدرسة|مدارس|school/i.test(n)))continue;
+    if(!names.some(n=>/مدرسة|مدرسه|مدارس|school/i.test(n)))continue;
     cands.push({names,lat,lng,wil,source:"overture",place:names[0]+" — ولاية "+wil});
   }
   return cands;
@@ -11403,11 +11427,11 @@ async function expertGeoNominatim(q,bounded){
 }
 async function expertGeoSearchOneOnline(rec){
   const name=rec.data.school_name||"", wil=rec.data.wilayat||"", core=expertGeoCoreName(name);
-  /* حصر «مدرسة»: كل استعلام نصي يتضمن كلمة «مدرسة» دائمًا، بلا استثناء */
-  const strategies=[
-    ["مدرسة "+core+" "+wil,true],
-    ["مدرسة "+core+" "+wil+" عُمان",false]
-  ];
+  /* حصر «مدرسة»: كل استعلام نصي يتضمن كلمة «مدرسة» دائمًا، بلا استثناء،
+     وبصيغ الاسم المتبادلة للهاء/التاء المربوطة والهمزات */
+  const variants=expertGeoQueryVariants(core);
+  const strategies=variants.map((v,i)=>["مدرسة "+v+" "+wil+(i?" عُمان":""),i===0]);
+  if(strategies.length<2)strategies.push(["مدرسة "+core+" "+wil+" عُمان",false]);
   let best=null; const seenQ=new Set();
   for(const [q,bounded] of strategies){
     if(expertGeoStopFlag)break;
@@ -11444,7 +11468,7 @@ function expertGeoRender(){
   const box=$p("expertGeoResults"); if(!box)return;
   if(!expertGeoResults.length){box.innerHTML="";return;}
   box.innerHTML=expertGeoResults.map((r,i)=>{
-    const gName=/مدرسة|مدارس/.test(r.rec.data.school_name||"")
+    const gName=/مدرسة|مدرسه|مدارس/.test(r.rec.data.school_name||"")
       ?r.rec.data.school_name:"مدرسة "+(r.rec.data.school_name||"");
     const g="https://www.google.com/maps/search/?api=1&query="
       +encodeURIComponent(gName+" "+(r.rec.data.wilayat||"")+" عُمان");
