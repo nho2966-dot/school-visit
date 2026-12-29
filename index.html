@@ -1428,7 +1428,7 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.29-5";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.29-6";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1635,7 +1635,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.29-5";
+const APP_VERSION="2026.12.29-6";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -9756,6 +9756,7 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.29-6":["أتمتة كاملة لبحث الإحداثيات وحفظها: زر «بحث وحفظ آلي» يبحث عن كل المدارس الناقصة ويحفظ تلقائيًا النتائج عالية الثقة (٧٠٪ فأكثر) المصنفة مدرسة دون معاينة يدوية، ثم يعرض تقريرًا نهائيًا بالأعداد (فُحصت/وُجدت/حُفظت آليًا/متوسطة الثقة تنتظر اعتمادك/لم تُوجد) وقائمة ما لم يُوجد ليتجه إلى زر Google Earth أسفل. النتائج متوسطة ومنخفضة الثقة لا تُحفظ آليًا أبدًا وتبقى للمعاينة، ووضع المعاينة اليدوية بزر البحث العادي يبقى خيارًا كما هو."],
  "2026.12.29-5":["تحديد إحداثيات المدارس التي لم يعثر عليها البحث الآلي بمساعدة Google Earth: لكل مدرسة بلا إحداثيات زر «حدّد في Google Earth» يفتح بحث Earth باسم المدرسة والولاية، ونافذة إرشاد قصيرة تلصق فيها رابط Earth أو الإحداثيات فيستخرج النظام خط العرض والطول من الرابط (@lat,lng) ويعرض معاينة بروابط تحقق قبل الحفظ في البيانات الأساسية، مع تنبيه إن كانت الإحداثيات خارج سلطنة عُمان أو معكوسة. بصراحة: Google Earth لا يوفر واجهة بحث آلية مجانية، فالتحديد يدوي بمساعدته لا بحثًا آليًا داخله."],
  "2026.12.29-4":["حصر البحث الآلي عن الإحداثيات بكلمة «مدرسة» فقط: كل استعلام يتضمن «مدرسة»، ولا تُقبل إلا النتائج المصنفة مدرسة في الخرائط (amenity=school أو مبنى مدرسة)، واستُبعدت مواقع القرى والمناطق التقريبية وأي مكان آخر مهما تشابه الاسم. والبحث عن اسم المدرسة مرن مع الهاء والتاء المربوطة والهمزات: «عاتكة/عاتكه» و«أسماء/اسماء» و«الصفاء/الصفا» تُطابَق وتُبحث بصيغها المتبادلة."],
  "2026.12.29-3":["إصلاح زر البحث الآلي عن الإحداثيات: استجابة فورية مرئية من أول نقرة، وحالة البحث والتقدم والنتائج تبقى ظاهرة بعد التنقل بين الشاشات وإعادة الرسم بدل أن يبدو الزر متاحًا وهو مقفل، وسباق مرايا خرائط بمهلة أقصر وتسريع البحث التكميلي، ورسالة خطأ واضحة عند تعذر الاتصال.","مراجعة أبعاد جميع الشاشات والحقول والنوافذ قياسًا ولقطات على الحاسوب والجوال: تبويبات الأدمن والمؤشرات تلتف بشبكة كاملة دون تمرير أفقي أو تبويبات خارج الشاشة، أزرار النوافذ والمشاركة بارتفاع متناسب دون امتداد، خلايا التقويم الموحد مضغوطة دون أعمدة طويلة، شارات التنقل داخل الشاشة، تنبيه الشعار الأيسر مدمج لا يغطي الأزرار، ومسافات تمرير آمنة أسفل الشريط الأبيض وفوق شريط التنقل."],
@@ -11152,8 +11153,9 @@ function expertCoordsCard(){
       +expertTable(["المدرسة","أقرب مدرسة","المسافة"],
         pairs.slice(0,15).map(p=>'<tr><td>'+E(p.name)+'</td><td>'+E(p.near)+'</td><td>'+p.d+' كم</td></tr>')):"")
     +(canEdit?'<h3>🔎 بحث آلي عن الإحداثيات</h3>'
-      +'<p class="muted">البحث محصور بكلمة «مدرسة» فقط: يجلب المدارس المصنفة مدرسة في خرائط OpenStreetMap (amenity=school) في جنوب الباطنة دفعة واحدة ويطابقها بأسماء مدارسك بتطبيع عربي مرن مع الهاء والتاء المربوطة والهمزات ومطابقة ضبابية وحدود الولاية، ثم يكمل بمدارس خاصة مصنفة مدرسة وببحث نصي يتضمن «مدرسة» دائمًا للباقي، ولا يقبل إلا نتيجة مصنفة مدرسة — مواقع القرى والمناطق التقريبية وأي مكان آخر مستبعدة تمامًا. كلها مجانية بلا بطاقة ولا مفتاح، لأن بحث Google المباشر يحتاج مفتاحًا. يعرض النتائج للمعاينة مع مصدر كل نتيجة وثقتها ورابط تحقق في خرائط Google قبل الحفظ، والتحديث اليدوي والاستيراد الجماعي يبقيان متاحين أسفل.</p>'
-      +'<div class="geoActions"><button type="button" id="expertGeoBtn" onclick="expertGeoSearch()">🔎 ابحث آليًا عن إحداثيات المدارس الناقصة</button>'
+      +'<p class="muted">البحث محصور بكلمة «مدرسة» فقط: يجلب المدارس المصنفة مدرسة في خرائط OpenStreetMap (amenity=school) في جنوب الباطنة دفعة واحدة ويطابقها بأسماء مدارسك بتطبيع عربي مرن مع الهاء والتاء المربوطة والهمزات ومطابقة ضبابية وحدود الولاية، ثم يكمل بمدارس خاصة مصنفة مدرسة وببحث نصي يتضمن «مدرسة» دائمًا للباقي، ولا يقبل إلا نتيجة مصنفة مدرسة — مواقع القرى والمناطق التقريبية وأي مكان آخر مستبعدة تمامًا. كلها مجانية بلا بطاقة ولا مفتاح، لأن بحث Google المباشر يحتاج مفتاحًا. وضعان: «بحث وحفظ آلي» يحفظ تلقائيًا النتائج عالية الثقة المصنفة مدرسة دون معاينة ويعرض تقريرًا نهائيًا، و«ابحث آليًا» يعرض كل النتائج للمعاينة والاعتماد اليدوي قبل الحفظ. النتائج متوسطة ومنخفضة الثقة لا تُحفظ آليًا أبدًا. والتحديث اليدوي وGoogle Earth والاستيراد الجماعي تبقى متاحة أسفل.</p>'
+      +'<div class="geoActions"><button type="button" id="expertGeoAutoBtn" onclick="expertGeoSearchAuto()">🤖 بحث وحفظ آلي — عالية الثقة تُحفظ دون معاينة</button>'
+      +'<button type="button" class="secondary" id="expertGeoBtn" onclick="expertGeoSearch()">🔎 ابحث آليًا مع المعاينة اليدوية قبل الحفظ</button>'
       +'<button type="button" class="secondary hidden" id="expertGeoStopBtn" onclick="expertGeoStopSearch()">⏹ إيقاف البحث</button>'
       +'<button type="button" class="secondary hidden" id="expertGeoSaveBtn" onclick="expertGeoSaveApproved()">💾 حفظ النتائج المعتمدة</button></div>'
       +'<p id="expertGeoMsg" class="geoMsg" role="status" aria-live="polite"></p><div id="expertGeoResults" class="geoResults"></div>'
@@ -11199,17 +11201,19 @@ window.expertImportCoords=async()=>{
    (amenity=school أو building=school). مواقع القرى والمناطق التقريبية وأي
    مكان آخر (قرية/بلدة/وادٍ/مسجد/كلية/جامعة/روضة…) مستبعدة تمامًا مهما
    تشابه الاسم. كلها مجانية بلا بطاقة ولا مفتاح. */
-let expertGeoResults=[], expertGeoRunning=false, expertGeoStopFlag=false, expertGeoMsgText="";
+let expertGeoResults=[], expertGeoRunning=false, expertGeoStopFlag=false, expertGeoMsgText="", expertGeoAutoSave=false;
 /* حالة البحث محفوظة خارج DOM: إعادة رسم الشاشة أثناء البحث (تنقّل/إشعار/تحديث)
    لا تمحو التقدم ولا النتائج، والزر يعكس الحالة الحقيقية دائمًا بدل أن يبدو
    متاحًا وهو مقفل داخليًا فلا يستجيب للنقر. */
 function expertGeoSetMsg(t){ expertGeoMsgText=t||"";
   const m=$p("expertGeoMsg"); if(m)m.textContent=expertGeoMsgText; }
 function expertGeoPaint(){
-  const btn=$p("expertGeoBtn"),stop=$p("expertGeoStopBtn"),save=$p("expertGeoSaveBtn"),msg=$p("expertGeoMsg");
+  const btn=$p("expertGeoBtn"),autoBtn=$p("expertGeoAutoBtn"),stop=$p("expertGeoStopBtn"),save=$p("expertGeoSaveBtn"),msg=$p("expertGeoMsg");
   if(msg)msg.textContent=expertGeoMsgText;
   if(btn){ btn.disabled=expertGeoRunning;
-    btn.textContent=expertGeoRunning?"⏳ جارٍ البحث عن الإحداثيات…":"🔎 ابحث آليًا عن إحداثيات المدارس الناقصة"; }
+    btn.textContent=expertGeoRunning&&!expertGeoAutoSave?"⏳ جارٍ البحث عن الإحداثيات…":"🔎 ابحث آليًا مع المعاينة اليدوية قبل الحفظ"; }
+  if(autoBtn){ autoBtn.disabled=expertGeoRunning;
+    autoBtn.textContent=expertGeoRunning&&expertGeoAutoSave?"⏳ جارٍ البحث والحفظ الآلي…":"🤖 بحث وحفظ آلي — عالية الثقة تُحفظ دون معاينة"; }
   if(stop)stop.classList.toggle("hidden",!expertGeoRunning);
   if(save)save.classList.toggle("hidden",!(expertGeoResults.length&&!expertGeoRunning));
   expertGeoRender();
@@ -11494,6 +11498,7 @@ function expertGeoRender(){
 }
 window.expertGeoStopSearch=()=>{ if(!expertGeoRunning)return; expertGeoStopFlag=true;
   expertGeoSetMsg("جارٍ إيقاف البحث… ستظهر النتائج التي وُجدت حتى الآن للمعاينة."); };
+window.expertGeoSearchAuto=()=>{ expertGeoAutoSave=true; return window.expertGeoSearch(); };
 window.expertGeoSearch=async()=>{
   if(expertGeoRunning){
     expertGeoSetMsg("البحث جارٍ الآن بالفعل — انتظر اكتماله أو اضغط «إيقاف البحث».");
@@ -11501,11 +11506,13 @@ window.expertGeoSearch=async()=>{
     if(typeof toast==="function")toast("البحث الآلي عن الإحداثيات جارٍ الآن…");
     return;
   }
+  const autoSave=expertGeoAutoSave; expertGeoAutoSave=false;
   const missing=schoolsList().filter(r=>!schoolCoords(r.data));
   if(!missing.length){ expertGeoSetMsg("كل المدارس لها إحداثيات محفوظة ✓"); expertGeoPaint(); return; }
-  expertGeoRunning=true; expertGeoStopFlag=false; expertGeoResults=[];
+  expertGeoRunning=true; expertGeoStopFlag=false; expertGeoResults=[]; expertGeoAutoSave=autoSave;
   /* استجابة فورية مرئية من أول نقرة: نص الزر ورسالة التقدم في موضعهما */
-  expertGeoSetMsg("⏳ بدأ البحث عن إحداثيات "+missing.length+" مدرسة: جارٍ جلب كل مدارس جنوب الباطنة دفعة واحدة من خرائط OpenStreetMap…");
+  expertGeoSetMsg("⏳ بدأ "+(autoSave?"البحث والحفظ الآلي":"البحث")+" عن إحداثيات "+missing.length+" مدرسة: جارٍ جلب كل مدارس جنوب الباطنة دفعة واحدة من خرائط OpenStreetMap…"
+    +(autoSave?" النتائج عالية الثقة المصنفة مدرسة ستُحفظ تلقائيًا دون معاينة.":""));
   expertGeoPaint();
   $p("expertGeoMsg")?.scrollIntoView({behavior:"smooth",block:"center"});
   let found=0,onlineTried=0,geoError=null;
@@ -11537,27 +11544,49 @@ window.expertGeoSearch=async()=>{
     }
   }catch(e){ geoError=e; }
   finally{
-    expertGeoRunning=false;
     expertGeoResults.sort((a,b)=>b.conf-a.conf);
     const done=missing.length;
-    if(geoError&&!found)
-      expertGeoSetMsg("تعذّر إكمال البحث: "+(geoError.message||geoError)
-        +" — تحقق من الاتصال ثم اضغط زر البحث مرة أخرى، أو حدّث الإحداثيات يدويًا أسفل.");
-    else
-      expertGeoSetMsg((expertGeoStopFlag?"أُوقف البحث. ":"اكتمل البحث. ")
-        +"فُحصت "+done+" مدرسة، وُجدت نتائج مصنفة مدرسة لـ"+found
-        +"، ولم تُوجد نتيجة مدرسة لـ"+(done-found)
-        +". البحث محصور بكلمة «مدرسة» ولا يقبل أي مكان آخر. راجع المعاينة واعتمد ما تثق به ثم اضغط «حفظ النتائج المعتمدة»؛ النتائج متوسطة الثقة غير معتمدة تلقائيًا.");
-    expertGeoPaint();
+    if(autoSave&&found&&!(geoError&&!found)){
+      /* أتمتة كاملة: حفظ عالية الثقة المصنفة مدرسة فقط دون معاينة يدوية.
+         متوسطة/منخفضة الثقة لا تُحفظ آليًا أبدًا وتبقى للاعتماد اليدوي. */
+      const high=expertGeoResults.filter(r=>r.conf>=70&&!r.approx);
+      const rest=expertGeoResults.filter(r=>!(r.conf>=70&&!r.approx));
+      expertGeoSetMsg("⏳ اكتمل البحث: جارٍ حفظ "+high.length+" نتيجة عالية الثقة تلقائيًا…");
+      expertGeoPaint();
+      const {ok,fail}=await expertGeoSaveList(high,"school_coordinates_auto_full");
+      expertGeoResults=rest.concat(high.filter(r=>!schoolCoords(r.rec.data)));
+      const notFound=missing.filter(rec=>!expertGeoResults.some(r=>r.rec.id===rec.id)&&!schoolCoords(rec.data));
+      expertGeoRunning=false; expertGeoAutoSave=false;
+      expertGeoSetMsg((expertGeoStopFlag?"أُوقف البحث. ":"اكتمل البحث والحفظ الآلي. ")
+        +"التقرير: فُحصت "+done+" مدرسة • وُجدت نتائج مصنفة مدرسة لـ"+found
+        +" • حُفظت آليًا عالية الثقة: "+ok+(fail?" • تعذّر حفظ "+fail:"")
+        +" • متوسطة/منخفضة الثقة تنتظر اعتمادك في المعاينة أسفل: "+rest.length
+        +" • لم تُوجد نتيجة مدرسة لـ"+notFound.length+"."
+        +(notFound.length?"\nما لم يُوجد — حدّده بزر «Google Earth» في القائمة أسفل: "
+          +notFound.slice(0,15).map(r=>r.data.school_name).join("؛ ")
+          +(notFound.length>15?" … و"+(notFound.length-15)+" أخرى في قائمة Earth أسفل.":"."):"")
+        +"\nالبحث محصور بكلمة «مدرسة» ولا يقبل أي مكان آخر، ومتوسطة الثقة لم تُحفظ آليًا.");
+      /* تحديث التغطية وقائمة Earth مع بقاء التقرير والنتائج المتبقية ظاهرة */
+      try{ renderExcellence(); }catch(_){}
+      expertGeoPaint();
+    }else{
+      expertGeoRunning=false; expertGeoAutoSave=false;
+      if(geoError&&!found)
+        expertGeoSetMsg("تعذّر إكمال البحث: "+(geoError.message||geoError)
+          +" — تحقق من الاتصال ثم اضغط زر البحث مرة أخرى، أو حدّث الإحداثيات يدويًا أسفل.");
+      else
+        expertGeoSetMsg((expertGeoStopFlag?"أُوقف البحث. ":"اكتمل البحث. ")
+          +"فُحصت "+done+" مدرسة، وُجدت نتائج مصنفة مدرسة لـ"+found
+          +"، ولم تُوجد نتيجة مدرسة لـ"+(done-found)
+          +". البحث محصور بكلمة «مدرسة» ولا يقبل أي مكان آخر. راجع المعاينة واعتمد ما تثق به ثم اضغط «حفظ النتائج المعتمدة»؛ النتائج متوسطة الثقة غير معتمدة تلقائيًا.");
+      expertGeoPaint();
+    }
     $p("expertGeoMsg")?.scrollIntoView({behavior:"smooth",block:"center"});
   }
 };
-window.expertGeoSaveApproved=async()=>{
-  const checks=[...document.querySelectorAll(".expertGeoApprove:checked")];
-  if(!checks.length){ expertGeoSetMsg("لم تعتمد أي نتيجة بعد — ضع علامة على النتائج التي تثق بها أولًا."); return; }
+async function expertGeoSaveList(list,action){
   let ok=0,fail=0;
-  for(const c of checks){
-    const r=expertGeoResults[+c.dataset.i]; if(!r)continue;
+  for(const r of list||[]){
     const data={...r.rec.data,latitude:r.lat,longitude:r.lng,
       coords_source:r.source||"osm",coords_confidence:r.conf,coords_approx:false,
       coords_checked_at:new Date().toISOString()};
@@ -11565,7 +11594,14 @@ window.expertGeoSaveApproved=async()=>{
     if(error){fail++;continue;}
     r.rec.data=data; ok++;
   }
-  if(typeof logActivity==="function")logActivity("school_coordinates_auto",{saved:ok,failed:fail});
+  if(typeof logActivity==="function")logActivity(action||"school_coordinates_auto",{saved:ok,failed:fail});
+  return {ok,fail};
+}
+window.expertGeoSaveApproved=async()=>{
+  const checks=[...document.querySelectorAll(".expertGeoApprove:checked")];
+  if(!checks.length){ expertGeoSetMsg("لم تعتمد أي نتيجة بعد — ضع علامة على النتائج التي تثق بها أولًا."); return; }
+  const list=checks.map(c=>expertGeoResults[+c.dataset.i]).filter(Boolean);
+  const {ok,fail}=await expertGeoSaveList(list,"school_coordinates_auto");
   expertGeoSetMsg("حُفظت إحداثيات "+ok+" مدرسة في البيانات الأساسية"
     +(fail?" • تعذّر "+fail:"")+" ✓");
   if(ok)setTimeout(()=>renderExcellence(),1200);
@@ -12325,13 +12361,15 @@ new MutationObserver(()=>{if(queued)return;queued=true;
  body:has(#leftLogoAlert){padding-bottom:215px!important}
  /* بطاقة البحث الآلي عن الإحداثيات */
  .geoActions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
- .geoActions #expertGeoBtn{grid-column:1/-1;min-height:58px!important;font-size:1.04rem;
+ .geoActions #expertGeoAutoBtn{grid-column:1/-1;min-height:58px!important;font-size:1.04rem;
+  font-weight:800;line-height:1.5;white-space:normal}
+ .geoActions #expertGeoBtn{grid-column:1/-1;min-height:54px!important;font-size:1rem;
   font-weight:800;line-height:1.5;white-space:normal}
  .geoActions #expertGeoStopBtn,.geoActions #expertGeoSaveBtn{min-height:52px!important;white-space:normal;line-height:1.45}
  .geoActions:has(#expertGeoStopBtn.hidden) #expertGeoSaveBtn{grid-column:1/-1}
  .toast{bottom:calc(92px + env(safe-area-inset-bottom))!important;z-index:2100!important}
  .geoMsg:empty{display:none}
- .geoMsg{background:color-mix(in srgb,var(--blue) 9%,var(--card));border:1.5px solid var(--border);
+ .geoMsg{white-space:pre-line;background:color-mix(in srgb,var(--blue) 9%,var(--card));border:1.5px solid var(--border);
   border-radius:14px;padding:12px 14px;font-weight:700;line-height:1.75;margin:10px 0}
  .geoResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:10px;margin-top:10px}
  .geoResult{border:1.5px solid var(--border);border-radius:14px;padding:12px;min-width:0;
