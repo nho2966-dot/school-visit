@@ -1428,7 +1428,7 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.28-10";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.29-1";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1635,7 +1635,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.28-10";
+const APP_VERSION="2026.12.29-1";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -9756,6 +9756,8 @@ window.showPostSaveOptions=function(v,isNew){
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
 const CHANGELOG={
+ "2026.12.29-1":["إعادة تصميم تقارير المقارنة على شكل بطاقات احترافية: بطاقة لكل مشرف ومدرسة وولاية وفئة تعرض الفترتين وفرق المتوسط بشارة ملوّنة، بشبكة متجاوبة دون قص أو تمرير أفقي.","بحث آلي عن إحداثيات المدارس الناقصة من خرائط OpenStreetMap باسم المدرسة والولاية، مع معاينة النتائج وثقة المطابقة ورابط تحقق في خرائط Google وحفظ المعتمدة فقط في البيانات الأساسية، وإبقاء التحديث اليدوي والاستيراد الجماعي.",
+"إصلاح كل الجداول في جميع الشاشات: تظهر كاملة دون تمرير أفقي على الحاسوب بأعمدة متناسبة تلتف فيها النصوص، وعلى الجوال تتحول كل صفوفها إلى بطاقات متجاوبة بتسمية كل قيمة."],
  "2026.12.28-10":["حزمة الأفكار الخبيرة الست: تبويب فحص إطلاق آلي بقائمة فحص وتأكيدات يدوية وفحص حي لقاعدة البيانات، تغطية إحداثيات المدارس مع أقرب جار ومسافة مسار واستيراد إحداثيات جماعي لتوزيع القرب الحقيقي، تنبيهات ذكية قبل الزيارة وبعد تأخرها ومتابعة التوصيات دون تكرار، لوحة متابعة تنفيذ الخطة لكل مشرف ومدرسة، نسخ احتياطي بضغطة واحدة مع سجل نسخ واستعادة، وتقارير مقارنة بين فترتين للمشرفين والمدارس والولايات والحكومية/الخاصة مع تنزيل CSV."],
  "2026.12.28-9":["ضبط تباعد حقول كل الحوارات: التسمية ملاصقة لحقلها بمسافات موحدة صغيرة دون فراغات عمودية ضخمة.","إصلاح توليد خطة الزيارات الجماعي والفردي: لم يعد يرجع ببنود معاينة صفرًا عند ضيق الفترة أو حجز الأيام؛ يمدّد التوزيع تلقائيًا بعد نهاية الفترة مع تنبيه، وإن لزم خفّف المحددات الأقل أهمية تدريجيًا مع بيان ما خُفّف، ولا يتوقف إلا لسبب حقيقي واضح كعدم وجود مدارس مستهدفة."],
  "2026.12.28-8":["ضبط تصميم بطاقات محددات إنشاء الخطة وكل بطاقات الاختيار: شبكة بأعمدة وارتفاعات متساوية، مربع اختيار بمحاذاة ثابتة أعلى البطاقة، نص مرتب، وحقول أعداد بمحاذاة وحجم موحدين أسفل البطاقة، على الجوال والحاسوب.","مراجعة جدول الخطة المولدة: محاذاة موحدة للأعمدة ورأس ثابت وصفوف مظللة، وشارة أولوية واحدة بلا تكرار نص السبب، وترتيب البنود بالتاريخ مع بقاء مدارس اليوم الواحد متقاربة بالولاية/القرب ومشرف واحد فقط باليوم عند تفعيل المحدد."],
@@ -10118,8 +10120,8 @@ html.proUnderlineLinks a{text-decoration:underline!important;text-underline-offs
 (function(){
 "use strict";
 const $p=id=>document.getElementById(id);
-const E=s=>typeof esc==="function"?esc(s):String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const norm=s=>typeof normSearch==="function"?normSearch(s):String(s||"").trim().toLowerCase();
+const E=s=>{try{return esc(s);}catch(_){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}};
+const norm=s=>{try{return normSearch(s);}catch(_){return String(s||"").trim().toLowerCase();}};
 const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
 const dstr=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const parseD=s=>{const d=new Date(String(s||"").slice(0,10)+"T00:00:00");return isNaN(d)?null:d;};
@@ -11061,13 +11063,22 @@ function expertAggVisits(list,keyFn){
 function expertCmpTable(title,a,b){
   const keys=[...new Set([...Object.keys(a),...Object.keys(b)])]
     .sort((x,y)=>((b[y]?.n||0)+(a[y]?.n||0))-((b[x]?.n||0)+(a[x]?.n||0))).slice(0,30);
-  const cell=x=>x?x.n+" زيارة • "+(x.avg==null?"—":x.avg+"%"):"—";
-  const delta=(x,y)=>{ if(!x||!y||x.avg==null||y.avg==null)return "—";
-    const d=Math.round((x.avg-y.avg)*10)/10; return (d>0?"+":"")+d+" نقطة"; };
-  return '<div class="proCard"><h3>'+E(title)+'</h3>'
-    +expertTable(["الفئة","الفترة الأولى","الفترة الثانية","فرق المتوسط"],
-      keys.map(k=>'<tr><td>'+E(k)+'</td><td>'+E(cell(a[k]))+'</td><td>'+E(cell(b[k]))+'</td><td>'+E(delta(a[k],b[k]))+'</td></tr>'),
-      "لا زيارات في الفترتين.")+'</div>';
+  if(!keys.length)return '<div class="proCard cmpSection"><h3>'+E(title)+'</h3><p class="muted">لا زيارات في الفترتين.</p></div>';
+  const side=(label,x)=>'<div class="cmpSide"><span class="cmpSideLabel">'+label+'</span>'
+    +(x?'<b>'+x.n+' زيارة</b><span class="cmpAvg">'+(x.avg==null?"—":x.avg+"%")+'</span>'
+       :'<b>—</b><span class="cmpAvg">لا زيارات</span>')+'</div>';
+  const cards=keys.map(k=>{
+    const x=a[k],y=b[k];
+    let badge='<span class="cmpDelta flat">الفرق —</span>';
+    if(x&&y&&x.avg!=null&&y.avg!=null){
+      const d=Math.round((x.avg-y.avg)*10)/10;
+      badge='<span class="cmpDelta '+(d>0?"up":d<0?"down":"flat")+'">'
+        +(d>0?"▲ +":d<0?"▼ ":"")+d+' نقطة</span>';
+    }
+    return '<article class="cmpCard"><div class="cmpCardHead"><h4>'+E(k)+'</h4>'+badge+'</div>'
+      +'<div class="cmpSides">'+side("الفترة الأولى",x)+side("الفترة الثانية",y)+'</div></article>';
+  }).join("");
+  return '<div class="proCard cmpSection"><h3>'+E(title)+'</h3><div class="cmpGrid">'+cards+'</div></div>';
 }
 function compareHtml(){
   const all=(typeof visits!=="undefined"?visits:[])
@@ -11085,7 +11096,7 @@ function compareHtml(){
     +'<label>الفترة الثانية '+sel("b",expertCmpB)+'</label>'
     +'<button type="button" class="secondary" onclick="expertCompareCsv()">⬇️ تنزيل CSV</button></div>'
     +'<p>الأولى: <b>'+E(sum(A))+'</b> • الثانية: <b>'+E(sum(B))+'</b></p></div>'
-    +'<div class="proGrid">'
+    +'<div class="cmpSections">'
     +expertCmpTable("بين المشرفين",
       expertAggVisits(A,v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):expertSupName(v.supervisor_id)),
       expertAggVisits(B,v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):expertSupName(v.supervisor_id)))
@@ -11136,7 +11147,13 @@ function expertCoordsCard(){
     +(pairs.length?'<h3>أقرب جار لكل مدرسة (الأقرب أولًا)</h3>'
       +expertTable(["المدرسة","أقرب مدرسة","المسافة"],
         pairs.slice(0,15).map(p=>'<tr><td>'+E(p.name)+'</td><td>'+E(p.near)+'</td><td>'+p.d+' كم</td></tr>')):"")
-    +(canEdit?'<h3>استيراد إحداثيات جماعي</h3><p class="muted">الصق سطرًا لكل مدرسة: اسم المدرسة، خط العرض، خط الطول — وتُطابَق بالاسم وتُحفظ في البيانات الأساسية.</p>'
+    +(canEdit?'<h3>🔎 بحث آلي عن الإحداثيات</h3>'
+      +'<p class="muted">يبحث آليًا عن كل مدرسة بلا إحداثيات باسمها وولايتها في سلطنة عُمان، ويعرض النتائج للمعاينة مع ثقة المطابقة قبل الحفظ. المصدر خرائط OpenStreetMap لأن بحث Google المباشر يحتاج مفتاح API، وبجانب كل نتيجة رابط تحقق في خرائط Google. التحديث اليدوي لكل مدرسة والاستيراد الجماعي يبقيان متاحين أسفل.</p>'
+      +'<div class="toolbar"><button type="button" id="expertGeoBtn" onclick="expertGeoSearch()">🔎 ابحث آليًا عن إحداثيات المدارس الناقصة</button>'
+      +'<button type="button" class="secondary hidden" id="expertGeoStopBtn" onclick="expertGeoStopSearch()">إيقاف البحث</button>'
+      +'<button type="button" class="secondary hidden" id="expertGeoSaveBtn" onclick="expertGeoSaveApproved()">حفظ النتائج المعتمدة</button></div>'
+      +'<p id="expertGeoMsg" class="muted" role="status"></p><div id="expertGeoResults"></div>'
+      +'<h3>استيراد إحداثيات جماعي</h3><p class="muted">الصق سطرًا لكل مدرسة: اسم المدرسة، خط العرض، خط الطول — وتُطابَق بالاسم وتُحفظ في البيانات الأساسية.</p>'
       +'<textarea id="expertCoordsBulk" rows="4" style="width:100%" placeholder="مدرسة المثال، 23.61، 58.54" aria-label="استيراد إحداثيات جماعي"></textarea>'
       +'<div class="toolbar"><button type="button" onclick="expertImportCoords()">حفظ الإحداثيات المستوردة</button></div>'
       +'<p id="expertCoordsMsg" class="muted" role="status"></p>':"")
@@ -11160,6 +11177,122 @@ window.expertImportCoords=async()=>{
   }
   if(msg)msg.textContent="حُفظت إحداثيات "+ok+" مدرسة"+(miss.length?" • تعذّر "+miss.length+": "+miss.slice(0,5).join("؛ "):"")+".";
   if(typeof logActivity==="function")logActivity("school_coordinates_bulk",{saved:ok,failed:miss.length});
+  if(ok)setTimeout(()=>renderExcellence(),1200);
+};
+
+
+/* ---- 2ب) بحث آلي عن الإحداثيات (OpenStreetMap Nominatim + تحقق Google) ---- */
+let expertGeoResults=[], expertGeoRunning=false, expertGeoStopFlag=false;
+function expertGeoCleanName(name){
+  return String(name||"").replace(/\([^)]*\)/g," ").replace(/الصفوف.*$/," ")
+    .replace(/\s+/g," ").trim();
+}
+function expertGeoConfidence(rec,hit){
+  const toks=t=>new Set(norm(t).replace(/[^\p{L}\p{N} ]/gu," ").split(/\s+/)
+    .filter(w=>w.length>2&&!["مدرسة","مدرسه","للبنين","للبنات","الخاصة","الخاصه"].includes(w)));
+  const a=toks(expertGeoCleanName(rec.data.school_name)), b=toks((hit.name||"")+" "+(hit.display_name||""));
+  let inter=0; a.forEach(w=>{if(b.has(w))inter++;});
+  let score=a.size?Math.round(inter/a.size*60):0;
+  const wil=norm(rec.data.wilayat||"");
+  if(wil&&norm(hit.display_name||"").includes(wil))score+=25;
+  if(hit.type==="school"||hit.category==="amenity")score+=10;
+  if((hit.importance||0)>0.0001)score+=5;
+  return Math.min(100,score);
+}
+async function expertGeoQuery(q){
+  const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=om"
+    +"&accept-language=ar&addressdetails=1&q="+encodeURIComponent(q);
+  const res=await fetch(url,{headers:{"Accept":"application/json"}});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  return res.json();
+}
+async function expertGeoSearchOne(rec){
+  const name=rec.data.school_name||"", wil=rec.data.wilayat||"";
+  const queries=[name+" "+wil+" سلطنة عمان",
+    expertGeoCleanName(name)+" "+wil+" عُمان",
+    expertGeoCleanName(name)+" Oman"];
+  const seen=new Set(); let best=null;
+  for(const q of queries){
+    if(seen.has(q))continue; seen.add(q);
+    const hits=await expertGeoQuery(q);
+    for(const hit of hits||[]){
+      const lat=parseFloat(hit.lat),lng=parseFloat(hit.lon);
+      if(!isFinite(lat)||!isFinite(lng))continue;
+      const conf=expertGeoConfidence(rec,hit);
+      if(!best||conf>best.conf)best={rec,lat,lng,conf,
+        place:hit.display_name||hit.name||"",type:hit.type||""};
+    }
+    if(best&&best.conf>=70)break;
+    await new Promise(r=>setTimeout(r,1100));
+  }
+  return best;
+}
+function expertGeoRender(){
+  const box=$p("expertGeoResults"); if(!box)return;
+  if(!expertGeoResults.length){box.innerHTML="";return;}
+  box.innerHTML=expertGeoResults.map((r,i)=>{
+    const g="https://www.google.com/maps/search/?api=1&query="
+      +encodeURIComponent(r.rec.data.school_name+" "+(r.rec.data.wilayat||"")+" عُمان");
+    const tag=r.conf>=70?'<span class="proTag ok">ثقة عالية '+r.conf+'%</span>'
+      :r.conf>=45?'<span class="proTag warn">ثقة متوسطة '+r.conf+'%</span>'
+      :'<span class="proTag hot">ثقة منخفضة '+r.conf+'%</span>';
+    return '<div class="row" style="align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px dashed var(--border)">'
+      +'<label style="display:flex;gap:8px;align-items:flex-start;flex:1;min-width:0">'
+      +'<input type="checkbox" class="expertGeoApprove" data-i="'+i+'"'+(r.conf>=70?" checked":"")
+      +' aria-label="اعتماد إحداثيات '+E(r.rec.data.school_name)+'">'
+      +'<span style="min-width:0"><b>'+E(r.rec.data.school_name)+'</b> '+tag+'<br>'
+      +'<span class="muted">'+E(r.place)+'</span><br>'
+      +'<bdi>'+r.lat.toFixed(6)+", "+r.lng.toFixed(6)+'</bdi> '
+      +'<a target="_blank" rel="noopener" href="'+E(g)+'">تحقق في خرائط Google</a></span></label></div>';
+  }).join("");
+  const save=$p("expertGeoSaveBtn"); if(save)save.classList.remove("hidden");
+}
+window.expertGeoStopSearch=()=>{expertGeoStopFlag=true;};
+window.expertGeoSearch=async()=>{
+  if(expertGeoRunning)return;
+  const missing=schoolsList().filter(r=>!schoolCoords(r.data));
+  const msg=$p("expertGeoMsg"),btn=$p("expertGeoBtn"),stop=$p("expertGeoStopBtn");
+  if(!missing.length){ if(msg)msg.textContent="كل المدارس لها إحداثيات محفوظة ✓"; return; }
+  expertGeoRunning=true; expertGeoStopFlag=false; expertGeoResults=[];
+  if(btn)btn.disabled=true; if(stop)stop.classList.remove("hidden");
+  let done=0,found=0;
+  for(const rec of missing){
+    if(expertGeoStopFlag)break;
+    done++;
+    if(msg)msg.textContent="جارٍ البحث… "+done+" من "+missing.length+" — "+(rec.data.school_name||"")
+      +" (وُجدت "+found+")";
+    try{
+      const hit=await expertGeoSearchOne(rec);
+      if(hit){expertGeoResults.push(hit);found++;expertGeoRender();}
+    }catch(e){
+      if(msg)msg.textContent="تعذّر البحث عن «"+(rec.data.school_name||"")+"»: "+e.message+" — أكمل للبقية…";
+    }
+    await new Promise(r=>setTimeout(r,1100));
+  }
+  expertGeoRunning=false;
+  if(btn)btn.disabled=false; if(stop)stop.classList.add("hidden");
+  expertGeoResults.sort((a,b)=>b.conf-a.conf); expertGeoRender();
+  if(msg)msg.textContent=(expertGeoStopFlag?"أُوقف البحث. ":"اكتمل البحث. ")
+    +"فُحصت "+done+" مدرسة، وُجدت نتائج لـ"+found+"، ولم تُوجد نتيجة لـ"+(done-found)
+    +". راجع المعاينة واعتمد ما تثق به ثم اضغط «حفظ النتائج المعتمدة»؛ النتائج منخفضة الثقة غير معتمدة تلقائيًا.";
+};
+window.expertGeoSaveApproved=async()=>{
+  const checks=[...document.querySelectorAll(".expertGeoApprove:checked")];
+  const msg=$p("expertGeoMsg");
+  if(!checks.length){ if(msg)msg.textContent="لم تعتمد أي نتيجة بعد."; return; }
+  let ok=0,fail=0;
+  for(const c of checks){
+    const r=expertGeoResults[+c.dataset.i]; if(!r)continue;
+    const data={...r.rec.data,latitude:r.lat,longitude:r.lng,
+      coords_source:"osm-nominatim",coords_confidence:r.conf,
+      coords_checked_at:new Date().toISOString()};
+    const {error}=await sb.from("reference_records").update({data}).eq("id",r.rec.id);
+    if(error){fail++;continue;}
+    r.rec.data=data; ok++;
+  }
+  if(typeof logActivity==="function")logActivity("school_coordinates_auto",{saved:ok,failed:fail});
+  if(msg)msg.textContent="حُفظت إحداثيات "+ok+" مدرسة في البيانات الأساسية"
+    +(fail?" • تعذّر "+fail:"")+" ✓";
   if(ok)setTimeout(()=>renderExcellence(),1200);
 };
 
@@ -11618,6 +11751,81 @@ let queued=false;
 new MutationObserver(muts=>{
   if(queued)return;queued=true;
   requestAnimationFrame(()=>{queued=false;enhanceAll(document);});
+}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+
+<style>
+/* ===== إصدار 2026.12.29-1: جداول كاملة دون تمرير أفقي + بطاقات مقارنة ===== */
+@media screen{
+ div[style*="overflow-x:auto"],div[style*="overflow-x: auto"],.planTableWrap{
+  overflow-x:visible!important;max-width:100%!important}
+ table{width:100%!important;max-width:100%!important;min-width:0!important;table-layout:fixed}
+ th,td{overflow-wrap:anywhere;word-break:break-word;white-space:normal!important;min-width:0}
+ td button,td .btn,td a{white-space:normal!important;max-width:100%}
+ td input,td select,td textarea{max-width:100%;box-sizing:border-box}
+ table th:first-child,table td:first-child{position:static;box-shadow:none}
+ .proGrid{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
+ /* بطاقات تقارير المقارنة */
+ .cmpSections{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+ .cmpSection{overflow:visible}
+ .cmpGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;min-width:0}
+ .cmpCard{border:1.5px solid var(--border);border-radius:16px;padding:14px;min-width:0;box-sizing:border-box;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--blue) 7%,var(--card)),var(--card) 55%);
+  box-shadow:0 4px 14px rgba(15,40,70,.07)}
+ .cmpCardHead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+ .cmpCardHead h4{margin:0;font-size:1rem;line-height:1.6;overflow-wrap:anywhere;min-width:0}
+ .cmpDelta{flex:0 0 auto;border-radius:999px;padding:3px 12px;font-size:.8rem;font-weight:800;white-space:nowrap}
+ .cmpDelta.up{background:#e6f4ea;color:#146c2e}
+ .cmpDelta.down{background:#fde8e8;color:#9b1c1c}
+ .cmpDelta.flat{background:var(--bg);color:var(--muted)}
+ .cmpSides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .cmpSide{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--card);
+  display:flex;flex-direction:column;gap:2px;min-width:0;text-align:center}
+ .cmpSideLabel{font-size:.78rem;color:var(--muted);font-weight:700}
+ .cmpSide b{font-size:1.02rem}
+ .cmpAvg{font-size:1.25rem;font-weight:900;color:var(--navy)}
+ html[data-theme="dark"] .cmpAvg{color:var(--blue)}
+ @media(max-width:760px){
+  /* كل جدول: صفوفه بطاقات متجاوبة بتسمية كل قيمة، دون تمرير أفقي */
+  table,tbody,tfoot,tr,td{display:block;width:100%!important;box-sizing:border-box}
+  thead{display:block;width:100%}
+  thead th{display:none}
+  thead th:has(>input[type="checkbox"]){display:block;width:auto!important;border:none;padding:6px}
+  tbody tr,tfoot tr{border:1.5px solid var(--border);border-radius:14px;margin:0 0 12px;
+   padding:6px 12px;background:var(--card);box-shadow:0 3px 10px rgba(15,40,70,.06)}
+  td{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+   border-bottom:1px dashed var(--border);padding:8px 0;text-align:end}
+  td:last-child{border-bottom:none}
+  td::before{content:attr(data-label);flex:0 0 36%;text-align:start;font-weight:800;
+   color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+  td[data-label=""]::before,td:not([data-label])::before{content:none}
+  td[colspan]{display:block;text-align:start}
+  .cmpGrid{grid-template-columns:minmax(0,1fr)}
+ }
+ @media(max-width:340px){.cmpSides{grid-template-columns:minmax(0,1fr)}}
+ th:has(>input[type="checkbox"]){width:44px}
+}
+</style>
+<script>
+/* تسمية كل خلية بعنوان عمودها لعرض الجداول بطاقاتٍ على الجوال */
+(function(){
+"use strict";
+function labelTable(t){
+  const heads=[...t.querySelectorAll(":scope>thead>tr>th")].map(th=>th.textContent.trim());
+  if(!heads.length)return;
+  t.querySelectorAll(":scope>tbody>tr,:scope>tfoot>tr,:scope>tr").forEach(tr=>{
+    [...tr.children].forEach((td,i)=>{
+      if(td.tagName!=="TD"||td.hasAttribute("data-label"))return;
+      if(heads[i])td.setAttribute("data-label",heads[i]);
+    });
+  });
+}
+function labelAll(){document.querySelectorAll("table").forEach(labelTable);}
+labelAll();
+let queued=false;
+new MutationObserver(()=>{if(queued)return;queued=true;
+  requestAnimationFrame(()=>{queued=false;labelAll();});
 }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
