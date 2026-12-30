@@ -1459,7 +1459,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-1";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-2";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1670,7 +1670,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-1";
+const APP_VERSION="2026.12.30-2";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -2059,10 +2059,10 @@ function buildForm(){
   <details open id="sec_sig"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+4}</span><span class="secTitle">التوقيعات</span></summary>
     <div class="formCards"><div class="sigRow"><label>توقيع المشرف القائم بالزيارة</label><input id="sig1name" placeholder="الاسم"><input id="sig1date" type="date">
     <canvas id="sigCanvas1" class="sig" width="600" height="180"></canvas>
-    <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button></div>
+    <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button><button type="button" class="secondary no-print" onclick="sendSignatureWhatsApp('sig1')">📲 إرسال رابط توقيع واتساب (مرة واحدة)</button><span class="muted" id="sig1LinkStatus"></span></div>
     <div class="sigRow"><label>توقيع مدير المدرسة</label><input id="sig2name" placeholder="الاسم"><input id="sig2date" type="date">
     <canvas id="sigCanvas2" class="sig" width="600" height="180"></canvas>
-    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button></div></div>${secFootNavHtml("sig",SECTIONS.length+3,SECTIONS.length+extraSecs.length)}</details>`;
+    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button><button type="button" class="secondary no-print" onclick="sendSignatureWhatsApp('sig2')">📲 إرسال رابط توقيع واتساب (مرة واحدة)</button><span class="muted" id="sig2LinkStatus"></span></div></div>${secFootNavHtml("sig",SECTIONS.length+3,SECTIONS.length+extraSecs.length)}</details>`;
   $("formFields").innerHTML = html;
   if(window.__secNavObserver) window.__secNavObserver.disconnect();
   if("IntersectionObserver" in window){
@@ -3507,6 +3507,82 @@ function drawSigImages(){ [["sigCanvas1","sig1"],["sigCanvas2","sig2"]].forEach(
   const ctx=c.getContext("2d"); if(!ctx) return; ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height);
   if(sigData[key]){ const img=new Image(); img.onload=()=>ctx.drawImage(img,0,0,c.width,c.height); img.src=sigData[key]; } }); }
 function clearSig(key){ sigData[key]=""; drawSigImages(); formDirty=true; }
+/* ===== رابط توقيع واتساب لمرة واحدة ===== */
+let sigLinkPolls={};
+window.sendSignatureWhatsApp=async function(slot){
+  const st=$(slot+"LinkStatus");
+  if(!currentVisit?.id){ toast("احفظ الزيارة أولًا، ثم أرسل رابط التوقيع."); if(st)st.textContent="احفظ الزيارة أولًا لإنشاء رابط التوقيع."; return; }
+  const signer=$(slot+"name")?.value||(slot==="sig1"?($("f_0_3")?.value||""):"");
+  const school=$("f_1_0")?.value||"";
+  if(st)st.textContent="جارٍ إنشاء رابط توقيع لمرة واحدة…";
+  const {data,error}=await sb.rpc("create_signature_request",
+    {p_visit:currentVisit.id,p_slot:slot,p_signer:signer,p_school:school});
+  if(error||!data?.token){ if(st)st.textContent="تعذر إنشاء الرابط — يحتاج تشغيل ملف قاعدة البيانات المدمج أولًا."; toast("تعذر إنشاء رابط التوقيع: "+(error?.message||"")); return; }
+  const link=location.origin+location.pathname+"?sign="+data.token;
+  const who=slot==="sig1"?"المشرف القائم بالزيارة":"مدير المدرسة";
+  const text="السلام عليكم، يرجى التوقيع على استمارة زيارة أخصائي الأنظمة المدرسية"+(school?" — مدرسة "+school:"")+" بصفتك "+who+". افتح الرابط ووقّع بإصبعك على هاتفك (الرابط لمرة واحدة وينتهي خلال 48 ساعة):\n"+link;
+  window.open(window.whatsappUrl("",text),"_blank");
+  if(st)st.textContent="أُرسل الرابط — بانتظار التوقيع، وسيظهر هنا فورًا عند إتمامه.";
+  clearInterval(sigLinkPolls[slot]);
+  let tries=0;
+  sigLinkPolls[slot]=setInterval(async()=>{
+    if(++tries>240){ clearInterval(sigLinkPolls[slot]); return; }
+    const {data:rows}=await sb.from("signature_requests")
+      .select("signature_data,signer_name,used_at").eq("id",data.id).limit(1);
+    const r=rows?.[0];
+    if(r?.used_at&&r.signature_data){
+      clearInterval(sigLinkPolls[slot]);
+      sigData[slot]=r.signature_data;
+      if($(slot+"name")&&r.signer_name)$(slot+"name").value=r.signer_name;
+      if($(slot+"date"))$(slot+"date").value=new Date().toISOString().slice(0,10);
+      drawSigImages(); formDirty=true; saveDraft(); refreshArDates();
+      if(st)st.textContent="✓ وصل التوقيع وظهر في الاستمارة، وبطل الرابط.";
+      toast("✓ وصل التوقيع وظهر في الاستمارة");
+    }
+  },5000);
+};
+async function initSignatureLinkPage(){
+  const token=new URLSearchParams(location.search).get("sign");
+  if(!token) return false;
+  const ov=document.createElement("div");
+  ov.id="signPage"; ov.setAttribute("role","dialog"); ov.setAttribute("aria-label","صفحة التوقيع");
+  ov.style.cssText="position:fixed;inset:0;z-index:2147483000;background:var(--bg,#eef3f7);overflow:auto;padding:18px;direction:rtl";
+  ov.innerHTML='<div style="max-width:640px;margin:0 auto;background:var(--card,#fff);border:1px solid var(--border,#d7e0e8);border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.12)"><h2 style="margin:0 0 8px">✍️ التوقيع على استمارة الزيارة</h2><p class="muted" id="signInfo">جارٍ التحقق من الرابط…</p><div id="signBody" class="hidden"><label style="display:block;font-weight:700;margin:12px 0 6px">الاسم<input id="signName" style="width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border:1px solid var(--border,#d7e0e8);border-radius:10px;font:inherit"></label><label style="display:block;font-weight:700;margin:12px 0 6px">وقّع بإصبعك داخل الإطار</label><canvas id="signCanvas" width="600" height="220" style="width:100%;height:220px;background:#fff;border:2px dashed var(--border,#b9c6d2);border-radius:14px;touch-action:none"></canvas><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button type="button" id="signSubmit" style="flex:1;min-height:52px;font-size:1.05rem">اعتماد التوقيع وإرساله</button><button type="button" class="ghost" id="signClear" style="min-height:52px">مسح</button></div><p class="muted">الرابط لمرة واحدة: بعد اعتماد التوقيع يبطل ولا يمكن استعماله مجددًا.</p></div><p id="signMsg" style="font-weight:700"></p></div>';
+  document.body.appendChild(ov);
+  const info=ov.querySelector("#signInfo"),msg=ov.querySelector("#signMsg");
+  const {data,error}=await sb.rpc("get_signature_request",{p_token:token});
+  if(error||!data?.valid){
+    info.textContent=data?.used?"هذا الرابط استُعمل من قبل وبطل. اطلب رابطًا جديدًا إن لزم."
+      :data?.expired?"انتهت صلاحية هذا الرابط. اطلب رابطًا جديدًا."
+      :"رابط التوقيع غير صالح أو لم تُفعَّل الخدمة بعد.";
+    return true;
+  }
+  info.textContent="استمارة زيارة"+(data.school_name?" — مدرسة "+data.school_name:"")+" — توقيع "+(data.slot==="sig1"?"المشرف القائم بالزيارة":"مدير المدرسة")+".";
+  ov.querySelector("#signBody").classList.remove("hidden");
+  const nameEl=ov.querySelector("#signName"); nameEl.value=data.signer_name||"";
+  const c=ov.querySelector("#signCanvas"),ctx=c.getContext("2d");
+  ctx.lineWidth=2.6; ctx.lineCap="round"; ctx.strokeStyle="#1F4E78";
+  ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height);
+  let drawing=false,last=null,drawn=false;
+  const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};};
+  c.addEventListener("pointerdown",e=>{drawing=true;last=pos(e);c.setPointerCapture(e.pointerId);});
+  c.addEventListener("pointermove",e=>{if(!drawing)return;const q=pos(e);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(q.x,q.y);ctx.stroke();last=q;drawn=true;});
+  ["pointerup","pointercancel"].forEach(ev=>c.addEventListener(ev,()=>drawing=false));
+  ov.querySelector("#signClear").addEventListener("click",()=>{ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);drawn=false;});
+  ov.querySelector("#signSubmit").addEventListener("click",async()=>{
+    if(!drawn){msg.textContent="وقّع داخل الإطار أولًا.";return;}
+    msg.textContent="جارٍ إرسال التوقيع…";
+    const {data:ok,error:e2}=await sb.rpc("submit_signature",
+      {p_token:token,p_name:nameEl.value.trim(),p_data:c.toDataURL("image/jpeg",0.72)});
+    if(e2||!ok){msg.textContent="تعذر اعتماد التوقيع — قد يكون الرابط بطل أو انتهت صلاحيته.";return;}
+    ov.querySelector("#signBody").classList.add("hidden");
+    info.textContent="✓ تم استلام توقيعك وظهر في الاستمارة. شكرًا لك، وبطل الرابط الآن.";
+    msg.textContent="";
+  });
+  return true;
+}
+document.addEventListener("DOMContentLoaded",()=>{ initSignatureLinkPage(); });
+
 /* مرفقات الشواهد */
 function renderAttachments(){ const box=$("attachList"); if(!box) return;
   box.innerHTML=currentAttachments.length?currentAttachments.map((a,i)=>
@@ -9866,7 +9942,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
