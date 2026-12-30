@@ -1459,7 +1459,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-3";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-4";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1670,7 +1670,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-3";
+const APP_VERSION="2026.12.30-4";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -1932,7 +1932,8 @@ function fieldHtml(si, ii, label, type){
   if(type==="long"){
     const tpl = (label==="ملاحظات المشرف"&&NOTE_TEMPLATES.f_10_0) ? `<select id="${id}_tpl" class="no-print" aria-label="قوالب جاهزة"><option value="">— قالب جاهز (اختياري) —</option>${NOTE_TEMPLATES.f_10_0.map(t=>`<option value="${esc(t)}">${esc(t.slice(0,60))}…</option>`).join("")}</select>` : "";
     const smart = label==="ملاحظات المشرف" ? `<button type="button" class="secondary no-print" onclick="generateSmartNotes(true)">✨ توليد/تحديث التحليل الذكي</button><span class="muted no-print" id="smartNotesHint">تُكتب الملاحظات تلقائيًا بناءً على النتائج، ويمكنك تعديلها والإضافة عليها.</span>` : "";
-    return wrap(tpl+smart+`<textarea id="${id}" style="flex-basis:100%"></textarea>`);
+    const notesLink = label==="ملاحظات ومقترحات مدير المدرسة" ? `<button type="button" class="secondary no-print" onclick="sendNotesWhatsApp('${id}')">📲 إرسال رابط واتساب للمدير لكتابة ملاحظاته وتوقيعه (مرة واحدة)</button><span class="muted no-print" id="${id}NotesLinkStatus"></span>` : "";
+    return wrap(tpl+smart+notesLink+`<textarea id="${id}" style="flex-basis:100%"></textarea>`);
   }
   if(type==="number") return wrap(`<span class="stepper"><button type="button" class="no-print" data-step="-1" data-step-for="${id}" aria-label="إنقاص">−</button><input id="${id}" type="number" min="0" inputmode="numeric"><button type="button" class="no-print" data-step="1" data-step-for="${id}" aria-label="زيادة">+</button></span>`);
   if(type==="text"||type==="date") return wrap(`<input id="${id}" type="${type}">`);
@@ -3582,6 +3583,76 @@ async function initSignatureLinkPage(){
   return true;
 }
 document.addEventListener("DOMContentLoaded",()=>{ initSignatureLinkPage(); });
+/* ===== رابط ملاحظات مدير المدرسة واتساب لمرة واحدة ===== */
+let notesLinkPoll=null;
+window.sendNotesWhatsApp=async function(fieldId){
+  const st=$(fieldId+"NotesLinkStatus");
+  if(!currentVisit?.id){ toast("احفظ الزيارة أولًا، ثم أرسل رابط الملاحظات."); if(st)st.textContent="احفظ الزيارة أولًا لإنشاء رابط الملاحظات."; return; }
+  const school=$("f_1_0")?.value||"";
+  if(st)st.textContent="جارٍ إنشاء رابط ملاحظات لمرة واحدة…";
+  const {data,error}=await sb.rpc("create_notes_request",{p_visit:currentVisit.id,p_field:fieldId,p_school:school});
+  if(error||!data?.token){ if(st)st.textContent="تعذر إنشاء الرابط — يحتاج تشغيل ملف قاعدة البيانات المدمج أولًا."; toast("تعذر إنشاء رابط الملاحظات: "+(error?.message||"")); return; }
+  const link=location.origin+location.pathname+"?notes="+data.token;
+  const text="السلام عليكم، يرجى كتابة ملاحظاتك ومقترحاتك والتوقيع على استمارة زيارة أخصائي الأنظمة المدرسية"+(school?" — مدرسة "+school:"")+" بصفتك مدير المدرسة. افتح الرابط واكتب ملاحظاتك ووقّع بإصبعك على هاتفك (الرابط لمرة واحدة وينتهي خلال 48 ساعة):\n"+link;
+  window.open(window.whatsappUrl("",text),"_blank");
+  if(st)st.textContent="أُرسل الرابط — بانتظار ملاحظات المدير، وستظهر هنا فورًا عند إرسالها.";
+  clearInterval(notesLinkPoll); let tries=0;
+  notesLinkPoll=setInterval(async()=>{
+    if(++tries>240){ clearInterval(notesLinkPoll); return; }
+    const {data:rows}=await sb.from("signature_requests").select("notes_text,signature_data,signer_name,used_at").eq("id",data.id).limit(1);
+    const r=rows?.[0];
+    if(r?.used_at&&r.notes_text){
+      clearInterval(notesLinkPoll);
+      const el=$(fieldId); if(el)el.value=r.notes_text;
+      if(r.signature_data){ sigData.sig2=r.signature_data; if($("sig2name")&&r.signer_name)$("sig2name").value=r.signer_name; if($("sig2date"))$("sig2date").value=new Date().toISOString().slice(0,10); drawSigImages(); refreshArDates(); }
+      formDirty=true; saveDraft(); recalc();
+      if(st)st.textContent="✓ وصلت ملاحظات المدير وتوقيعه وظهرا في الاستمارة، وبطل الرابط.";
+      toast("✓ وصلت ملاحظات مدير المدرسة وتوقيعه وظهرا في الاستمارة");
+    }
+  },5000);
+};
+async function initNotesLinkPage(){
+  const token=new URLSearchParams(location.search).get("notes");
+  if(!token) return false;
+  const ov=document.createElement("div");
+  ov.id="notesPage"; ov.setAttribute("role","dialog"); ov.setAttribute("aria-label","صفحة ملاحظات مدير المدرسة");
+  ov.style.cssText="position:fixed;inset:0;z-index:2147483000;background:var(--bg,#eef3f7);overflow:auto;padding:18px;direction:rtl";
+  ov.innerHTML='<div style="max-width:640px;margin:0 auto;background:var(--card,#fff);border:1px solid var(--border,#d7e0e8);border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.12)"><h2 style="margin:0 0 8px">📝 ملاحظات ومقترحات مدير المدرسة</h2><p class="muted" id="notesInfo">جارٍ التحقق من الرابط…</p><div id="notesBody" class="hidden"><label style="display:block;font-weight:700;margin:12px 0 6px">الاسم<input id="notesName" style="width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border:1px solid var(--border,#d7e0e8);border-radius:10px;font:inherit"></label><label style="display:block;font-weight:700;margin:12px 0 6px">ملاحظاتك ومقترحاتك<textarea id="notesText" rows="8" maxlength="5000" placeholder="اكتب ملاحظاتك ومقترحاتك هنا…" style="width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border:1px solid var(--border,#d7e0e8);border-radius:10px;font:inherit"></textarea></label><label style="display:block;font-weight:700;margin:12px 0 6px">وقّع بإصبعك داخل الإطار</label><canvas id="notesCanvas" width="600" height="220" style="width:100%;height:220px;background:#fff;border:2px dashed var(--border,#b9c6d2);border-radius:14px;touch-action:none"></canvas><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button type="button" id="notesSubmit" style="flex:1;min-height:52px;font-size:1.05rem">اعتماد الملاحظات والتوقيع وإرسالهما</button><button type="button" class="ghost" id="notesClear" style="min-height:52px">مسح التوقيع</button></div><p class="muted">الرابط لمرة واحدة: بعد اعتماد الملاحظات والتوقيع يبطل ولا يمكن استعماله مجددًا.</p></div><p id="notesMsg" style="font-weight:700"></p></div>';
+  document.body.appendChild(ov);
+  const info=ov.querySelector("#notesInfo"),msg=ov.querySelector("#notesMsg");
+  const {data,error}=await sb.rpc("get_notes_request",{p_token:token});
+  if(error||!data?.valid){
+    info.textContent=data?.used?"هذا الرابط استُعمل من قبل وبطل. اطلب رابطًا جديدًا إن لزم."
+      :data?.expired?"انتهت صلاحية هذا الرابط. اطلب رابطًا جديدًا."
+      :"رابط الملاحظات غير صالح أو لم تُفعَّل الخدمة بعد.";
+    return true;
+  }
+  info.textContent="استمارة زيارة"+(data.school_name?" — مدرسة "+data.school_name:"")+" — ملاحظات ومقترحات مدير المدرسة.";
+  ov.querySelector("#notesBody").classList.remove("hidden");
+  const nc=ov.querySelector("#notesCanvas"),nctx=nc.getContext("2d");
+  nctx.lineWidth=2.6; nctx.lineCap="round"; nctx.strokeStyle="#1F4E78";
+  nctx.fillStyle="#fff"; nctx.fillRect(0,0,nc.width,nc.height);
+  let ndrawing=false,nlast=null,ndrawn=false;
+  const npos=e=>{const r=nc.getBoundingClientRect();return{x:(e.clientX-r.left)*nc.width/r.width,y:(e.clientY-r.top)*nc.height/r.height};};
+  nc.addEventListener("pointerdown",e=>{ndrawing=true;nlast=npos(e);nc.setPointerCapture(e.pointerId);});
+  nc.addEventListener("pointermove",e=>{if(!ndrawing)return;const q=npos(e);nctx.beginPath();nctx.moveTo(nlast.x,nlast.y);nctx.lineTo(q.x,q.y);nctx.stroke();nlast=q;ndrawn=true;});
+  ["pointerup","pointercancel"].forEach(ev=>nc.addEventListener(ev,()=>ndrawing=false));
+  ov.querySelector("#notesClear").addEventListener("click",()=>{nctx.fillStyle="#fff";nctx.fillRect(0,0,nc.width,nc.height);ndrawn=false;});
+  ov.querySelector("#notesSubmit").addEventListener("click",async()=>{
+    const text=ov.querySelector("#notesText").value.trim();
+    if(!text){msg.textContent="اكتب ملاحظاتك أولًا.";return;}
+    if(!ndrawn){msg.textContent="وقّع داخل الإطار أولًا.";return;}
+    msg.textContent="جارٍ إرسال الملاحظات والتوقيع…";
+    const {data:ok,error:e2}=await sb.rpc("submit_notes",{p_token:token,p_name:ov.querySelector("#notesName").value.trim(),p_text:text,p_sig:nc.toDataURL("image/jpeg",0.72)});
+    if(e2||!ok){msg.textContent="تعذر اعتماد الملاحظات — قد يكون الرابط بطل أو انتهت صلاحيته.";return;}
+    ov.querySelector("#notesBody").classList.add("hidden");
+    info.textContent="✓ تم استلام ملاحظاتك وتوقيعك وظهرا في الاستمارة. شكرًا لك، وبطل الرابط الآن.";
+    msg.textContent="";
+  });
+  return true;
+}
+document.addEventListener("DOMContentLoaded",()=>{ initNotesLinkPage(); });
+
 
 /* مرفقات الشواهد */
 function renderAttachments(){ const box=$("attachList"); if(!box) return;
@@ -9942,7 +10013,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
