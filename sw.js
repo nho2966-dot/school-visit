@@ -1,6 +1,6 @@
 /* استمارة زيارة أخصائي الأنظمة المدرسية — عامل خدمة
    الشبكة أولًا للصفحة حتى يصل كل تحديث فورًا، وكاش للموارد الثابتة. */
-const CACHE = "school-visit-v157";
+const CACHE = "school-visit-v158";
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
