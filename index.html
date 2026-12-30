@@ -1473,7 +1473,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-18";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-19";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1684,7 +1684,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-18";
+const APP_VERSION="2026.12.30-19";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -10583,7 +10583,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-18":["شريط أقسام الاستمارة صار بطاقات احترافية مرتبة بشبكة متساوية الأعمدة والارتفاعات بدل الأزرار المبعثرة متفاوتة العروض: ترويسة فيها السابق والتالي وعدّاد «القسم كذا من كذا» وشريط تقدم، وكل قسم بطاقة مرقمة بعنوانه كاملًا دون قص على الحاسوب والجوال، والقسم الحالي مميز بلون واضح. وأُصلح قص شريط التنقل الرئيسي تحت شريط الشعارين الأبيض: صار يلتصق أسفل الشريط الأبيض مباشرة بكامل ارتفاعه دون أن يغطي الشريط تبويباته عند التمرير. وأُصلح ظهور البنود المعطّلة من الأدمن: تبديل «مفعّل» يُحفظ ويُطبّق فورًا، والبند المعطّل يختفي من الاستمارة والتقرير والحساب حتى في الزيارات المحفوظة بلقطة بنية قديمة قبل التعطيل. وأُصلح اسم ملف PDF عند المشاركة (واتساب وغيره): اسم عربي سليم بشرطات بدل المسافات والرموز التي كانت تشوّهه رموزًا، مع عنوان عربي داخل الملف نفسه. وملاحظات المشرف الذكية أصبحت أكثر دقة وموضوعية: صياغة عربية سليمة إملائيًا ونحويًا، وتحليل منطقي بالأدلة (نسب المحاور وعدد البنود وأسبابها)، ونقاط قوة وتطوير مرتبة بالأولوية، ومقارنة بالزيارة السابقة وخطة متابعة."],"2026.12.30-17":["مراجعة بند مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي ومنع التكرار: أعداد روضة وتمهيدي وأساسي هي المصدر الوحيد القابل للإدخال، والفروق والمجموع تُحسب مرة واحدة ولا تُحفظ مكررة، ولا تظهر في التقرير إلا مرة واحدة في جدول مقسم بالمراحل مع المجموع، ولا تُحتسب الحقول المحسوبة في نسبة اكتمال القسم. ويشمل هذا الإصدار إعدادات الأدمن لمدة المسودة وآليات التعامل معها من الإصدار السابق."],"2026.12.30-16":["المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية/إرسال الأخصائي: عدّاد السماحية والإرسال الآلي يبدأ من لحظة الحفظ الصريح للزيارة لا من إنشاء المسودة. وللأدمن في الإعدادات التحكم بمدة بقاء المسودة قابلة للتعديل وآلية التعامل بعد انتهائها: أرشفة أو حذف أو تمديد تلقائي بعدد أيام ومرات يحددها، ثم الأرشفة بعد استنفاد التمديدات. يحتاج تشغيل ملف قاعدة البيانات المدمج لتطبيق الأرشفة/الحذف فعليًا في القاعدة، والواجهة تطبق الإعدادات فورًا."],"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-19":["نمط بطاقات احترافية موحّد لجميع الشاشات والنوافذ والحقول: كل حقل في فلاتر السجل وأشرطة الأدوات والنوافذ ولوحة الأدمن والاستمارة صار بطاقة مستقلة بتسميته، وكل شاشة وقسم ونافذة بنفس الحواف والحدود والظل والتدرج، والحقل المركّز مميز بإطار واضح، والفلتر المفعّل بقيمة مختارة مميز بحافة ذهبية ونقطة بجانب تسميته، ونطاق التاريخ بطاقة واحدة تجمع من وإلى وزر التقويم، على الحاسوب والجوال دون قص أو تمرير أفقي."],"2026.12.30-18":["شريط أقسام الاستمارة صار بطاقات احترافية مرتبة بشبكة متساوية الأعمدة والارتفاعات بدل الأزرار المبعثرة متفاوتة العروض: ترويسة فيها السابق والتالي وعدّاد «القسم كذا من كذا» وشريط تقدم، وكل قسم بطاقة مرقمة بعنوانه كاملًا دون قص على الحاسوب والجوال، والقسم الحالي مميز بلون واضح. وأُصلح قص شريط التنقل الرئيسي تحت شريط الشعارين الأبيض: صار يلتصق أسفل الشريط الأبيض مباشرة بكامل ارتفاعه دون أن يغطي الشريط تبويباته عند التمرير. وأُصلح ظهور البنود المعطّلة من الأدمن: تبديل «مفعّل» يُحفظ ويُطبّق فورًا، والبند المعطّل يختفي من الاستمارة والتقرير والحساب حتى في الزيارات المحفوظة بلقطة بنية قديمة قبل التعطيل. وأُصلح اسم ملف PDF عند المشاركة (واتساب وغيره): اسم عربي سليم بشرطات بدل المسافات والرموز التي كانت تشوّهه رموزًا، مع عنوان عربي داخل الملف نفسه. وملاحظات المشرف الذكية أصبحت أكثر دقة وموضوعية: صياغة عربية سليمة إملائيًا ونحويًا، وتحليل منطقي بالأدلة (نسب المحاور وعدد البنود وأسبابها)، ونقاط قوة وتطوير مرتبة بالأولوية، ومقارنة بالزيارة السابقة وخطة متابعة."],"2026.12.30-17":["مراجعة بند مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي ومنع التكرار: أعداد روضة وتمهيدي وأساسي هي المصدر الوحيد القابل للإدخال، والفروق والمجموع تُحسب مرة واحدة ولا تُحفظ مكررة، ولا تظهر في التقرير إلا مرة واحدة في جدول مقسم بالمراحل مع المجموع، ولا تُحتسب الحقول المحسوبة في نسبة اكتمال القسم. ويشمل هذا الإصدار إعدادات الأدمن لمدة المسودة وآليات التعامل معها من الإصدار السابق."],"2026.12.30-16":["المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية/إرسال الأخصائي: عدّاد السماحية والإرسال الآلي يبدأ من لحظة الحفظ الصريح للزيارة لا من إنشاء المسودة. وللأدمن في الإعدادات التحكم بمدة بقاء المسودة قابلة للتعديل وآلية التعامل بعد انتهائها: أرشفة أو حذف أو تمديد تلقائي بعدد أيام ومرات يحددها، ثم الأرشفة بعد استنفاد التمديدات. يحتاج تشغيل ملف قاعدة البيانات المدمج لتطبيق الأرشفة/الحذف فعليًا في القاعدة، والواجهة تطبق الإعدادات فورًا."],"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
@@ -13453,6 +13453,168 @@ new MutationObserver(()=>{if(queued)return;queued=true;
 }
 @media print{#mainNav{position:static!important}}
 </style>
+
+<style>
+/* ===== إصدار 2026.12.30-19: نمط بطاقات احترافية موحّد لجميع الشاشات والنوافذ والحقول =====
+   طلب ناصر: الحفاظ على نمط التصميم كبطاقات احترافية في كل مكان، ولقطته فلاتر السجل
+   حيث كانت الحقول عارية على خلفية واحدة. الآن: كل حقل بطاقة مستقلة بتسميتها، وكل
+   شاشة ونافذة وقسم بنفس الحواف والحدود والظل والتدرج، والحقل المركّز/المفعّل مميز. */
+:root{
+ --proRadius:18px;--proFieldRadius:16px;
+ --proBorder:1.5px solid color-mix(in srgb,var(--blue) 22%,var(--border));
+ --proShadow:0 6px 20px rgba(15,40,70,.08),0 1px 3px rgba(15,40,70,.06);
+ --proCardBg:linear-gradient(165deg,color-mix(in srgb,var(--blue) 6%,var(--card)),var(--card) 58%);
+ --proFieldBg:linear-gradient(165deg,color-mix(in srgb,var(--blue) 7%,var(--card)),var(--card) 62%);
+ --proFocus:0 0 0 3px color-mix(in srgb,var(--blue) 28%,transparent),0 8px 22px rgba(15,40,70,.13);
+}
+@media screen{
+ /* ---------- بطاقات الشاشات والأقسام ---------- */
+ .card,details,.proCard,.filtersCard,.visitCard,.cmpCard,.geoResult,.earthRow,
+ fieldset.card,#a11yPanel,.login,.planStatusCard{
+  border:var(--proBorder)!important;border-radius:var(--proRadius)!important;
+  background:var(--proCardBg)!important;box-shadow:var(--proShadow)!important;min-width:0}
+ .card>h2,.card>h3,.proCard>h3,.filtersHead h3,#adminContent h3,#adminContent h4{
+  border-inline-start:5px solid var(--accent);padding-inline-start:11px;border-radius:3px;
+  line-height:1.55}
+ details>summary{background:linear-gradient(160deg,var(--blue),var(--navy))!important;color:#fff!important;
+  border-radius:calc(var(--proRadius) - 2px) calc(var(--proRadius) - 2px) 0 0;padding:13px 16px}
+ details:not([open])>summary{border-radius:calc(var(--proRadius) - 2px)}
+ .stat{border:var(--proBorder)!important;border-top:5px solid var(--blue)!important;
+  border-radius:var(--proRadius)!important;background:var(--proCardBg)!important;box-shadow:var(--proShadow)}
+ #mainNav{border:var(--proBorder)!important;border-radius:var(--proRadius)!important;box-shadow:var(--proShadow)}
+ .toast{border-radius:14px!important;box-shadow:var(--proShadow)}
+
+ /* ---------- الحقول نفسها: مقاس وحواف وتركيز موحّد ---------- */
+ input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),
+ select,textarea{
+  min-height:48px;border:1.5px solid color-mix(in srgb,var(--blue) 26%,var(--border))!important;
+  border-radius:12px!important;background:var(--input)!important;color:var(--text);
+  padding:10px 12px;font-family:inherit;font-size:1rem;box-sizing:border-box;max-width:100%}
+ textarea{min-height:88px;line-height:1.75}
+ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{
+  outline:none!important;border-color:var(--blue)!important;box-shadow:var(--proFocus)}
+ input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(--navy);flex:0 0 auto}
+
+ /* ---------- كل حقل بطاقة: الفلاتر وأشرطة الأدوات والنوافذ والإدارة والدخول ---------- */
+ .filterField,.toolbar>label,.filters>label,.modalBody .toolbar>label,
+ .loginFormCard,#adminContent label:has(>input:not([type=checkbox]):not([type=radio])),
+ #adminContent label:has(>select),#adminContent label:has(>textarea){
+  display:flex;flex-direction:column;gap:7px;min-width:0;height:100%;box-sizing:border-box;
+  padding:11px 12px;border:var(--proBorder);border-radius:var(--proFieldRadius);
+  background:var(--proFieldBg);box-shadow:0 3px 10px rgba(15,40,70,.06);
+  font-weight:800;font-size:.9rem;line-height:1.55;text-align:start;
+  transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease}
+ .filterField>span:first-child,.toolbar>label>span:first-child{color:var(--navy);padding-inline-start:2px;text-align:start;width:100%}
+ html[data-theme="dark"] .filterField>span:first-child,
+ html[data-theme="dark"] .toolbar>label>span:first-child{color:var(--text)}
+ .filterField:focus-within,.toolbar>label:focus-within,.filters>label:focus-within,
+ .modalBody .toolbar>label:focus-within{
+  border-color:var(--blue);box-shadow:var(--proFocus)}
+ /* فلتر مفعّل بقيمة مختارة: حافة ذهبية ونقطة بجانب التسمية */
+ .filterField.hasValue{border-color:var(--accent);
+  box-shadow:inset 0 0 0 1px var(--accent),0 4px 14px rgba(191,143,0,.16)}
+ .filterField.hasValue>span:first-child::after{content:" ●";color:var(--accent);font-size:.72em;vertical-align:middle}
+ .filterField select,.filterField input,.toolbar>label select,.toolbar>label input,
+ .modalBody .toolbar>label select,.modalBody .toolbar>label input{width:100%;margin-top:auto}
+ .login label{display:block;font-weight:800;margin:14px 2px 7px}
+ .login input{width:100%;margin:0 0 4px}
+ .login button[type=submit]{width:100%;min-height:54px;margin-top:14px}
+ /* حقول عارية داخل أشرطة الأدوات (فلاتر الخطة وغيرها): بطاقة حقل بنفس النمط */
+ .toolbar>select,.toolbar>input:not([type=checkbox]):not([type=radio]):not([type=file]){
+  min-height:52px;border-radius:var(--proFieldRadius)!important;background:var(--proFieldBg)!important;
+  font-weight:700;box-shadow:0 3px 10px rgba(15,40,70,.06)}
+ .toolbar>select:focus,.toolbar>input:focus{background:var(--input)!important}
+ /* صفوف النوافذ بطاقات حقول */
+ .modalBody .row{border:var(--proBorder)!important;border-radius:var(--proFieldRadius);
+  background:var(--proFieldBg);padding:12px!important;margin:0 0 10px!important;gap:7px}
+ .modalBody .row:focus-within{border-color:var(--blue);box-shadow:var(--proFocus)}
+ .modalBox{border:var(--proBorder)!important;border-radius:22px!important;box-shadow:0 24px 60px rgba(10,25,40,.35)!important}
+ .modalBody fieldset.card{border-radius:var(--proRadius)!important}
+ .modalBody fieldset legend{font-weight:900;color:var(--navy)}
+ html[data-theme="dark"] .modalBody fieldset legend{color:var(--text)}
+ /* حقول الاستمارة: نفس الحواف والظل والتركيز */
+ #formFields .formCards>.row,#formFields .formCards>.sigRow{
+  border:var(--proBorder)!important;border-inline-start:5px solid var(--accent)!important;
+  border-radius:var(--proFieldRadius)!important;background:var(--proFieldBg)!important;
+  box-shadow:0 3px 10px rgba(15,40,70,.06)!important}
+ #formFields .formCards>.row:focus-within,#formFields .formCards>.sigRow:focus-within{
+  border-color:var(--blue)!important;border-inline-start-color:var(--blue)!important;box-shadow:var(--proFocus)!important}
+ #formFields>details{border:var(--proBorder)!important;border-radius:var(--proRadius)!important;box-shadow:var(--proShadow)!important}
+
+ /* ---------- فلاتر السجل (لقطة ناصر) ---------- */
+ .filtersCard{padding:18px}
+ .filtersHead{margin-bottom:14px}
+ .filtersCard .toolbar{align-items:stretch;margin-bottom:12px}
+ .filtersCard .toolbar .searchField{height:auto}
+ .filtersCard .toolbar .searchField input{height:48px;min-height:48px;max-height:48px}
+ .filtersCard .toolbar>button{height:52px;min-height:52px;align-self:end;white-space:nowrap}
+ .filtersCard .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));
+  gap:12px;align-items:stretch;background:transparent;border:none;box-shadow:none;padding:0;margin:0}
+ .filtersCard .dateRangeFilter{grid-column:span 3;display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:stretch;min-width:0;
+  padding:11px 12px;border:var(--proBorder);border-radius:var(--proFieldRadius);
+  background:var(--proFieldBg);box-shadow:0 3px 10px rgba(15,40,70,.06)}
+ .filtersCard .dateRangeFilter:focus-within{border-color:var(--blue);box-shadow:var(--proFocus)}
+ .filtersCard .dateRangeFilter .filterField{border:none;box-shadow:none;background:transparent;padding:0;height:auto}
+ .filtersCard .dateRangeFilter .arCalBtn{align-self:end;min-height:48px;white-space:nowrap}
+ .filterActions{display:flex;align-items:stretch}
+ .filterActions button{width:100%;min-height:52px;height:100%}
+
+ /* ---------- الجداول داخل البطاقات ---------- */
+ table th{background:linear-gradient(180deg,var(--navy),var(--blue));color:#fff;
+  padding:11px 10px;text-align:center;vertical-align:middle}
+ table tbody tr:nth-child(even){background:color-mix(in srgb,var(--blue) 4%,transparent)}
+ @media(hover:hover){table tbody tr:hover{background:color-mix(in srgb,var(--blue) 8%,transparent)}}
+ @media(max-width:760px){
+  table tbody tr,table tfoot tr{border:var(--proBorder)!important;border-radius:var(--proFieldRadius)!important;
+   background:var(--proFieldBg)!important;box-shadow:0 3px 10px rgba(15,40,70,.06)}
+ }
+ /* شرائح وشارات بنفس اللغة */
+ .chip{border:var(--proBorder);border-radius:999px;background:var(--proFieldBg);padding:4px 12px;font-weight:700}
+
+ @media(max-width:760px){
+  .filtersCard{padding:12px}
+  .filtersCard .filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .filtersCard .dateRangeFilter{grid-column:1/-1}
+  .filterField,.toolbar>label,.filters>label{padding:10px;border-radius:14px;font-size:.88rem}
+  .filterField select,.filterField input{font-size:.92rem;padding:9px 8px}
+  .filtersCard .toolbar>button{min-height:50px}
+ }
+ @media(max-width:430px){
+  .filterField select,.filterField input{font-size:.86rem;padding:9px 6px}
+  .filtersCard .dateRangeFilter{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .filtersCard .dateRangeFilter .arCalBtn{grid-column:1/-1;width:100%}
+ }
+ @media(prefers-reduced-motion:reduce){
+  .filterField,.toolbar>label,.filters>label{transition:none}}
+}
+@media print{
+ .card,details,.proCard,.filtersCard,.stat,.visitCard{box-shadow:none!important;background:#fff!important}
+ .filterField,.toolbar>label{box-shadow:none!important;background:#fff!important}
+}
+</style>
+<script>
+/* تمييز بطاقة الفلتر المفعّل بقيمة مختارة في فلاتر السجل */
+(function(){
+"use strict";
+function mark(el){
+  var f=el&&el.closest?el.closest(".filterField"):null;if(!f)return;
+  var v=(el.id==="sortBy")?"":String(el.value||"").trim();
+  f.classList.toggle("hasValue",!!v);
+}
+function scan(){document.querySelectorAll(".filterField select,.filterField input").forEach(mark);}
+document.addEventListener("change",function(e){mark(e.target);},true);
+document.addEventListener("input",function(e){mark(e.target);},true);
+document.addEventListener("click",function(e){
+  if(e.target&&e.target.closest&&e.target.closest("#clearFiltersBtn"))setTimeout(scan,60);
+},true);
+scan();
+var queued=false;
+new MutationObserver(function(){if(queued)return;queued=true;
+  requestAnimationFrame(function(){queued=false;scan();});
+}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 
 </body>
 </html>
