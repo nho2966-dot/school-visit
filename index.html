@@ -1473,7 +1473,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-21";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-22";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1684,7 +1684,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-21";
+const APP_VERSION="2026.12.30-22";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -8893,14 +8893,15 @@ function genPlanDistribute(total,o,per,otherByDate){
 function genPlanConflicts(){
   const o=genPlanOptions(),c=o.constraints,other=genPlanOtherSupervisors(genPlanState.sup),distDays=o.workDays.slice(0,o.daysPerWeek);
   const maxSup=c.oneSupPerDay?1:o.maxSupPerDay;
-  const perDayCount={},weekCount={},dayWilayats={},schoolDates={},schoolCount={};
+  const perDayCount={},weekCount={},dayWilayats={},schoolDates={},schoolCount={},dupCount={};
   const busy=supervisorBusyDates(genPlanState.sup);
   const linkedKeys=new Set(linkedSchoolRecords(genPlanState.sup).map(r=>r.external_key));
   genPlanState.rows.forEach(r=>{ perDayCount[r.visit_date]=(perDayCount[r.visit_date]||0)+1;
     const wk=planWeekKey(r.visit_date); weekCount[wk]=(weekCount[wk]||0)+1;
     (dayWilayats[r.visit_date]=dayWilayats[r.visit_date]||new Set()).add(String(r.wilayat||""));
     (schoolDates[r.school_key]=schoolDates[r.school_key]||[]).push(r.visit_date);
-    schoolCount[r.school_key]=(schoolCount[r.school_key]||0)+1; });
+    schoolCount[r.school_key]=(schoolCount[r.school_key]||0)+1;
+    const dk=r.school_key+"|"+r.visit_date; dupCount[dk]=(dupCount[dk]||0)+1; });
   return genPlanState.rows.map(r=>{ const others=other[r.visit_date]?.size||0;
     if(!distDays.length) return "لا أيام عمل مختارة";
     if(!distDays.includes(planParseDate(r.visit_date).getDay())) return "خارج أيام التوزيع";
@@ -8914,6 +8915,7 @@ function genPlanConflicts(){
     if(c.weeklyCap&&weekCount[planWeekKey(r.visit_date)]>c.weeklyCap) return "يتجاوز الحد الأسبوعي "+c.weeklyCap;
     if(c.sameWilayatDay&&dayWilayats[r.visit_date].size>1) return "أكثر من ولاية في اليوم الواحد (محدد: ولاية واحدة باليوم)";
     if(c.noRepeat&&schoolCount[r.school_key]>1) return "المدرسة مكررة في الخطة (محدد: عدم تكرار المدرسة)";
+    if(dupCount[r.school_key+"|"+r.visit_date]>1) return "نفس المدرسة مكررة في نفس اليوم";
     if(c.minGap){ const ds=[...schoolDates[r.school_key]].sort();
       for(let i=1;i<ds.length;i++){ const gap=Math.round((planParseDate(ds[i])-planParseDate(ds[i-1]))/86400000);
         if(gap<c.minGap) return "الفاصل بين زيارتي المدرسة "+gap+" يومًا أقل من المحدد "+c.minGap; } }
@@ -8994,14 +8996,28 @@ function previewGeneratedPlan(){
     +(dist.unplaced?" — ⚠️ تعذّر توزيع "+dist.unplaced+" بندًا مع احترام المحددات المختارة؛ خفّف محددًا أو زِد أيام التوزيع/الفترة.":"")+".";
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
   const excludedList=linkedSchoolRecords(supId).filter(r=>genPlanState.excluded.has(r.external_key));
+  genPlanState.excludedList=excludedList; genPlanState.hasSchools=!!schools.length;
+  renderGenPlanPreview();
+  renderGenPlanSchoolPick();
+}
+
+/* رسم معاينة الخطة الفردية من الصفوف الحالية (يبقي تعديلات السحب/النقل اليدوي) */
+function renderGenPlanPreview(){
+  const o=genPlanOptions(),otherByDate=genPlanOtherSupervisors(genPlanState.sup);
+  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const conflicts=genPlanConflicts();
+  const excludedList=genPlanState.excludedList||[];
   $("genPlanPreview").innerHTML=(excludedList.length
       ?'<p class="muted">مستثناة: '+excludedList.map(r=>esc(r.data.school_name)
         +' <button type="button" class="ghost" onclick="genPlanRestore(this.dataset.k)" data-k="'+esc(r.external_key)+'">إعادة</button>').join("، ")+"</p>":"")
-    +(schools.length
-    ? genPlanCalendarHtml(otherByDate,o)
+    +(genPlanState.hasSchools
+    ? genPlanCalendarHtml(otherByDate,o,conflicts)
+    + '<p class="muted">✋ <b>سحب وإفلات:</b> اسحب مقبض ⠿ بجانب أي بند أو بطاقة مدرسته في الملخص التقويمي — باللمس أو بالفأرة — وأفلته على يوم آخر أو على بند آخر لتعديل تاريخه قبل الحفظ. تُفحص الشروط بعد كل نقل، والبند المخالف يُوسم ويُمنع الحفظ حتى يُصحَّح.</p>'
     + '<div class="planTableWrap"><table class="planPreviewTable"><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>زيارات سابقة</th><th>🎯 الأولوية وسبب الترشيح</th><th>الهدف</th><th>إجراءات</th></tr></thead><tbody>'
-      +genPlanState.rows.map((r,i)=>'<tr draggable="true" ondragstart="genPlanDragStart(event,'+i+')" ondragover="event.preventDefault()" ondrop="genPlanDropOnRow(event,'+i+')"><td>'+(i+1)+'</td><td><input type="date" value="'+r.visit_date+'" onchange="genPlanEdit('+i+',\'visit_date\',this.value)"></td>'
-        +"<td>"+dayNames[planParseDate(r.visit_date).getDay()]+"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")
+      +genPlanState.rows.map((r,i)=>'<tr data-drop-gen-row="'+i+'"'+(conflicts[i]?' class="conflictRow"':"")+'><td><span class="dragHandle" data-drag-gen="'+i+'" title="اسحب باللمس أو الفأرة لنقل البند ليوم آخر">⠿</span>'+(i+1)+'</td><td><input type="date" value="'+r.visit_date+'" onchange="genPlanEdit('+i+',\'visit_date\',this.value)"></td>'
+        +"<td>"+dayNames[planParseDate(r.visit_date).getDay()]+"</td><td>"+esc(r.school_name)
+        +(conflicts[i]?'<span class="conflictBadge">⛔ '+esc(conflicts[i])+"</span>":"")
+        +"</td><td>"+esc(r.wilayat||"—")
         +"</td><td>"+esc(r.specialist_name||"—")+"</td><td>"+r.visits_count+"</td><td>"+priorityBadgeHtml(r.priority)+"</td>"
         +'<td><input value="'+esc(r.goal)+'" onchange="genPlanEdit('+i+',\'goal\',this.value)" style="min-width:130px"></td>'
         +'<td style="white-space:nowrap"><button type="button" class="ghost" onclick="genPlanShiftDay('+i+',-1)" title="نقل لليوم السابق">◀️</button>'
@@ -9009,18 +9025,26 @@ function previewGeneratedPlan(){
         +'<button type="button" class="ghost" onclick="genPlanMove('+i+',-1)" title="تقديم">⬆️</button>'
         +'<button type="button" class="ghost" onclick="genPlanMove('+i+',1)" title="تأخير">⬇️</button>'
         +'<button type="button" class="danger" onclick="genPlanExclude('+i+')" title="استثناء/حذف من المعاينة">🗑️</button></td></tr>').join("")
-      +"</tbody></table></div><p class='muted'>معاينة التوزيع قبل الاعتماد — اسحب أي بند وأفلته على يوم في الملخص التقويمي أو على بند آخر، أو انقله بأزرار اليوم السابق/التالي، أو عدّل تاريخه. أي تغيير في الخيارات يعيد التوليد فورًا. البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
+      +"</tbody></table></div><p class='muted'>معاينة التوزيع قبل الاعتماد — أي تغيير في خيارات التوليد يعيد التوليد فورًا ويُلغي النقل اليدوي. البنود الموجودة مسبقًا بنفس المدرسة والتاريخ لن تتكرر.</p>"
     : '<p class="error">لا مدارس مستهدفة متاحة لهذا المشرف ضمن النوع والعدد المحددين (أو كلها مستثناة). عدّل الاستهداف أو اربطه بمدارسه أولًا أو أعد المستثناة.</p>');
-  const conflicts=genPlanConflicts();
-  if(conflicts.some(Boolean)) $("genPlanStatus").textContent="⚠️ توجد بنود تخالف المحددات المختارة ("+[...new Set(conflicts.filter(Boolean))].join("؛ ")+")؛ حرّكها قبل الحفظ.";
+  const dist=genPlanState.dist||{};
+  if(conflicts.some(Boolean)) $("genPlanStatus").textContent="⛔ توجد بنود تخالف المحددات المختارة ("+[...new Set(conflicts.filter(Boolean))].join("؛ ")+")؛ انقلها بالسحب لمكان سليم قبل الحفظ، ولن تُحفظ مخالفة.";
   else if(dist.unplaced) $("genPlanStatus").textContent="⛔ "+(dist.reason||("تعذّر توزيع "+dist.unplaced+" بندًا"))+" الحفظ ممنوع حتى تُعدَّل الشروط.";
   else if(dist.extendedTo) $("genPlanStatus").textContent="📅 وُزّعت كل البنود مع الالتزام الصارم بالمحددات، ومُدّد التوزيع بعد نهاية الفترة حتى "+dist.extendedTo+" حتى لا يُكسر أي محدد.";
   else if(!$("genPlanStatus").textContent.startsWith("جارٍ")) $("genPlanStatus").textContent="";
   $("genPlanSaveBtn").disabled=!genPlanState.rows.length||conflicts.some(Boolean)||!!dist.unplaced;
-  renderGenPlanSchoolPick();
+  return conflicts;
+}
+function genPlanMoveRowToDate(i,ds){
+  const r=genPlanState.rows[i]; if(!r||!ds||r.visit_date===ds) return false;
+  r.visit_date=ds;
+  const conflicts=renderGenPlanPreview();
+  if(conflicts[i]) toast("نُقل «"+r.school_name+"» إلى "+ds+" لكنه يخالف الشروط: "+conflicts[i]+" — الحفظ ممنوع حتى يُصحَّح.",true);
+  else toast("نُقل «"+r.school_name+"» إلى "+ds+" ✓ والشروط سليمة.");
+  return true;
 }
 
-function genPlanCalendarHtml(otherByDate,o){
+function genPlanCalendarHtml(otherByDate,o,conflicts){
   const byDate={}; genPlanState.rows.forEach((r,i)=>{(byDate[r.visit_date]=byDate[r.visit_date]||[]).push(i);});
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
   const dates=Object.keys(byDate).sort();
@@ -9028,10 +9052,11 @@ function genPlanCalendarHtml(otherByDate,o){
   return '<div class="calPeriodGrid" style="margin:8px 0" aria-label="معاينة تقويمية للتوزيع">'
     +dates.map(ds=>{ const others=[...(otherByDate[ds]||[])];
       const over=o.maxSupPerDay&&others.length>=o.maxSupPerDay;
-      return '<div ondragover="event.preventDefault()" ondrop="genPlanDropOnDate(event,\''+ds+'\')" '
+      return '<div data-drop-gen-date="'+ds+'" '
         +'class="calDay'+(ds===planDateStr(new Date())?" today":"")+'" style="'+(over?"border-color:#c0392b;":"")+'">'
         +'<span class="calDayHead"><span>'+dayNames[planParseDate(ds).getDay()]+' '+planParseDate(ds).getDate()+'</span><span class="calMonth">'+AR_MONTHS[planParseDate(ds).getMonth()]+' '+planParseDate(ds).getFullYear()+' م</span></span>'
-        +byDate[ds].length+' زيارة لهذا المشرف'
+        +byDate[ds].length+' زيارة لهذا المشرف<br>'
+        +byDate[ds].map(i=>'<span class="dragChip" data-drag-gen="'+i+'" title="اسحب باللمس أو الفأرة لنقلها ليوم آخر">⠿ '+esc(genPlanState.rows[i].school_name)+'</span>').join("")
         +(others.length?'<br><span class="muted">مشرفون آخرون: '+others.map(id=>esc(profileName(id,""))).join("، ")+'</span>':"")
         +(over?'<br><span class="error">⚠️ يتجاوز حد المشرفين باليوم</span>':"")
         +'<br><span class="muted">أفلت بندًا هنا لنقله لهذا اليوم</span></div>'; }).join("")+"</div>";
@@ -9041,38 +9066,18 @@ function genPlanDragStart(ev,i){ genPlanDragIndex=i; try{ev.dataTransfer.setData
 function genPlanDraggedIndex(ev){ const v=Number(ev.dataTransfer?.getData("text/plain"));
   return Number.isInteger(v)&&genPlanState.rows[v]?v:genPlanDragIndex; }
 function genPlanDropOnDate(ev,ds){ ev.preventDefault(); const i=genPlanDraggedIndex(ev);
-  if(i==null||!genPlanState.rows[i]) return; genPlanState.rows[i].visit_date=ds; previewGeneratedPlanKeepEdits(); }
+  if(i==null||!genPlanState.rows[i]) return; genPlanMoveRowToDate(i,ds); }
 function genPlanDropOnRow(ev,j){ ev.preventDefault(); const i=genPlanDraggedIndex(ev);
   if(i==null||!genPlanState.rows[i]||!genPlanState.rows[j]) return;
-  genPlanState.rows[i].visit_date=genPlanState.rows[j].visit_date; previewGeneratedPlanKeepEdits(); }
+  genPlanMoveRowToDate(i,genPlanState.rows[j].visit_date); }
 function genPlanShiftDay(i,dir){ const r=genPlanState.rows[i]; if(!r) return;
   const o=genPlanOptions(),distDays=o.workDays.slice(0,o.daysPerWeek),d=planParseDate(r.visit_date);
   let guard=0; do{ d.setDate(d.getDate()+dir); }while(!distDays.includes(d.getDay())&&guard++<14);
   r.visit_date=planDateStr(d); previewGeneratedPlanKeepEdits(); }
 function genPlanEdit(i,field,value){ if(genPlanState.rows[i]){ genPlanState.rows[i][field]=value;
   if(field==="visit_date") previewGeneratedPlanKeepEdits(); } }
-function previewGeneratedPlanKeepEdits(){ // تحديث اسم اليوم دون فقد التعديلات: إعادة رسم من الصفوف الحالية
-  const rows=genPlanState.rows,excluded=genPlanState.excluded;
-  previewGeneratedPlan();
-  // استرجاع تعديلات التاريخ/الهدف للمدارس نفسها
-  const byKey={}; rows.forEach(r=>byKey[r.school_key]=r);
-  genPlanState.rows.forEach(r=>{ const old=byKey[r.school_key];
-    if(old){ r.visit_date=old.visit_date; r.goal=old.goal; } });
-  genPlanState.excluded=excluded;
-  const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  const cal=document.querySelector('#genPlanPreview [aria-label="معاينة تقويمية للتوزيع"]');
-  if(cal){ const tmp=document.createElement("div");
-    tmp.innerHTML=genPlanCalendarHtml(genPlanOtherSupervisors(genPlanState.sup),genPlanOptions());
-    if(tmp.firstElementChild) cal.replaceWith(tmp.firstElementChild); }
-  const conflicts=genPlanConflicts();
-  $("genPlanStatus").textContent=conflicts.some(Boolean)
-    ?"⚠️ توجد بنود تخالف أيام التوزيع أو حد المشرفين باليوم؛ حرّكها قبل الحفظ.":"";
-  $("genPlanSaveBtn").disabled=!genPlanState.rows.length||conflicts.some(Boolean);
-  document.querySelectorAll("#genPlanPreview tbody tr").forEach((tr,i)=>{
-    const r=genPlanState.rows[i]; if(!r) return;
-    tr.children[1].querySelector("input").value=r.visit_date;
-    tr.children[2].textContent=dayNames[planParseDate(r.visit_date).getDay()];
-    tr.children[8].querySelector("input").value=r.goal; });
+function previewGeneratedPlanKeepEdits(){ // إعادة رسم من الصفوف الحالية دون إعادة توليد: تبقى تعديلات السحب والنقل اليدوي
+  renderGenPlanPreview();
 }
 function genPlanMove(i,dir){ const j=i+dir,rows=genPlanState.rows;
   if(j<0||j>=rows.length) return;
@@ -9395,10 +9400,71 @@ function previewBulkGeneratedPlans(){
         return (never?" — 🆕 مدارس لم تُزر أبدًا: "+never:"")
           +(forgotten?" — ⏳ منسية منذ أكثر من 6 أشهر: "+forgotten:"")
           +" — الترتيب بموازنة عبء المشرفين (الأقل عبئًا أولًا)."; })()+".";
+  renderBulkPreview();
+}
+/* فحص شروط المعاينة الجماعية بعد أي نقل يدوي: نفس محددات التوليد الصارمة،
+   عبر كل المشرفين في المعاينة + البنود المخططة الموجودة أصلًا. */
+function bulkGenConflicts(){
+  const o=bulkGenOptions(),c=o.constraints,distDays=o.workDays.slice(0,o.daysPerWeek);
+  const maxSup=c.oneSupPerDay?1:o.maxSupPerDay;
+  const supsByDate={},busyBySup={};
+  (planItems||[]).forEach(it=>{ if(["planned","postponed"].includes(it.status||"planned")){
+    (supsByDate[it.visit_date]=supsByDate[it.visit_date]||new Set()).add(it.supervisor_id);
+    (busyBySup[it.supervisor_id]=busyBySup[it.supervisor_id]||new Set()).add(it.visit_date); } });
+  bulkGenState.groups.forEach(g=>{ if(!g.include)return;
+    g.rows.forEach(r=>{ (supsByDate[r.visit_date]=supsByDate[r.visit_date]||new Set()).add(g.sup.id); }); });
+  const byGroup=new Map(); let any=false; const reasons=new Set();
+  bulkGenState.groups.forEach(g=>{
+    const perDayCount={},weekCount={},dayWilayats={},schoolDates={},schoolCount={},dupCount={};
+    g.rows.forEach(r=>{ perDayCount[r.visit_date]=(perDayCount[r.visit_date]||0)+1;
+      const wk=planWeekKey(r.visit_date); weekCount[wk]=(weekCount[wk]||0)+1;
+      (dayWilayats[r.visit_date]=dayWilayats[r.visit_date]||new Set()).add(String(r.wilayat||""));
+      (schoolDates[r.school_key]=schoolDates[r.school_key]||[]).push(r.visit_date);
+      schoolCount[r.school_key]=(schoolCount[r.school_key]||0)+1;
+      const dk=r.school_key+"|"+r.visit_date; dupCount[dk]=(dupCount[dk]||0)+1; });
+    const linkedKeys=c.linkedOnly?new Set(linkedSchoolRecords(g.sup.id).map(r=>r.external_key)):null;
+    const busy=busyBySup[g.sup.id]||new Set();
+    const arr=g.rows.map(r=>{
+      if(!g.include) return "";
+      const others=[...(supsByDate[r.visit_date]||[])].filter(id=>id!==g.sup.id).length;
+      let why="";
+      if(!distDays.length) why="لا أيام عمل مختارة";
+      else if(!distDays.includes(planParseDate(r.visit_date).getDay())) why="خارج أيام التوزيع";
+      else if(c.avoidDays.includes(planParseDate(r.visit_date).getDay())) why="في يوم مستبعَد بالمحددات";
+      else if(c.noPast&&r.visit_date<planDateStr(new Date())) why="تاريخ ماضٍ";
+      else if(linkedKeys&&!linkedKeys.has(r.school_key)) why="مدرسة غير مربوطة بهذا المشرف (محدد: المدارس المربوطة فقط)";
+      else if(c.avoidExisting&&busy.has(r.visit_date)) why="يوم مشغول للمشرف بزيارة مخططة (محدد: تجنب أيام المشرف المشغولة)";
+      else if(maxSup&&others>=maxSup) why=c.oneSupPerDay?"يخرج مشرف آخر في نفس اليوم (محدد: مشرف واحد باليوم)":"يتجاوز حد المشرفين باليوم ("+others+" آخرون)";
+      else if(dupCount[r.school_key+"|"+r.visit_date]>1) why="نفس المدرسة مكررة في نفس اليوم";
+      else{
+        const cap=[c.dailyCap,o.perDay].filter(x=>Number(x)>0);
+        if(cap.length&&perDayCount[r.visit_date]>Math.min(...cap)) why="يتجاوز الحد اليومي "+Math.min(...cap);
+        else if(c.weeklyCap&&weekCount[planWeekKey(r.visit_date)]>c.weeklyCap) why="يتجاوز الحد الأسبوعي "+c.weeklyCap;
+        else if(c.sameWilayatDay&&dayWilayats[r.visit_date].size>1) why="أكثر من ولاية في اليوم الواحد (محدد: ولاية واحدة باليوم)";
+        else if(c.noRepeat&&schoolCount[r.school_key]>1) why="المدرسة مكررة في الخطة (محدد: عدم تكرار المدرسة)";
+        else if(c.minGap){ const ds=[...schoolDates[r.school_key]].sort();
+          for(let i=1;i<ds.length;i++){ const gap=Math.round((planParseDate(ds[i])-planParseDate(ds[i-1]))/86400000);
+            if(gap<c.minGap){ why="الفاصل بين زيارتي المدرسة "+gap+" يومًا أقل من المحدد "+c.minGap; break; } } }
+      }
+      if(why){ any=true; reasons.add(why); }
+      return why; });
+    byGroup.set(g.sup.id,arr);
+  });
+  return {byGroup,any,reasons:[...reasons]};
+}
+/* رسم معاينة الجماعي من المجموعات الحالية (يبقي النقل اليدوي بالسحب) */
+function renderBulkPreview(){
   const dayNames=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  $("bulkGenPreview").innerHTML=bulkGenState.groups.map(g=>{
+  const conflicts=bulkGenConflicts();
+  const totalRows=bulkGenState.groups.filter(g=>g.include).reduce((n,g)=>n+g.rows.length,0);
+  const allDates=[...new Set(bulkGenState.groups.filter(g=>g.include)
+    .flatMap(g=>g.rows.map(r=>r.visit_date)))].sort();
+  $("bulkGenPreview").innerHTML=(totalRows
+    ?'<p class="muted">✋ <b>سحب وإفلات:</b> اسحب مقبض ⠿ بجانب أي بند — باللمس أو بالفأرة — وأفلته على بطاقة مشرف آخر لنقله إليه، أو على يوم من أيام المشرف أو على بند آخر لتغيير يومه ومشرفه معًا. تُفحص الشروط بعد كل نقل، والبند المخالف يُوسم ويُمنع حفظ الجميع حتى يُصحَّح.</p>':"")
+    +bulkGenState.groups.map(g=>{
     const gov=g.rows.filter(r=>schoolTypeByName(r.school_name)==="حكومية").length;
-    return '<div class="card" style="margin:8px 0"><div class="toolbar">'
+    const gConf=conflicts.byGroup.get(g.sup.id)||[];
+    return '<div class="card" data-drop-bulk-sup="'+g.sup.id+'" style="margin:8px 0"><div class="toolbar">'
       +'<label><input type="checkbox" '+(g.include?"checked ":"")+(g.linked?"":"disabled ")
       +'onchange="bulkGenToggleSup(this.dataset.id,this.checked)" data-id="'+g.sup.id+'"> <b>'+esc(displayName(g.sup))+'</b></label>'
       +'<span class="muted">عبؤه الحالي في الفترة: '+g.load+' بندًا — مدارسه المرتبطة: '+g.linked+' — مستهدفه: حكومي '+(g.target.wantGov??0)
@@ -9409,22 +9475,123 @@ function previewBulkGeneratedPlans(){
       +'<button type="button" class="secondary" onclick="bulkPlanPdfPreview(this.dataset.id,\'email\')" data-id="'+g.sup.id+'">📧 إرسال PDF للمشرف بالإيميل</button>'
       +'<button type="button" class="ghost" onclick="bulkPlanPdfPreview(this.dataset.id,\'share\')" data-id="'+g.sup.id+'">📤 مشاركة PDF الخطة</button></div>':"")
       +(g.note?'<p class="muted">'+esc(g.note)+'</p>':"")
+      +(gConf.some(Boolean)?'<p class="error">⛔ بنود تخالف المحددات: '+esc([...new Set(gConf.filter(Boolean))].join("؛ "))+' — انقلها بالسحب لمكان سليم، وحفظ الجميع ممنوع حتى تُصحَّح.</p>':"")
+      +(g.include&&allDates.length?'<div class="bulkDateChips" aria-label="أيام الإفلات عند هذا المشرف">'
+        +allDates.map(ds=>'<span class="bulkDateChip" data-drop-bulk-date="'+ds+'" data-sup="'+g.sup.id+'" title="أفلت بندًا هنا لنقله لهذا المشرف في هذا اليوم">📅 '
+          +dayNames[planParseDate(ds).getDay()]+' '+planParseDate(ds).getDate()+'/'+(planParseDate(ds).getMonth()+1)+'</span>').join("")
+        +'</div>':"")
       +(g.rows.length?'<div class="planTableWrap"><table class="planPreviewTable"><thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>المدرسة</th><th>الولاية</th><th>الأخصائي</th><th>🎯 الأولوية وسبب الترشيح</th></tr></thead><tbody>'
-        +g.rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+r.visit_date+"</td><td>"+dayNames[planParseDate(r.visit_date).getDay()]
-          +"</td><td>"+esc(r.school_name)+"</td><td>"+esc(r.wilayat||"—")+"</td><td>"+esc(r.specialist_name||"—")+"</td><td>"+priorityBadgeHtml(r.priority)+"</td></tr>").join("")
-        +"</tbody></table></div>":"")
-      +"</div>"; }).join("")
+        +g.rows.map((r,i)=>'<tr data-drop-bulk-row="'+g.sup.id+'|'+i+'"'+(gConf[i]?' class="conflictRow"':"")+'><td><span class="dragHandle" data-drag-bulk="'+g.sup.id+'|'+i+'" title="اسحب باللمس أو الفأرة لنقل البند ليوم أو مشرف آخر">⠿</span>'+(i+1)+'</td><td>'+r.visit_date+'</td><td>'+dayNames[planParseDate(r.visit_date).getDay()]
+          +'</td><td>'+esc(r.school_name)+(gConf[i]?'<span class="conflictBadge">⛔ '+esc(gConf[i])+'</span>':"")
+          +'</td><td>'+esc(r.wilayat||"—")+'</td><td>'+esc(r.specialist_name||"—")+'</td><td>'+priorityBadgeHtml(r.priority)+'</td></tr>').join("")
+        +'</tbody></table></div>':"")
+      +'</div>'; }).join("")
     ||'<p class="error">لا مشرفون نشطون.</p>';
   const anyUnplaced=bulkGenState.groups.some(g=>g.note&&g.note.includes("تعذّر توزيع"));
   if(anyUnplaced) $("bulkGenStatus").textContent="⛔ تعذّر توزيع بعض البنود دون كسر المحددات المختارة (السبب في ملاحظة كل مشرف)؛ لم يُخفَّف أي محدد والحفظ ممنوع حتى تُعدَّل الشروط.";
-  else if($("bulkGenStatus").textContent.startsWith("⚠️")) $("bulkGenStatus").textContent="";
-  $("bulkGenSaveBtn").disabled=!totalRows||anyUnplaced;
+  else if(conflicts.any) $("bulkGenStatus").textContent="⛔ توجد بنود تخالف المحددات المختارة ("+conflicts.reasons.join("؛ ")+")؛ انقلها بالسحب لمكان سليم، وحفظ الجميع ممنوع حتى تُصحَّح.";
+  else if($("bulkGenStatus").textContent.startsWith("⚠️")||$("bulkGenStatus").textContent.startsWith("⛔")) $("bulkGenStatus").textContent="";
+  $("bulkGenSaveBtn").disabled=!totalRows||anyUnplaced||conflicts.any;
+  return conflicts;
 }
+function bulkGenMoveRow(fromSup,idx,toSup,ds){
+  const from=bulkGroupById(fromSup),to=bulkGroupById(toSup);
+  if(!from||!to||!from.rows[idx]) return false;
+  if(fromSup===toSup&&(!ds||from.rows[idx].visit_date===ds)) return false;
+  const [row]=from.rows.splice(idx,1);
+  row.supervisor_id=toSup; if(ds) row.visit_date=ds;
+  to.rows.push(row);
+  const byDate=(a,b)=>a.visit_date.localeCompare(b.visit_date)||String(a.school_name).localeCompare(String(b.school_name),"ar");
+  from.rows.sort(byDate); to.rows.sort(byDate);
+  const conflicts=renderBulkPreview();
+  const j=to.rows.indexOf(row),why=(conflicts.byGroup.get(toSup)||[])[j]||"";
+  const where=displayName(to.sup)+" — "+row.visit_date;
+  if(why) toast("نُقل «"+row.school_name+"» إلى "+where+" لكنه يخالف الشروط: "+why+" — حفظ الجميع ممنوع حتى يُصحَّح.",true);
+  else toast("نُقل «"+row.school_name+"» إلى "+where+" ✓ والشروط سليمة.");
+  return true;
+}
+
+/* ===== سحب وإفلات باللمس والفأرة (Pointer Events) لبنود الخطة المولّدة ===== */
+let planDrag=null;
+function planDragCleanup(){
+  if(!planDrag) return;
+  planDrag.ghost?.remove();
+  planDrag.srcEl?.classList.remove("draggingSrc");
+  document.querySelectorAll(".dropHover").forEach(el=>el.classList.remove("dropHover"));
+  document.body.classList.remove("planDragging");
+  planDrag=null;
+}
+function planDragTargetAt(x,y){
+  const el=document.elementFromPoint(x,y);
+  return el?.closest?.("[data-drop-gen-date],[data-drop-gen-row],[data-drop-bulk-date],[data-drop-bulk-row],[data-drop-bulk-sup]")||null;
+}
+document.addEventListener("pointerdown",e=>{
+  const h=e.target.closest?.("[data-drag-gen],[data-drag-bulk]");
+  if(!h||(e.pointerType==="mouse"&&e.button!==0)) return;
+  const gen=h.dataset.dragGen,bulk=h.dataset.dragBulk;
+  let label="";
+  if(gen!=null){ const r=genPlanState.rows[Number(gen)]; if(!r) return; label=r.school_name+" — "+r.visit_date; }
+  else{ const [sup,i]=String(bulk).split("|"); const r=bulkGroupById(sup)?.rows[Number(i)];
+    if(!r) return; label=r.school_name+" — "+r.visit_date; }
+  planDrag={gen:gen!=null?Number(gen):null,bulk:bulk||null,label,
+    startX:e.clientX,startY:e.clientY,active:false,ghost:null,
+    srcEl:h.closest("tr")||h,pointerId:e.pointerId,target:null};
+  e.preventDefault();
+},{passive:false});
+document.addEventListener("pointermove",e=>{
+  if(!planDrag||e.pointerId!==planDrag.pointerId) return;
+  if(!planDrag.active){
+    if(Math.hypot(e.clientX-planDrag.startX,e.clientY-planDrag.startY)<7) return;
+    planDrag.active=true;
+    planDrag.ghost=document.createElement("div");
+    planDrag.ghost.className="dragGhost"; planDrag.ghost.textContent="⠿ "+planDrag.label;
+    document.body.appendChild(planDrag.ghost);
+    planDrag.srcEl?.classList.add("draggingSrc");
+    document.body.classList.add("planDragging");
+  }
+  e.preventDefault();
+  planDrag.ghost.style.left=e.clientX+"px"; planDrag.ghost.style.top=e.clientY+"px";
+  const t=planDragTargetAt(e.clientX,e.clientY);
+  if(t!==planDrag.target){
+    document.querySelectorAll(".dropHover").forEach(el=>el.classList.remove("dropHover"));
+    planDrag.target=t; t?.classList.add("dropHover");
+  }
+  /* تمرير تلقائي قرب حواف الشاشة/النافذة أثناء السحب */
+  const edge=64,step=16;
+  const scroller=document.elementFromPoint(e.clientX,e.clientY)?.closest?.(".modalBody")||document.scrollingElement;
+  if(scroller){ if(e.clientY<edge) scroller.scrollTop-=step;
+    else if(e.clientY>innerHeight-edge) scroller.scrollTop+=step; }
+},{passive:false});
+document.addEventListener("pointerup",e=>{
+  if(!planDrag||e.pointerId!==planDrag.pointerId) return;
+  const d=planDrag,t=d.active?planDragTargetAt(e.clientX,e.clientY):null;
+  planDragCleanup();
+  if(!d.active||!t) return;
+  if(d.gen!=null){
+    if(t.dataset.dropGenDate) genPlanMoveRowToDate(d.gen,t.dataset.dropGenDate);
+    else if(t.dataset.dropGenRow!=null){ const j=Number(t.dataset.dropGenRow);
+      if(j!==d.gen&&genPlanState.rows[j]) genPlanMoveRowToDate(d.gen,genPlanState.rows[j].visit_date); }
+  }else if(d.bulk){
+    const [fromSup,idx]=String(d.bulk).split("|");
+    if(t.dataset.dropBulkDate) bulkGenMoveRow(fromSup,Number(idx),t.dataset.sup,t.dataset.dropBulkDate);
+    else if(t.dataset.dropBulkRow){ const [toSup,j]=String(t.dataset.dropBulkRow).split("|");
+      const target=bulkGroupById(toSup)?.rows[Number(j)];
+      if(target&&!(toSup===fromSup&&Number(j)===Number(idx)))
+        bulkGenMoveRow(fromSup,Number(idx),toSup,target.visit_date); }
+    else if(t.dataset.dropBulkSup) bulkGenMoveRow(fromSup,Number(idx),t.dataset.dropBulkSup,null);
+  }
+});
+document.addEventListener("pointercancel",()=>planDragCleanup());
+
 async function saveBulkGeneratedPlans(){
   if(!planManager()){ toast("توليد خطة لكل المشرفين للأدمن أو صاحب صلاحية إدارة خطط الزيارات فقط.",true); return; }
   const o=bulkGenOptions();
   const groups=bulkGenState.groups.filter(g=>g.include&&g.rows.length);
   if(!groups.length) return;
+  if(bulkGenState.groups.some(g=>g.note&&g.note.includes("تعذّر توزيع"))){
+    toast("⛔ تعذّر توزيع بعض البنود دون كسر المحددات؛ عدّل الشروط بنفسك، لن يُخفَّف أي محدد.",true); return; }
+  const bulkConf=bulkGenConflicts();
+  if(bulkConf.any){ toast("توجد بنود تخالف المحددات المختارة ("+bulkConf.reasons.join("؛ ")+")؛ انقلها بالسحب لمكان سليم قبل الحفظ، ولن تُحفظ مخالفة.",true); return; }
   if(!confirm("حفظ مسودات خطط "+groups.length+" مشرفًا ("+groups.reduce((n,g)=>n+g.rows.length,0)+" بندًا) وإرسالها للمشرفين لمراجعتها والموافقة عليها خلال 5 أيام عمل؟ لن تظهر في سجل الزيارات حتى الاعتماد بعد موافقتهم أو انتهاء المهلة.")) return;
   $("bulkGenSaveBtn").disabled=true; $("bulkGenStatus").textContent="جارٍ حفظ مسودات خطط الجميع...";
   bulkGenState.saved=[]; let totalFresh=0,totalSkipped=0; const failures=[];
@@ -10579,7 +10746,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-21":["التزام صارم بشروط توليد خطة الزيارات: أُلغي تخفيف المحددات المختارة نهائيًا في التوليد الفردي والجماعي، فلا يُتجاوز تجنّب الأيام ولا أيام المشرف المشغولة ولا ولاية واحدة باليوم ولا الفاصل بين زيارتي المدرسة ولا الحدود اليومية والأسبوعية ولا مشرف واحد باليوم ولا المدارس المربوطة فقط. وإن تعذّر التوزيع ضمن الشروط ظهر السبب بوضوح ومُنع الحفظ حتى يعدّل منشئ الخطة الشروط بنفسه، والحد اليومي هو الأصغر بين حد المحددات وزيارات اليوم، ولا أيام عمل افتراضية صامتة عند إلغاء كل الأيام. وفحص التعارض قبل الحفظ يشمل كل المحددات. ويشمل أبعاد وبطاقات الإصدارين السابقين."],"2026.12.30-20":["ضبط أبعاد جميع الشاشات والنوافذ والحقول لتعمل منظمة ومرتبة احترافيًا بأبعاد دقيقة على جميع الأجهزة: شبكات متساوية الأعمدة والارتفاعات للفلاتر وأزرار الإجراءات وأشرطة الأدوات والتنقل والتبويبات والإحصاءات وبطاقات الزيارات، وفلاتر السجل بأعمدة دقيقة بحسب عرض الجهاز وعمود واحد كامل على الجوال الضيق حتى لا يُقص نص أي قائمة، ونوافذ بعرض وارتفاع آمنين على الجوال والتابلت والحاسوب وفي الوضع الأفقي، بلا قص ولا فيض ولا تمرير أفقي. ويشمل نمط البطاقات الاحترافية الموحّد من الإصدار السابق."],"2026.12.30-19":["نمط بطاقات احترافية موحّد لجميع الشاشات والنوافذ والحقول: كل حقل في فلاتر السجل وأشرطة الأدوات والنوافذ ولوحة الأدمن والاستمارة صار بطاقة مستقلة بتسميته، وكل شاشة وقسم ونافذة بنفس الحواف والحدود والظل والتدرج، والحقل المركّز مميز بإطار واضح، والفلتر المفعّل بقيمة مختارة مميز بحافة ذهبية ونقطة بجانب تسميته، ونطاق التاريخ بطاقة واحدة تجمع من وإلى وزر التقويم، على الحاسوب والجوال دون قص أو تمرير أفقي."],"2026.12.30-18":["شريط أقسام الاستمارة صار بطاقات احترافية مرتبة بشبكة متساوية الأعمدة والارتفاعات بدل الأزرار المبعثرة متفاوتة العروض: ترويسة فيها السابق والتالي وعدّاد «القسم كذا من كذا» وشريط تقدم، وكل قسم بطاقة مرقمة بعنوانه كاملًا دون قص على الحاسوب والجوال، والقسم الحالي مميز بلون واضح. وأُصلح قص شريط التنقل الرئيسي تحت شريط الشعارين الأبيض: صار يلتصق أسفل الشريط الأبيض مباشرة بكامل ارتفاعه دون أن يغطي الشريط تبويباته عند التمرير. وأُصلح ظهور البنود المعطّلة من الأدمن: تبديل «مفعّل» يُحفظ ويُطبّق فورًا، والبند المعطّل يختفي من الاستمارة والتقرير والحساب حتى في الزيارات المحفوظة بلقطة بنية قديمة قبل التعطيل. وأُصلح اسم ملف PDF عند المشاركة (واتساب وغيره): اسم عربي سليم بشرطات بدل المسافات والرموز التي كانت تشوّهه رموزًا، مع عنوان عربي داخل الملف نفسه. وملاحظات المشرف الذكية أصبحت أكثر دقة وموضوعية: صياغة عربية سليمة إملائيًا ونحويًا، وتحليل منطقي بالأدلة (نسب المحاور وعدد البنود وأسبابها)، ونقاط قوة وتطوير مرتبة بالأولوية، ومقارنة بالزيارة السابقة وخطة متابعة."],"2026.12.30-17":["مراجعة بند مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي ومنع التكرار: أعداد روضة وتمهيدي وأساسي هي المصدر الوحيد القابل للإدخال، والفروق والمجموع تُحسب مرة واحدة ولا تُحفظ مكررة، ولا تظهر في التقرير إلا مرة واحدة في جدول مقسم بالمراحل مع المجموع، ولا تُحتسب الحقول المحسوبة في نسبة اكتمال القسم. ويشمل هذا الإصدار إعدادات الأدمن لمدة المسودة وآليات التعامل معها من الإصدار السابق."],"2026.12.30-16":["المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية/إرسال الأخصائي: عدّاد السماحية والإرسال الآلي يبدأ من لحظة الحفظ الصريح للزيارة لا من إنشاء المسودة. وللأدمن في الإعدادات التحكم بمدة بقاء المسودة قابلة للتعديل وآلية التعامل بعد انتهائها: أرشفة أو حذف أو تمديد تلقائي بعدد أيام ومرات يحددها، ثم الأرشفة بعد استنفاد التمديدات. يحتاج تشغيل ملف قاعدة البيانات المدمج لتطبيق الأرشفة/الحذف فعليًا في القاعدة، والواجهة تطبق الإعدادات فورًا."],"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-22":["سحب وإفلات يدوي لبنود الخطة المولّدة قبل الحفظ: اسحب مقبض ⠿ أو بطاقة المدرسة باللمس على الجوال أو بالفأرة على الحاسوب وأفلتها على يوم آخر في الملخص التقويمي أو على بند آخر لتغيير تاريخها، وفي توليد خطة كل المشرفين أفلتها على بطاقة مشرف آخر أو على يوم عنده لنقلها إليه. وبعد كل نقل تُفحص المحددات المختارة فورًا (أيام التوزيع والتجنّب والمدارس المربوطة وأيام المشرف المشغولة وحد المشرفين باليوم والحدود اليومية والأسبوعية وولاية واحدة باليوم وعدم التكرار والفاصل بين زيارتي المدرسة): البند المخالف يُوسم بسبب المخالفة ويُمنع الحفظ حتى يُنقل لمكان سليم، دون تخفيف أي محدد."],"2026.12.30-21":["التزام صارم بشروط توليد خطة الزيارات: أُلغي تخفيف المحددات المختارة نهائيًا في التوليد الفردي والجماعي، فلا يُتجاوز تجنّب الأيام ولا أيام المشرف المشغولة ولا ولاية واحدة باليوم ولا الفاصل بين زيارتي المدرسة ولا الحدود اليومية والأسبوعية ولا مشرف واحد باليوم ولا المدارس المربوطة فقط. وإن تعذّر التوزيع ضمن الشروط ظهر السبب بوضوح ومُنع الحفظ حتى يعدّل منشئ الخطة الشروط بنفسه، والحد اليومي هو الأصغر بين حد المحددات وزيارات اليوم، ولا أيام عمل افتراضية صامتة عند إلغاء كل الأيام. وفحص التعارض قبل الحفظ يشمل كل المحددات. ويشمل أبعاد وبطاقات الإصدارين السابقين."],"2026.12.30-20":["ضبط أبعاد جميع الشاشات والنوافذ والحقول لتعمل منظمة ومرتبة احترافيًا بأبعاد دقيقة على جميع الأجهزة: شبكات متساوية الأعمدة والارتفاعات للفلاتر وأزرار الإجراءات وأشرطة الأدوات والتنقل والتبويبات والإحصاءات وبطاقات الزيارات، وفلاتر السجل بأعمدة دقيقة بحسب عرض الجهاز وعمود واحد كامل على الجوال الضيق حتى لا يُقص نص أي قائمة، ونوافذ بعرض وارتفاع آمنين على الجوال والتابلت والحاسوب وفي الوضع الأفقي، بلا قص ولا فيض ولا تمرير أفقي. ويشمل نمط البطاقات الاحترافية الموحّد من الإصدار السابق."],"2026.12.30-19":["نمط بطاقات احترافية موحّد لجميع الشاشات والنوافذ والحقول: كل حقل في فلاتر السجل وأشرطة الأدوات والنوافذ ولوحة الأدمن والاستمارة صار بطاقة مستقلة بتسميته، وكل شاشة وقسم ونافذة بنفس الحواف والحدود والظل والتدرج، والحقل المركّز مميز بإطار واضح، والفلتر المفعّل بقيمة مختارة مميز بحافة ذهبية ونقطة بجانب تسميته، ونطاق التاريخ بطاقة واحدة تجمع من وإلى وزر التقويم، على الحاسوب والجوال دون قص أو تمرير أفقي."],"2026.12.30-18":["شريط أقسام الاستمارة صار بطاقات احترافية مرتبة بشبكة متساوية الأعمدة والارتفاعات بدل الأزرار المبعثرة متفاوتة العروض: ترويسة فيها السابق والتالي وعدّاد «القسم كذا من كذا» وشريط تقدم، وكل قسم بطاقة مرقمة بعنوانه كاملًا دون قص على الحاسوب والجوال، والقسم الحالي مميز بلون واضح. وأُصلح قص شريط التنقل الرئيسي تحت شريط الشعارين الأبيض: صار يلتصق أسفل الشريط الأبيض مباشرة بكامل ارتفاعه دون أن يغطي الشريط تبويباته عند التمرير. وأُصلح ظهور البنود المعطّلة من الأدمن: تبديل «مفعّل» يُحفظ ويُطبّق فورًا، والبند المعطّل يختفي من الاستمارة والتقرير والحساب حتى في الزيارات المحفوظة بلقطة بنية قديمة قبل التعطيل. وأُصلح اسم ملف PDF عند المشاركة (واتساب وغيره): اسم عربي سليم بشرطات بدل المسافات والرموز التي كانت تشوّهه رموزًا، مع عنوان عربي داخل الملف نفسه. وملاحظات المشرف الذكية أصبحت أكثر دقة وموضوعية: صياغة عربية سليمة إملائيًا ونحويًا، وتحليل منطقي بالأدلة (نسب المحاور وعدد البنود وأسبابها)، ونقاط قوة وتطوير مرتبة بالأولوية، ومقارنة بالزيارة السابقة وخطة متابعة."],"2026.12.30-17":["مراجعة بند مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي ومنع التكرار: أعداد روضة وتمهيدي وأساسي هي المصدر الوحيد القابل للإدخال، والفروق والمجموع تُحسب مرة واحدة ولا تُحفظ مكررة، ولا تظهر في التقرير إلا مرة واحدة في جدول مقسم بالمراحل مع المجموع، ولا تُحتسب الحقول المحسوبة في نسبة اكتمال القسم. ويشمل هذا الإصدار إعدادات الأدمن لمدة المسودة وآليات التعامل معها من الإصدار السابق."],"2026.12.30-16":["المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية/إرسال الأخصائي: عدّاد السماحية والإرسال الآلي يبدأ من لحظة الحفظ الصريح للزيارة لا من إنشاء المسودة. وللأدمن في الإعدادات التحكم بمدة بقاء المسودة قابلة للتعديل وآلية التعامل بعد انتهائها: أرشفة أو حذف أو تمديد تلقائي بعدد أيام ومرات يحددها، ثم الأرشفة بعد استنفاد التمديدات. يحتاج تشغيل ملف قاعدة البيانات المدمج لتطبيق الأرشفة/الحذف فعليًا في القاعدة، والواجهة تطبق الإعدادات فورًا."],"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
@@ -13756,5 +13923,30 @@ new MutationObserver(function(){if(queued)return;queued=true;
 }
 </style>
 
+<style>
+/* ===== إصدار 2026.12.30-22: سحب وإفلات يدوي لبنود الخطة المولّدة ===== */
+.dragHandle{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;margin-inline-end:6px;
+ border:1px solid var(--border);border-radius:11px;background:var(--card);color:var(--muted);
+ font-size:1.05rem;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;vertical-align:middle}
+.dragHandle:active{cursor:grabbing}
+.dragChip{display:inline-flex;align-items:center;gap:5px;max-width:100%;margin:3px 2px;padding:6px 10px;
+ border:1px solid var(--border);border-radius:999px;background:var(--card);font-size:.84rem;font-weight:700;
+ cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;text-align:start}
+.dragChip:active{cursor:grabbing}
+.dragGhost{position:fixed;z-index:9999;pointer-events:none;max-width:min(320px,86vw);padding:10px 14px;
+ border-radius:13px;background:var(--navy,#0b3d5c);color:#fff;font-weight:800;font-size:.92rem;line-height:1.5;
+ box-shadow:0 14px 34px rgba(0,0,0,.32);transform:translate(-50%,-130%);white-space:normal}
+tr.draggingSrc, .draggingSrc{opacity:.42}
+.dropHover{outline:3px solid var(--accent,#0e6b4f)!important;outline-offset:-3px;
+ background:color-mix(in srgb,var(--accent,#0e6b4f) 13%,var(--card))!important}
+tr.conflictRow td{background:color-mix(in srgb,#c0392b 9%,var(--card))!important}
+.conflictBadge{display:block;margin-top:5px;padding:4px 9px;border-radius:9px;font-size:.8rem;font-weight:800;
+ color:#8e2418;background:color-mix(in srgb,#c0392b 13%,var(--card));border:1px solid color-mix(in srgb,#c0392b 45%,var(--border))}
+.bulkDateChips{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+.bulkDateChip{padding:7px 12px;border:1px dashed var(--border);border-radius:999px;background:var(--card);
+ font-size:.84rem;font-weight:800;color:var(--muted)}
+body.planDragging{cursor:grabbing}
+body.planDragging *{user-select:none!important;-webkit-user-select:none!important}
+</style>
 </body>
 </html>
