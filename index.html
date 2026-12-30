@@ -1054,6 +1054,31 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 #planItemModal .piGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin:10px 0}
 #planItemModal .row label{flex:none;font-weight:700}
 #planItemModal .row input,#planItemModal .row select{width:100%;box-sizing:border-box;min-height:44px}
+
+/* ===== form-cards: الاستمارة كلها بطاقات احترافية إبداعية ===== */
+#formFields .formGroup{margin:14px;border:1px solid var(--border);border-radius:18px;padding:14px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#0b6e4f) 7%,var(--card)),var(--card));box-shadow:0 3px 14px rgba(0,0,0,.05)}
+#formFields .formGroup>h4{margin:0 2px 12px;font-size:1.02rem;display:flex;align-items:center;gap:8px}
+#formFields .formCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;align-items:start}
+#formFields .formGroup .formCards{padding:0}
+#formFields .formCards.one{grid-template-columns:minmax(0,1fr)}
+#formFields .formCards.cols3{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+#formFields .formCards>.row,#formFields .formCards>.sigRow{display:flex!important;flex-direction:column;align-items:stretch;gap:7px;width:auto!important;min-width:0;border:1px solid var(--border);border-inline-start:4px solid var(--accent,#0b6e4f);border-radius:16px;padding:14px;background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.05)}
+#formFields .formCards>.row.hidden,#formFields .formCards>.hidden{display:none!important}
+#formFields .formCards>.row.field-wide{grid-column:1/-1}
+#formFields .formCards>.row>label{font-weight:700}
+#formFields .formCards>.row>input,#formFields .formCards>.row>select,#formFields .formCards>.row>textarea,#formFields .formCards>.row>.combo,#formFields .formCards>.row>.stepper{width:100%;max-width:none;box-sizing:border-box}
+#formFields .formCards>.row>.seg{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+#formFields .formCards>.row>.seg button{flex:1 1 auto;min-height:44px}
+#formFields .formCards>.reasonBox{grid-column:1/-1;border:1px solid #e5b95c;border-radius:16px;padding:12px 14px;background:color-mix(in srgb,#f5c542 10%,var(--card))}
+#formFields .formCards>.reasonBox.hidden{display:none!important}
+#recRows{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px}
+#recRows>*{border:1px solid var(--border);border-inline-start:4px solid var(--accent,#0b6e4f);border-radius:16px;padding:14px;background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.05);min-width:0}
+#secondmentCards{padding:0 14px}
+@media(max-width:760px){#formFields .formCards{grid-template-columns:minmax(0,1fr);padding:10px;gap:10px}#formFields .formGroup{margin:10px;padding:12px}#formFields .formCards>.row,#formFields .formCards>.sigRow{padding:12px}}
+#formFields .formCards>.row>input.arDateField{width:100%}
+input.arDateField{cursor:pointer;text-align:center;font-variant-numeric:tabular-nums;background:var(--input,var(--card))}
+input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
+@media print{#formFields .formCards{display:block;padding:0}#formFields .formGroup{border:none;box-shadow:none;margin:0;padding:0;background:none}#formFields .formCards>.row,#formFields .formCards>.sigRow{border:none;box-shadow:none;border-radius:0;padding:6px 0}}
 </style>
 </head>
 <body>
@@ -1434,7 +1459,7 @@ header .hdrIn{grid-template-areas:"title tools"!important}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.29-12";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-1";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1645,7 +1670,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.29-13";
+const APP_VERSION="2026.12.30-1";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -1999,13 +2024,22 @@ function buildForm(){
         + `<div class="dynActions no-print"><button type="button" class="secondary" onclick="addSecondment()">➕ إضافة بطاقة انتداب</button></div>`
         + sec[1].map((_,ii)=>`<input type="hidden" id="f_3_${ii}">`).join("");
     } else {
-    const order=si===1?[3,4,1,2,0].filter(i=>sec[1][i]):sec[1].map((_,i)=>i);
-    order.forEach(ii=>{ const it=sec[1][ii]; if(it[2]?.disabled) return; html += fieldHtml(si,ii,it[0],it[1]);
-      if(si===2&&ii===0&&currentVisitType!=="school") html += `<div class="row field-wide hidden" id="profileHintRow"><span class="profileHint" id="profileHint"></span></div>`
+    const scoredSec=sec[1].some(it=>it[1]==="duty"||it[1]==="check");
+    const fieldOf=ii=>{ const it=sec[1][ii]; if(!it||it[2]?.disabled) return "";
+      let h=fieldHtml(si,ii,it[0],it[1]);
+      if(si===2&&ii===0&&currentVisitType!=="school") h += `<div class="row field-wide hidden" id="profileHintRow"><span class="profileHint" id="profileHint"></span></div>`
         +`<div class="row field-short"><label for="specialistEmail">البريد الإلكتروني للأخصائي (اختياري، لإرسال نتيجة الزيارة)</label><input id="specialistEmail" type="email" dir="rtl" placeholder="specialist@example.com"></div>`
-        +`<div class="row field-short"><label for="specialistPhone">هاتف الأخصائي</label>${comboHtml("specialistPhone","phone","اكتب هاتف الأخصائي للفرز والتعبئة الفورية")}</div>`; });
+        +`<div class="row field-short"><label for="specialistPhone">هاتف الأخصائي</label>${comboHtml("specialistPhone","phone","اكتب هاتف الأخصائي للفرز والتعبئة الفورية")}</div>`;
+      return h; };
+    if(si===1){
+      html += `<div class="formGroup"><h4>🧭 فرز المدارس</h4><div class="formCards cols3">${[3,4,2].map(fieldOf).join("")}</div></div>`
+        + `<div class="formGroup"><h4>🏫 اختيار المدرسة</h4><div class="formCards">${[1,0].map(fieldOf).join("")}</div></div>`;
+    } else {
+      html += `<div class="formCards${scoredSec?" one":""}">${sec[1].map((_,ii)=>fieldOf(ii)).join("")}`;
+      if(scoredSec) html += `<div class="row field-wide"><label>الأدلة والشواهد — ${esc(sec[0])} <span class="fieldHint">أضف كل شاهد كشريحة مستقلة</span></label><div style="flex:1 1 100%"><div id="evidenceBox_${si}"></div></div><textarea id="evidence_${si}" data-evidence="${si}" class="hidden" aria-hidden="true" tabindex="-1"></textarea></div>`;
+      html += `</div>`;
     }
-    if(sec[1].some(it=>it[1]==="duty"||it[1]==="check")) html += `<div class="row field-wide"><label>الأدلة والشواهد — ${esc(sec[0])} <span class="fieldHint">أضف كل شاهد كشريحة مستقلة</span></label><div style="flex:1 1 100%"><div id="evidenceBox_${si}"></div></div><textarea id="evidence_${si}" data-evidence="${si}" class="hidden" aria-hidden="true" tabindex="-1"></textarea></div>`;
+    }
     html += secFootNavHtml(si,si,SECTIONS.length+extraSecs.length)+`</details>`;
   });
   html += `<details open id="sec_recs"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+1}</span><span class="secTitle">خطة المتابعة والتوصيات</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير خطة المتابعة فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports('recs')">🖨️ تقرير القسم</button></summary>
@@ -2013,22 +2047,22 @@ function buildForm(){
     <div class="actions no-print" style="justify-content:flex-start;padding-inline:14px"><button type="button" class="secondary" onclick="addRec()">➕ إضافة توصية</button><button type="button" onclick="openAiRecommendations()">✨ توليد التوصيات بالتحليل الذكي</button><span class="muted">يحلّل البنود والأسباب والنسب محليًا دون إرسال بيانات خارجًا</span></div>
     ${secFootNavHtml("recs",SECTIONS.length,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_final"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+2}</span><span class="secTitle">التوصية الختامية والمتابعة</span></summary>
-    <div class="row"><label for="finalRecommendation">التوصية الختامية</label>
+    <div class="formCards"><div class="row"><label for="finalRecommendation">التوصية الختامية</label>
     <select id="finalRecommendation"><option value="">— اختر —</option><option>متابعة عادية</option><option>زيارة متابعة قريبة</option><option>دعم وتدريب</option><option>تصعيد للإدارة</option></select></div>
-    <div class="row"><label for="nextVisitDate">تاريخ الزيارة القادمة المقترح</label><span style="display:flex;gap:6px;flex-wrap:wrap"><input id="nextVisitDate" type="date"><button type="button" class="secondary no-print" onclick="openArabicCalendar('nextVisitDate')" aria-label="فتح التقويم الميلادي بواجهة عربية لاختيار تاريخ الزيارة القادمة">📅 التقويم الميلادي</button></span><span class="arDateTxt" id="nextVisitDate_ar"></span></div>
+    <div class="row"><label for="nextVisitDate">تاريخ الزيارة القادمة المقترح</label><span style="display:flex;gap:6px;flex-wrap:wrap"><input id="nextVisitDate" type="date"><button type="button" class="secondary no-print" onclick="openArabicCalendar('nextVisitDate')" aria-label="فتح التقويم الميلادي بواجهة عربية لاختيار تاريخ الزيارة القادمة">📅 التقويم الميلادي</button></span><span class="arDateTxt" id="nextVisitDate_ar"></span></div></div>
     ${secFootNavHtml("final",SECTIONS.length+1,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_attach"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+3}</span><span class="secTitle">مرفقات الشواهد (صور/ملفات)</span></summary>
-    <div class="row no-print"><label for="attachInput">إرفاق صورة أو ملف شاهد (حتى 10MB: صور أو PDF)</label>
+    <div class="formCards one"><div class="row no-print"><label for="attachInput">إرفاق صورة أو ملف شاهد (حتى 10MB: صور أو PDF)</label>
     <input id="attachInput" type="file" multiple accept="image/*,.pdf"></div>
-    <div id="attachList"></div>
+    </div><div id="attachList"></div>
     ${secFootNavHtml("attach",SECTIONS.length+2,SECTIONS.length+extraSecs.length)}</details>
   <details open id="sec_sig"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+4}</span><span class="secTitle">التوقيعات</span></summary>
-    <div class="sigRow"><label>توقيع المشرف القائم بالزيارة</label><input id="sig1name" placeholder="الاسم"><input id="sig1date" type="date">
+    <div class="formCards"><div class="sigRow"><label>توقيع المشرف القائم بالزيارة</label><input id="sig1name" placeholder="الاسم"><input id="sig1date" type="date">
     <canvas id="sigCanvas1" class="sig" width="600" height="180"></canvas>
     <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button></div>
     <div class="sigRow"><label>توقيع مدير المدرسة</label><input id="sig2name" placeholder="الاسم"><input id="sig2date" type="date">
     <canvas id="sigCanvas2" class="sig" width="600" height="180"></canvas>
-    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button></div>${secFootNavHtml("sig",SECTIONS.length+3,SECTIONS.length+extraSecs.length)}</details>`;
+    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button></div></div>${secFootNavHtml("sig",SECTIONS.length+3,SECTIONS.length+extraSecs.length)}</details>`;
   $("formFields").innerHTML = html;
   if(window.__secNavObserver) window.__secNavObserver.disconnect();
   if("IntersectionObserver" in window){
@@ -4900,10 +4934,11 @@ function syncRangeDateFields(){ ["filterFrom","filterTo"].forEach(id=>{
   const hid=$(id), txt=$(id+"Txt"), sp=$(id+"_ar"); if(!hid||!txt)return;
   txt.value=isoToDmy(hid.value);
   if(sp) sp.textContent=hid.value?arDateText(hid.value):""; }); }
-function refreshArDates(){ document.querySelectorAll('input[type="date"][id]').forEach(inp=>{
+function refreshArDates(){ document.querySelectorAll('input[data-ar-date="1"][id]').forEach(inp=>{
+  const txt=$(inp.id+"Txt"); if(txt) txt.value=isoToDmy(inp.value);
   const sp=$(inp.id+"_ar"); if(sp) sp.textContent=inp.value?arDateText(inp.value):""; });
   syncRangeDateFields(); }
-document.addEventListener("change",e=>{ if(e.target.type==="date"||e.target.id==="filterFrom"||e.target.id==="filterTo") refreshArDates(); });
+document.addEventListener("change",e=>{ if(e.target.dataset?.arDate||e.target.id==="filterFrom"||e.target.id==="filterTo") refreshArDates(); });
 /* توحيد كل منتقيات التاريخ في الموقع: زر تقويم ميلادي عربي + نص التاريخ بالعربية
    بجانب كل حقل تاريخ أينما وجد (استمارة، فلاتر، خطة، توليد، سجل نشاط...)،
    بما فيها الحقول المولّدة لاحقًا عبر مراقب تغييرات. */
@@ -4914,8 +4949,21 @@ function decorateDateInputs(root){
     const parent=inp.parentElement;
     const hasBtn=parent&&[...parent.querySelectorAll("button")].some(b=>String(b.getAttribute("onclick")||"").includes("openArabicCalendar"));
     if(!inp.id) inp.id="arDate_"+(++arCalSeq);
-    inp.dataset.arCalDone="1";
-    inp.lang="en-GB"; inp.dir="ltr";
+    inp.dataset.arCalDone="1"; inp.dataset.arDate="1";
+    /* لا حقل تاريخ أصلي ظاهر في أي مكان: الظاهر نص عربي «يوم/شهر/سنة»
+       يُملأ من التقويم الميلادي، والقيمة ISO تبقى في الحقل نفسه مخفيًا
+       بنفس المعرّف ومعالجات التغيير، فلا placeholder معكوس في أي متصفح */
+    if(!document.getElementById(inp.id+"Txt")){
+      const txt=document.createElement("input");
+      txt.type="text"; txt.id=inp.id+"Txt"; txt.className="arDateField";
+      txt.readOnly=true; txt.setAttribute("inputmode","none");
+      txt.placeholder="يوم/شهر/سنة"; txt.title="اختر من التقويم الميلادي";
+      txt.setAttribute("aria-label","التاريخ — اختر من التقويم الميلادي بصيغة يوم/شهر/سنة");
+      if(inp.getAttribute("style")) txt.setAttribute("style",inp.getAttribute("style"));
+      txt.addEventListener("click",()=>openArabicCalendar(inp.id));
+      inp.insertAdjacentElement("beforebegin",txt);
+    }
+    inp.type="hidden";
     const isRangeField=(inp.id==="filterFrom"||inp.id==="filterTo");
     if(!hasBtn&&!isRangeField){
       const btn=document.createElement("button");
@@ -4968,7 +5016,7 @@ window.openArabicDateRange=function(){
 };
 function closeArabicCalendar(){ const ov=$("arCalModal"); if(ov)ov.classList.add("hidden");
   if(arCalState&&arCalState.mode==="range") $("registryRangeCalBtn")?.focus();
-  else if(arCalState) $(arCalState.inputId)?.focus(); }
+  else if(arCalState) ($(arCalState.inputId+"Txt")||$(arCalState.inputId))?.focus(); }
 window.closeArabicCalendar=closeArabicCalendar;
 window.arCalMove=function(dir){ if(!arCalState)return;
   arCalState.m+=dir; if(arCalState.m<0){arCalState.m=11;arCalState.y--;}
@@ -9818,7 +9866,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
