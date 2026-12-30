@@ -241,6 +241,7 @@ details{overflow:visible}summary{border-radius:var(--radius) var(--radius) 0 0}
 #sectionNav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 #sectionNav button{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:5px 13px;min-height:38px;font-size:.85rem;font-weight:600}
 #sectionNav button:hover{border-color:var(--blue)}
+.emailExt{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 100%}.emailExt button{padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;cursor:pointer;direction:ltr}.emailExt button:hover{border-color:var(--accent,#0a7)}
 input.invalid,select.invalid{border-color:var(--danger)!important;outline:2px solid color-mix(in srgb,var(--danger) 35%,transparent)}
 input.valid{border-color:#1a7f64!important}
 .profileHint{flex-basis:100%;font-size:.82rem;color:var(--muted);background:color-mix(in srgb,var(--blue) 8%,transparent);border:1px dashed var(--blue);border-radius:8px;padding:6px 10px}
@@ -1471,7 +1472,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-12";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-13";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1505,7 +1506,7 @@ let SECTIONS = [
 let PRIVATE_SECTIONS = [
 ["بيانات الزيارة",[["العام الدراسي","text"],["رقم الزيارة","number"],["تاريخ الزيارة","date"],["اسم المشرف القائم بالزيارة","text"]]],
 ["البيانات الأساسية للمدرسة",[["اسم المدرسة","text"],["رمز المدرسة","text"],["جنس الطلبة","text"],["ولاية المدرسة","text"],["تصنيف المدرسة","text"]]],
-["بيانات مسؤول الأنظمة / منسق البوابة في المدرسة",[["اسم مسؤول الأنظمة / منسق البوابة","text"],["المسمى / الصفة في المدرسة","text"],["رقم التواصل","text"],["البريد الإلكتروني","text"]]],
+["بيانات مسؤول الأنظمة / منسق البوابة في المدرسة",[["اسم مسؤول الأنظمة / منسق البوابة","text"],["المسمى / الصفة في المدرسة","text"],["رقم التواصل","text"],["البريد الإلكتروني","email"]]],
 ["البنية الأساسية للتقنية في المدرسة",[
  ["أجهزة الحاسب ومختبراتها والشاشات التفاعلية وأجهزة العرض كافية وصالحة ومفعّلة في الفصول والإدارة","duty"],
  ["شبكة المدرسة الداخلية والإنترنت تعملان بكفاءة وتغطيان المرافق التعليمية والإدارية","duty"],
@@ -1682,7 +1683,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-12";
+const APP_VERSION="2026.12.30-13";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -1929,6 +1930,7 @@ function fieldHtml(si, ii, label, type){
   if(key==="2_1"&&currentVisitType!=="school") return wrap(comboHtml(id,"emp","اكتب الرقم الوظيفي للفرز والتعبئة الفورية"));
   if(key==="2_2"&&currentVisitType==="school") return wrap(comboHtml(id,"phone","اكتب رقم التواصل للفرز والتعبئة الفورية"));
   if(key==="2_2") return wrap(`<select id="qualSel" aria-label="المؤهل العلمي">${optionsHtml(QUALIFICATIONS,"— المؤهل —")}</select><select id="specSel" aria-label="التخصص">${optionsHtml(SPECIALIZATIONS,"— التخصص —")}</select><input id="qualOther" class="hidden" placeholder="حدّد المؤهل/التخصص">`);
+  if(key==="2_3"&&currentVisitType==="school") return wrap(`<input id="${id}" type="email" inputmode="email" autocomplete="email" dir="rtl" placeholder="name@example.com" title="نص بريد إلكتروني فقط"><span class="muted">نص بريد إلكتروني فقط، لا أرقام</span>`);
   if(key==="2_3"){ const yrs=[""]; for(let i=0;i<=40;i++) yrs.push(String(i)); yrs.push("أكثر من 40");
     return wrap(`<select id="${id}">${optionsHtml(yrs)}</select>`); }
   if(key==="2_4"){ const y=new Date().getFullYear(); const yrs=[""]; for(let i=y+1;i>=1990;i--) yrs.push(String(i));
@@ -1949,6 +1951,7 @@ function fieldHtml(si, ii, label, type){
     return wrap(tpl+smart+notesLink+`<textarea id="${id}" style="flex-basis:100%"></textarea>`);
   }
   if(type==="number") return wrap(`<span class="stepper"><button type="button" class="no-print" data-step="-1" data-step-for="${id}" aria-label="إنقاص">−</button><input id="${id}" type="number" min="0" inputmode="numeric"><button type="button" class="no-print" data-step="1" data-step-for="${id}" aria-label="زيادة">+</button></span>`);
+  if(type==="email") return wrap(`<input id="${id}" type="email" inputmode="email" autocomplete="email" dir="rtl" placeholder="name@example.com">`);
   if(type==="text"||type==="date") return wrap(`<input id="${id}" type="${type}">`);
   const scored = (type==="duty"||type==="check");
   if(!scored) return wrap(segHtml(id,(OPTS[type]||[""]).filter(Boolean)));
@@ -2360,7 +2363,31 @@ document.addEventListener("click",e=>{
       yearBtn.getAttribute("aria-pressed")==="true"?"false":"true");
     collectSecondments(); updateSecondmentSummary(); formDirty=true; saveDraft(); }
 });
+const EMAIL_EXTS=["@moe.om","@gmail.com","@outlook.com","@hotmail.com","@yahoo.com","@icloud.com"];
+function emailExtBox(el){
+  let box=el.parentElement?.querySelector(":scope > .emailExt");
+  if(!box){ box=document.createElement("span"); box.className="emailExt no-print"; box.setAttribute("role","listbox"); box.setAttribute("aria-label","اقتراحات امتدادات البريد");
+    el.insertAdjacentElement("afterend",box); }
+  return box;
+}
+function showEmailExts(el){
+  const v=el.value.trim(), box=emailExtBox(el);
+  if(!v){ box.innerHTML=""; return; } // تظهر بعد كتابة الحرف الأول
+  const at=v.indexOf("@");
+  const local=at>=0?v.slice(0,at):v, typed=at>=0?v.slice(at):"";
+  if(!local||typed.includes(".")) { box.innerHTML=""; return; }
+  const list=EMAIL_EXTS.filter(x=>!typed||x.startsWith(typed.toLowerCase()));
+  box.innerHTML=list.map(x=>`<button type="button" role="option" data-email-ext="${x}">${local}${x}</button>`).join("");
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest?.("[data-email-ext]"); if(!b) return;
+  const el=b.closest(".row")?.querySelector('input[type="email"]'); if(!el) return;
+  const local=el.value.trim().split("@")[0];
+  el.value=local+b.dataset.emailExt;
+  el.dispatchEvent(new Event("input",{bubbles:true})); el.focus();
+});
 document.addEventListener("input",e=>{
+  if(e.target.matches?.('#f_2_3[type="email"],#specialistEmail')) showEmailExts(e.target);
   const schoolIn=e.target.closest?.('[data-sec-field="school"]');
   if(schoolIn){ const rec=referenceRecords.find(r=>r.kind==="school"&&r.data.school_name===schoolIn.value.trim());
     if(rec?.data.wilayat){ const w=schoolIn.closest("[data-sec-card]")?.querySelector('[data-sec-field="wilayat"]');
@@ -2554,7 +2581,8 @@ function fillFromRecord(d){
   const map={school_name:"f_1_0",school_code:"f_1_1",student_gender:"f_1_2",wilayat:"f_1_3",school_type:"f_1_4",
     specialist_name:"f_2_0",coordinator_name:"f_2_0",employee_number:"f_2_1",experience_years:"f_2_3",
     appointment_year:"f_2_4",health_status:"f_2_5",specialist_email:"specialistEmail",specialist_phone:"specialistPhone",health_detail:"healthDetail",health_notes:"healthNotes"};
-  Object.entries(map).forEach(([k,id])=>{ if(d[k]!==undefined&&d[k]!==""&&$(id)){ if(k==="specialist_email"&&!validEmail(d[k])) return; $(id).value=k==="student_gender"?(normStudentGender(d[k])||String(d[k])):String(d[k]); } });
+  const privFill=currentVisitType==="school"||typeOfSchoolType(d.school_type||"")==="school";
+  Object.entries(map).forEach(([k,id])=>{ if(d[k]!==undefined&&d[k]!==""&&$(id)){ if(privFill&&["experience_years","appointment_year","health_status","employee_number"].includes(k)) return; if(k==="specialist_email"&&!validEmail(d[k])) return; $(id).value=k==="student_gender"?(normStudentGender(d[k])||String(d[k])):String(d[k]); } });
   if(!d.specialist_phone&&(d.phone||d.coordinator_phone)&&$("specialistPhone")) $("specialistPhone").value=String(d.phone||d.coordinator_phone);
   if(d.qualification&&$("qualSel")&&QUALIFICATIONS.includes(d.qualification)) $("qualSel").value=d.qualification;
   if(d.specialization&&$("specSel")&&SPECIALIZATIONS.includes(d.specialization)) $("specSel").value=d.specialization;
@@ -2567,7 +2595,7 @@ function fillFromRecord(d){
       if((d.coordinator_name||d.specialist_name)&&$("f_2_0")) $("f_2_0").value=d.coordinator_name||d.specialist_name;
       if(d.coordinator_title&&$("f_2_1")) $("f_2_1").value=d.coordinator_title;
       if(d.coordinator_phone&&$("f_2_2")) $("f_2_2").value=d.coordinator_phone;
-      if(d.coordinator_email&&$("f_2_3")) $("f_2_3").value=d.coordinator_email;
+      if(validEmail(d.coordinator_email)&&$("f_2_3")) $("f_2_3").value=validEmail(d.coordinator_email);
     } }
   recalc();
   if(d.health_detail&&$("healthDetail")) $("healthDetail").value=d.health_detail;
@@ -3458,6 +3486,7 @@ function collectForm(){
   const q=$("qualSel")?.value||"",sp=$("specSel")?.value||"";
   data.f_2_2=[q,sp].filter(Boolean).join(" - ");
   if($("qualOther")?.value) data.f_2_2+=(data.f_2_2?" - ":"")+$("qualOther").value;
+  if(currentVisitType==="school") data.f_2_3=validEmail(data.f_2_3);
   data.specialist_email=validEmail($("specialistEmail")?.value)||(currentVisitType==="school"?validEmail(data.f_2_3):"");
   data.specialist_phone=$("specialistPhone")?.value.trim()||(currentVisitType==="school"?String(data.f_2_2||"").trim():"");
   data.recommendations=collectRecs();
@@ -3476,6 +3505,7 @@ function applyForm(data){
   if(data.f_1_3) ensureSelectOption("f_1_3",data.f_1_3);
   document.querySelectorAll("#formFields input,#formFields select,#formFields textarea").forEach(el=>{
     if(el.id&&data[el.id]!==undefined&&el.type!=="file") el.value=data[el.id]; });
+  if(currentVisitType==="school"&&$("f_2_3")) $("f_2_3").value=validEmail(data.f_2_3)||validEmail(data.specialist_email);
   if($("specialistEmail")) $("specialistEmail").value=validEmail(data.specialist_email);
   if($("specialistPhone")) $("specialistPhone").value=data.specialist_phone||"";
   Object.entries(data.item_reasons||{}).forEach(([k,r])=>{ const sel=$("reasonCat_"+k);
@@ -10234,7 +10264,7 @@ window.showPostSaveOptions=function(v,isNew){
   if(!v)return;
   const visit=visits.find(x=>x.id===v.id)||v;
   const priv=visitTypeOf(visit)==="school";
-  const email=String(visit.form_data?.specialist_email||(priv?visit.form_data?.f_2_3:"")||"").trim();
+  const email=validEmail(visit.form_data?.specialist_email)||(priv?validEmail(visit.form_data?.f_2_3):"");
   const canShare=APP_CONFIG.settings.features.sharePdf&&hasPerm("sharePdf");
   const canEmail=email&&APP_CONFIG.settings.features.specialistEmail&&hasPerm("specialistEmail");
   const old=$("postSaveModal"); if(old)old.remove();
@@ -10287,7 +10317,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
