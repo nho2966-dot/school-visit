@@ -1736,7 +1736,23 @@ function mergePrivateItemsV2(){
   APP_CONFIG.sectionsPrivate=JSON.parse(JSON.stringify(DEFAULT_PRIVATE_SECTIONS));
   APP_CONFIG.privateItemsVersion=4;
 }
-function visitSections(v){ return v?.form_data?._sections||sectionsForType(visitTypeOf(v)); }
+/* تعطيل الأدمن لبند يسري فورًا على كل الاستمارات والتقارير والحساب،
+   حتى الزيارات المحفوظة بلقطة بنية قديمة (_sections) قبل التعطيل:
+   تُفرض حالة التفعيل/التعطيل من إعدادات الأدمن الحالية بمطابقة اسم البند. */
+function overlayItemEnabled(sections,type){
+  if(!Array.isArray(sections)) return sections;
+  const cfg=sectionsForType(type||currentVisitType);
+  const byLabel=new Map();
+  (cfg||[]).forEach(sec=>(sec[1]||[]).forEach(it=>{ if(it&&it[0]) byLabel.set(String(it[0]).trim(),!!it[2]?.disabled); }));
+  if(!byLabel.size) return sections;
+  const out=JSON.parse(JSON.stringify(sections));
+  out.forEach(sec=>(sec[1]||[]).forEach(it=>{
+    const key=String(it?.[0]||"").trim();
+    if(byLabel.has(key)){ it[2]={...(it[2]||{}),disabled:byLabel.get(key)}; }
+  }));
+  return out;
+}
+function visitSections(v){ return overlayItemEnabled(v?.form_data?._sections||sectionsForType(visitTypeOf(v)),visitTypeOf(v)); }
 function notesFieldId(sections){ sections=sections||SECTIONS; for(let si=sections.length-1;si>=0;si--){ const ii=sections[si][1].findIndex(it=>it[0]==="ملاحظات المشرف"); if(ii>=0) return "f_"+si+"_"+ii; } return "f_10_0"; }
 function notesEl(){ return $(notesFieldId()); }
 function schoolTypeByName(name){ const r=referenceRecords.find(x=>x.kind==="school"&&x.data.school_name===name); return normSchoolType(r?.data.school_type); }
@@ -1980,7 +1996,8 @@ function comboHtml(id,kind,placeholder){
    +`<span class="refHint no-print" id="${kind}RefHint" aria-live="polite"></span>`;
 }
 function sectionNavKeys(){
-  return [...document.querySelectorAll("#sectionNav [data-goto-sec]")].map(b=>String(b.dataset.gotoSec));
+  return [...document.querySelectorAll("#sectionNav [data-goto-sec]")]
+    .filter(b=>b.style.display!=="none").map(b=>String(b.dataset.gotoSec));
 }
 function gotoSection(key,focusIt){
   const det=$("sec_"+key);
@@ -2042,7 +2059,9 @@ function buildForm(){
   const t=currentVisitType==="school"?"استمارة زيارة مدرسية — مدرسة خاصة":"استمارة زيارة أخصائي الأنظمة المدرسية";
   if($("formTitle")) $("formTitle").textContent="📋 "+t; document.title=t;
   const extraSecs=[["recs","خطة المتابعة"],["final","التوصية الختامية والمتابعة"],["attach","مرفقات الشواهد"],["sig","التوقيعات"]];
-  const totalSecs=SECTIONS.length+extraSecs.length;
+  /* قسم عُطّلت كل بنوده يختفي من الاستمارة وبطاقات التنقل معًا */
+  const secAllDisabled=si=>si>=2&&SECTIONS[si][1].length>0&&SECTIONS[si][1].every(it=>it[2]?.disabled);
+  const totalSecs=SECTIONS.filter((_,si)=>!secAllDisabled(si)).length+extraSecs.length;
   let html = `<nav id="sectionNav" class="no-print" aria-label="التنقل المتسلسل بين أقسام الاستمارة">`
     + `<div class="secNavHead">`
     + `<button type="button" id="secNavPrev" class="secNavStep" onclick="stepSection(-1)" aria-label="القسم السابق" disabled><span aria-hidden="true">›</span><span class="secNavStepLbl">السابق</span></button>`
@@ -2052,11 +2071,11 @@ function buildForm(){
     + `<button type="button" id="secNavNext" class="secNavStep" onclick="stepSection(1)" aria-label="القسم التالي"><span class="secNavStepLbl">التالي</span><span aria-hidden="true">‹</span></button>`
     + `</div>`
     + `<div class="secNavScroll" role="list">`
-    + SECTIONS.map((sec,si)=>`<button type="button" role="listitem" data-goto-sec="${si}" aria-current="${si===0?"true":"false"}" class="secNavCard${si===0?" navActive":""}" title="${esc(sec[0])}"><span class="secNavNum" aria-hidden="true">${si+1}</span><span class="secNavLbl">${esc(sec[0])}</span></button>`).join("")
+    + SECTIONS.map((sec,si)=>`<button type="button" role="listitem" data-goto-sec="${si}" aria-current="${si===0?"true":"false"}" class="secNavCard${si===0?" navActive":""}"${secAllDisabled(si)?' style="display:none"':""} title="${esc(sec[0])}"><span class="secNavNum" aria-hidden="true">${si+1}</span><span class="secNavLbl">${esc(sec[0])}</span></button>`).join("")
     + extraSecs.map(([k,l],xi)=>`<button type="button" role="listitem" data-goto-sec="${k}" aria-current="false" class="secNavCard" title="${l}"><span class="secNavNum" aria-hidden="true">${SECTIONS.length+xi+1}</span><span class="secNavLbl">${l}</span></button>`).join("")
     + `</div></nav>`;
   SECTIONS.forEach((sec,si)=>{
-    html += `<details open data-sec="${si}" id="sec_${si}"><summary data-base="${esc(sec[0])}"><span class="secNum" aria-hidden="true">${si+1}</span><span class="secTitle">${esc(sec[0])}</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير هذا القسم فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports(${si})">🖨️ تقرير القسم</button></summary>`;
+    html += `<details open data-sec="${si}" id="sec_${si}"${secAllDisabled(si)?' style="display:none"':""}><summary data-base="${esc(sec[0])}"><span class="secNum" aria-hidden="true">${si+1}</span><span class="secTitle">${esc(sec[0])}</span><button type="button" class="secPrintBtn no-print" title="طباعة/مشاركة تقرير هذا القسم فقط" onclick="event.preventDefault();event.stopPropagation();openSectionReports(${si})">🖨️ تقرير القسم</button></summary>`;
     if(si===3&&currentVisitType!=="school"){
       html += `<div class="row field-wide"><span class="muted">أضف بطاقة لكل مدرسة انتُدب إليها الأخصائي، ويُحسب العدد تلقائيًا (إجمالي / كلي / جزئي). تُحفظ البطاقات في ملف الأخصائي الدائم وتظهر تلقائيًا في زيارته التالية.</span></div>`
         + `<div id="secondmentCards"></div>`
@@ -2449,7 +2468,9 @@ function pts(kind,val){
 }
 function score(){
   let tot=0,cnt=0;
-  document.querySelectorAll("select.scored").forEach(sel=>{ const p=pts(sel.dataset.kind,sel.value); if(p!==null){tot+=p;cnt++;} });
+  document.querySelectorAll("select.scored").forEach(sel=>{ const m=/^f_(\d+)_(\d+)$/.exec(sel.id||"");
+    if(m&&SECTIONS[Number(m[1])]?.[1]?.[Number(m[2])]?.[2]?.disabled) return;
+    const p=pts(sel.dataset.kind,sel.value); if(p!==null){tot+=p;cnt++;} });
   const max=cnt*2, pct=max?tot/max*100:0;
   let rating="لا توجد بيانات كافية";
   const th=APP_CONFIG.settings.thresholds; if(cnt>0) rating = pct>=th.excellent?"ممتاز":pct>=th.veryGood?"جيد جدًا":pct>=th.good?"جيد":pct>=th.acceptable?"مقبول":"ضعيف";
@@ -3605,8 +3626,11 @@ function collectForm(){
   updateStudentCounts();
   const data={};
   document.querySelectorAll("#formFields input,#formFields select,#formFields textarea").forEach(el=>{ if(el.id&&!/^cnt_(kg|pre|basic|total)_diff$/.test(el.id)&&!el.id.startsWith("cnt_total_")&&!el.id.startsWith("rec_")&&!el.id.startsWith("reasonCat_")&&!el.id.startsWith("reasonText_")&&!el.id.startsWith("aw")&&!el.id.startsWith("ev")&&el.type!=="file") data[el.id]=el.value; });
+  SECTIONS.forEach((sec,si)=>sec[1].forEach((it,ii)=>{ if(it[2]?.disabled) delete data["f_"+si+"_"+ii]; }));
   data.item_reasons={};
-  document.querySelectorAll("select.scored").forEach(sel=>{ if(!needsReason(sel.dataset.kind,sel.value)) return;
+  document.querySelectorAll("select.scored").forEach(sel=>{ const m=/^f_(\d+)_(\d+)$/.exec(sel.id||"");
+    if(m&&SECTIONS[Number(m[1])]?.[1]?.[Number(m[2])]?.[2]?.disabled) return;
+    if(!needsReason(sel.dataset.kind,sel.value)) return;
     const k=sel.id.replace("f_","");
     data.item_reasons[k]={cat:$("reasonCat_"+k)?.value||"",text:($("reasonText_"+k)?.value||"").trim()}; });
   const q=$("qualSel")?.value||"",sp=$("specSel")?.value||"";
@@ -3901,7 +3925,7 @@ async function uploadPending(visitId){
 }
 /* مقارنة وتوصيات سابقة */
 function sectionPcts(data,sections){ return (sections||SECTIONS).map((sec,si)=>{ let t=0,c=0;
-  sec[1].forEach((it,ii)=>{ if(it[1]==="duty"||it[1]==="check"){ const p=pts(it[1],data?.["f_"+si+"_"+ii]); if(p!==null){t+=p;c++;} } });
+  sec[1].forEach((it,ii)=>{ if(it[2]?.disabled) return; if(it[1]==="duty"||it[1]==="check"){ const p=pts(it[1],data?.["f_"+si+"_"+ii]); if(p!==null){t+=p;c++;} } });
   return c?Math.round(t/(c*2)*100):null; }); }
 function prevVisit(){ const school=$("f_1_0")?.value.trim(),spec=$("f_2_0")?.value.trim(); if(!school) return null;
   return visits.filter(v=>countedVisit(v)&&v.school_name===school&&visitTypeOf(v)===currentVisitType&&(!currentVisit||v.id!==currentVisit.id)&&(!spec||v.specialist_name===spec))
@@ -4012,7 +4036,7 @@ function updateFormButtons(){
 function visitSummaryText(v){
   const d=v.form_data||{},vsecs=visitSections(v),secs=sectionPcts(d,vsecs),priv=visitTypeOf(v)==="school";
   const strengths=[],weaknesses=[];
-  vsecs.forEach((sec,si)=>sec[1].forEach((it,ii)=>{ const val=d["f_"+si+"_"+ii];
+  vsecs.forEach((sec,si)=>sec[1].forEach((it,ii)=>{ if(it[2]?.disabled) return; const val=d["f_"+si+"_"+ii];
     if(it[1]==="duty"&&val==="نعم") strengths.push(it[0]);
     if((it[1]==="duty"&&(val==="لا"||val==="جزئيًا"))||(it[1]==="check"&&val==="لا")){ const r=reasonText(itemReason(d,si,ii));
       weaknesses.push(it[0]+" ("+val+")"+(r?" — السبب: "+r:"")); } }));
@@ -4226,6 +4250,7 @@ function visitReportHtml(v,filter){
       return;
     }
     const rows=(priv&&si===7?studentCountReportRows(d).map(([a,b])=>'<tr style="page-break-inside:avoid;break-inside:avoid"><td style="border:1px solid #ccc;padding:5px 8px;width:72%">'+esc(a)+'</td><td style="border:1px solid #ccc;padding:5px 8px;font-weight:700;text-align:center">'+esc(b)+'</td></tr>'):[]).concat(sec[1].map((it,ii)=>{ if(priv&&si===7&&ii<3) return ""; const val=d["f_"+si+"_"+ii];
+      if(it[2]?.disabled) return "";
       if(val===undefined||val===null||String(val).trim()==="") return "";
       const r=reasonText(itemReason(d,si,ii));
       return '<tr style="page-break-inside:avoid;break-inside:avoid"><td style="border:1px solid #ccc;padding:5px 8px;width:72%">'+esc(it[0])
@@ -4426,7 +4451,7 @@ async function generateVisitPdfCanvas(v,filter,withPages){
       table([{w:.16,align:"center",bold:true},{w:.30},{w:.16,align:"center"},{w:.20,align:"center"},{w:.18}],
         d.secondments.map(x=>[x.type||"",x.school||"",x.wilayat||"",(x.years||[]).join("، "),x.notes||""]),25);
       return; }
-    const rows=(priv&&si===7?studentCountReportRows(d).map(([a,b])=>[{t:a},b]):[]).concat(sec[1].map((it,ii)=>{ if(priv&&si===7&&ii<3)return null; const val=d["f_"+si+"_"+ii];
+    const rows=(priv&&si===7?studentCountReportRows(d).map(([a,b])=>[{t:a},b]):[]).concat(sec[1].map((it,ii)=>{ if(it[2]?.disabled)return null; if(priv&&si===7&&ii<3)return null; const val=d["f_"+si+"_"+ii];
       if(val===undefined||val===null||String(val).trim()==="")return null;
       const r=reasonText(itemReason(d,si,ii));
       return [{t:it[0],sub:r?"سبب عدم التفعيل الكامل: "+r:""},String(val)]; })).filter(Boolean);
@@ -5120,7 +5145,7 @@ function exportRows(){ return visibleVisits().map(v=>{ const d=v.form_data||{};
    "الحالة":({draft:"مسودة",submitted:"مقدّمة",approved:"معتمدة",suspended:"معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة"}[visitStatus(v)]||""),
    "التوصية الختامية":d.final_recommendation||"","الزيارة القادمة":d.next_visit_date||"",
    "التوصيات":(d.recommendations||[]).map(r=>r.text+" ("+r.status+")").join("؛ "),
-   "أسباب عدم التفعيل الكامل":visitSections(v).flatMap((sec,si)=>sec[1].map((it,ii)=>{ const r=reasonText(itemReason(d,si,ii));
+   "أسباب عدم التفعيل الكامل":visitSections(v).flatMap((sec,si)=>sec[1].map((it,ii)=>{ if(it[2]?.disabled) return ""; const r=reasonText(itemReason(d,si,ii));
      return r?it[0]+" ("+(d["f_"+si+"_"+ii]||"")+"): "+r:""; })).filter(Boolean).join("؛ "),
    "الانتداب":(d.secondments||[]).map(x=>[x.type,x.school,x.wilayat,(x.years||[]).join("/")].filter(Boolean).join(" — ")).join("؛ "),
    "برامج التوعية":(d.awareness_programs||[]).join("، ")||(visitTypeOf(v)==="school"?"":d.f_7_2||""),
@@ -5739,7 +5764,7 @@ function smartNotesText(){
   const s=score(); if(!s.cnt) return "";
   const data=collectForm(), secs=sectionPcts(data);
   const strengths=[],weaknesses=[];
-  SECTIONS.forEach((sec,si)=>sec[1].forEach((it,ii)=>{ const val=data["f_"+si+"_"+ii];
+  SECTIONS.forEach((sec,si)=>sec[1].forEach((it,ii)=>{ if(it[2]?.disabled) return; const val=data["f_"+si+"_"+ii];
     if(it[1]==="duty"&&val==="نعم") strengths.push(it[0]);
     if((it[1]==="duty"&&(val==="لا"||val==="جزئيًا"))||(it[1]==="check"&&val==="لا")){ const r=reasonText(itemReason(data,si,ii));
       weaknesses.push(it[0]+" ("+val+")"+(r?" — السبب: "+r:"")); } }));
@@ -6068,14 +6093,17 @@ document.addEventListener("visibilitychange",()=>{
 let EDIT_SECTIONS=null, EDIT_TARGET="specialist", adminTab="users";
 function useStructure(sections,type){
   if(type) currentVisitType=type;
-  const target=sections?JSON.parse(JSON.stringify(sections)):JSON.parse(JSON.stringify(sectionsForType(currentVisitType)));
+  const target=overlayItemEnabled(sections?JSON.parse(JSON.stringify(sections)):JSON.parse(JSON.stringify(sectionsForType(currentVisitType))),currentVisitType);
   if(JSON.stringify(target)===JSON.stringify(SECTIONS)){ buildForm(); return; }
   SECTIONS=target; buildForm(); renderRecs([]); initSig("sigCanvas1","sig1"); initSig("sigCanvas2","sig2"); drawSigImages();
 }
 function requiredMissing(data){
   const priv=currentVisitType==="school";
   const labels={f_0_0:"العام الدراسي",f_0_2:"تاريخ الزيارة",f_0_3:"اسم المشرف",f_1_0:"اسم المدرسة",f_1_1:"رمز المدرسة",f_1_2:"جنس الطلبة",f_1_3:"ولاية المدرسة",f_1_4:"تصنيف المدرسة",f_2_0:priv?"اسم مسؤول الأنظمة / منسق البوابة":"اسم الأخصائي",f_2_1:"الرقم الوظيفي",f_2_2:"المؤهل والتخصص",f_2_3:"سنوات الخبرة",f_2_4:"سنة التعيين",f_2_5:"الحالة الصحية"};
-  return Object.keys(APP_CONFIG.required||{}).filter(k=>APP_CONFIG.required[k]&&!(priv&&k==="f_2_1")&&!String(data[k]||"").trim()).map(k=>labels[k]||k);
+  return Object.keys(APP_CONFIG.required||{}).filter(k=>{ if(!APP_CONFIG.required[k]||(priv&&k==="f_2_1")) return false;
+    const m=/^f_(\d+)_(\d+)$/.exec(k);
+    if(m&&SECTIONS[Number(m[1])]?.[1]?.[Number(m[2])]?.[2]?.disabled) return false;
+    return !String(data[k]||"").trim(); }).map(k=>labels[k]||k);
 }
 function referenceDuplicate(kind,data,excludeId){
   const norm=v=>String(v||"").trim().toLowerCase();
@@ -6265,7 +6293,7 @@ function renderStructureEditor(){ if(!hasPerm("editConfig")){ $("adminContent").
       +'<input value="'+esc(it[0])+'" onchange="EDIT_SECTIONS['+si+'][1]['+ii+'][0]=this.value" style="flex:2;min-width:200px;padding:7px">'
       +'<select onchange="EDIT_SECTIONS['+si+'][1]['+ii+'][1]=this.value">'+typeOpts(it[1])+"</select>"
       +'<label style="font-size:.8rem"><input type="checkbox" '+(o.principal?"checked":"")+' onchange="setItemOpt('+si+','+ii+',\'principal\',this.checked)"> يُسأل عنه المدير</label>'
-      +'<label style="font-size:.8rem"><input type="checkbox" '+(!o.disabled?"checked":"")+' onchange="setItemOpt('+si+','+ii+',\'disabled\',!this.checked);renderAdmin()"> مفعّل</label>'
+      +'<label style="font-size:.8rem"><input type="checkbox" '+(!o.disabled?"checked":"")+' onchange="toggleItemEnabled('+si+','+ii+',this.checked)"> مفعّل</label>'
       +'<button type="button" class="ghost" onclick="moveItem('+si+','+ii+',-1)">⬆️</button><button type="button" class="ghost" onclick="moveItem('+si+','+ii+',1)">⬇️</button>'
       +'<select title="نقل لقسم آخر" onchange="moveItemTo('+si+','+ii+',this.value)"><option value="">نقل إلى…</option>'
       +EDIT_SECTIONS.map((s2,i2)=>i2!==si?'<option value="'+i2+'">'+esc(s2[0])+"</option>":"").join("")+"</select>"
@@ -6282,6 +6310,12 @@ function renderStructureEditor(){ if(!hasPerm("editConfig")){ $("adminContent").
   $("adminContent").innerHTML=h;
 }
 function setItemOpt(si,ii,k,v){ const it=EDIT_SECTIONS[si][1][ii]; it[2]={...(it[2]||{}),[k]:v}; }
+/* تبديل تفعيل بند يُحفظ ويُطبّق فورًا حتى لا يبقى التعطيل معلّقًا بانتظار زر الحفظ */
+async function toggleItemEnabled(si,ii,enabled){
+  setItemOpt(si,ii,"disabled",!enabled); renderAdmin();
+  const ok=await saveStructure();
+  if(ok) toast(enabled?"فُعّل البند وظهر في الاستمارة ✓":"عُطّل البند واختفى من الاستمارة والتقرير والحساب ✓");
+}
 function moveItem(si,ii,d){ const a=EDIT_SECTIONS[si][1],j=ii+d; if(j<0||j>=a.length) return; [a[ii],a[j]]=[a[j],a[ii]]; renderAdmin(); }
 function moveSection(si,d){ const j=si+d; if(j<0||j>=EDIT_SECTIONS.length) return; [EDIT_SECTIONS[si],EDIT_SECTIONS[j]]=[EDIT_SECTIONS[j],EDIT_SECTIONS[si]]; renderAdmin(); }
 function addItem(si){ EDIT_SECTIONS[si][1].push(["بند جديد","duty",{}]); renderAdmin(); }
@@ -10467,7 +10501,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-18":["شريط أقسام الاستمارة صار بطاقات احترافية مرتبة بشبكة متساوية الأعمدة والارتفاعات بدل الأزرار المبعثرة متفاوتة العروض: ترويسة فيها السابق والتالي وعدّاد «القسم كذا من كذا» وشريط تقدم، وكل قسم بطاقة مرقمة بعنوانه كاملًا دون قص على الحاسوب والجوال، والقسم الحالي مميز بلون واضح. وأُصلح قص شريط التنقل الرئيسي تحت شريط الشعارين الأبيض: صار يلتصق أسفل الشريط الأبيض مباشرة بكامل ارتفاعه دون أن يغطي الشريط تبويباته عند التمرير."],"2026.12.30-17":["مراجعة بند مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي ومنع التكرار: أعداد روضة وتمهيدي وأساسي هي المصدر الوحيد القابل للإدخال، والفروق والمجموع تُحسب مرة واحدة ولا تُحفظ مكررة، ولا تظهر في التقرير إلا مرة واحدة في جدول مقسم بالمراحل مع المجموع، ولا تُحتسب الحقول المحسوبة في نسبة اكتمال القسم. ويشمل هذا الإصدار إعدادات الأدمن لمدة المسودة وآليات التعامل معها من الإصدار السابق."],"2026.12.30-16":["المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية/إرسال الأخصائي: عدّاد السماحية والإرسال الآلي يبدأ من لحظة الحفظ الصريح للزيارة لا من إنشاء المسودة. وللأدمن في الإعدادات التحكم بمدة بقاء المسودة قابلة للتعديل وآلية التعامل بعد انتهائها: أرشفة أو حذف أو تمديد تلقائي بعدد أيام ومرات يحددها، ثم الأرشفة بعد استنفاد التمديدات. يحتاج تشغيل ملف قاعدة البيانات المدمج لتطبيق الأرشفة/الحذف فعليًا في القاعدة، والواجهة تطبق الإعدادات فورًا."],"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-18":["شريط أقسام الاستمارة صار بطاقات احترافية مرتبة بشبكة متساوية الأعمدة والارتفاعات بدل الأزرار المبعثرة متفاوتة العروض: ترويسة فيها السابق والتالي وعدّاد «القسم كذا من كذا» وشريط تقدم، وكل قسم بطاقة مرقمة بعنوانه كاملًا دون قص على الحاسوب والجوال، والقسم الحالي مميز بلون واضح. وأُصلح قص شريط التنقل الرئيسي تحت شريط الشعارين الأبيض: صار يلتصق أسفل الشريط الأبيض مباشرة بكامل ارتفاعه دون أن يغطي الشريط تبويباته عند التمرير. وأُصلح ظهور البنود المعطّلة من الأدمن: تبديل «مفعّل» يُحفظ ويُطبّق فورًا، والبند المعطّل يختفي من الاستمارة والتقرير والحساب حتى في الزيارات المحفوظة بلقطة بنية قديمة قبل التعطيل."],"2026.12.30-17":["مراجعة بند مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي ومنع التكرار: أعداد روضة وتمهيدي وأساسي هي المصدر الوحيد القابل للإدخال، والفروق والمجموع تُحسب مرة واحدة ولا تُحفظ مكررة، ولا تظهر في التقرير إلا مرة واحدة في جدول مقسم بالمراحل مع المجموع، ولا تُحتسب الحقول المحسوبة في نسبة اكتمال القسم. ويشمل هذا الإصدار إعدادات الأدمن لمدة المسودة وآليات التعامل معها من الإصدار السابق."],"2026.12.30-16":["المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية/إرسال الأخصائي: عدّاد السماحية والإرسال الآلي يبدأ من لحظة الحفظ الصريح للزيارة لا من إنشاء المسودة. وللأدمن في الإعدادات التحكم بمدة بقاء المسودة قابلة للتعديل وآلية التعامل بعد انتهائها: أرشفة أو حذف أو تمديد تلقائي بعدد أيام ومرات يحددها، ثم الأرشفة بعد استنفاد التمديدات. يحتاج تشغيل ملف قاعدة البيانات المدمج لتطبيق الأرشفة/الحذف فعليًا في القاعدة، والواجهة تطبق الإعدادات فورًا."],"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
