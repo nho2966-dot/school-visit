@@ -1459,7 +1459,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-6";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-7";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1670,7 +1670,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-6";
+const APP_VERSION="2026.12.30-7";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -3895,7 +3895,8 @@ function visitReportHtml(v,filter){
   let h='<div dir="rtl" class="visitReport" style="direction:rtl;text-align:right;font-family:Tahoma,Arial,sans-serif;color:#111;background:#fff;padding:18px 22px;width:718px;max-width:718px;margin:0 auto;line-height:1.7;box-sizing:border-box;overflow-wrap:break-word">'
    +'<style>.visitReport{direction:rtl;text-align:right}.visitReport table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}'
    +'.visitReport td,.visitReport th{overflow-wrap:break-word;word-break:normal;vertical-align:top;text-align:right}'
-   +'.visitReport h2,.visitReport h3{overflow-wrap:break-word}.visitReport img{max-width:100%}</style>';
+   +'.visitReport h2,.visitReport h3{overflow-wrap:break-word}.visitReport img{max-width:100%}'
+   +'.visitReport tr:nth-child(even) td{background:#f6f9fb}.visitReport h3{background:linear-gradient(90deg,#0e6b4f,#0b3d5c)!important;border-radius:10px!important;padding:8px 12px!important}</style>';
   if(window.logosReportHtml) h+=logosReportHtml();
   const secNames=filter?[...filter].map(k=>k==="recs"?"خطة المتابعة والتوصيات":(vsecs[k]?.[0]||"")):[];
   h+='<h2 style="text-align:center;margin:6px 0;color:#0b3d5c">'
@@ -3980,7 +3981,8 @@ async function generateVisitPdfCanvas(v,filter,withPages){
   /* جدول RTL: العمود الأول في اليمين. cols=[{w:نسبة,align,bold,bg}] وrows=[[خلية,...]] الخلية نص أو {t,sub} */
   function table(cols,rows,fs){ fs=fs||27; const lh=Math.round(fs*1.55),pad=16;
     const widths=cols.map(c=>Math.round(CW*c.w));
-    for(const row of rows){
+    let ri=-1;
+    for(const row of rows){ ri++;
       const cells=row.map((cell,ci)=>{ const c=cols[ci],maxW=widths[ci]-2*pad;
         const main=wrap(typeof cell==="object"?cell.t:cell,maxW,(c.bold?"700 ":"")+fs+"px "+FONT);
         const sub=(typeof cell==="object"&&cell.sub)?wrap(cell.sub,maxW,"700 "+(fs-3)+"px "+FONT):[];
@@ -4009,19 +4011,39 @@ async function generateVisitPdfCanvas(v,filter,withPages){
       ensure(rh);
       let xRight=W-M;
       cells.forEach((cell,ci)=>{ const c=cols[ci],w=widths[ci],x=xRight-w;
-        if(c.bg){ ctx.fillStyle=c.bg; ctx.fillRect(x,y,w,rh); }
+        const bg=c.bg||(ri%2?"#f6f9fb":null);
+        if(bg){ ctx.fillStyle=bg; ctx.fillRect(x,y,w,rh); }
         ctx.strokeStyle="#c9c9c9"; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,rh);
         let ty=y+pad*0.7;
-        cell.main.forEach(ln=>{ drawLine(ln,c.align==="center"?x+w/2:xRight-pad,ty,
+        if(c.pill&&cell.main.length===1&&/^(نعم|جزئيًا|جزئيا|لا|ممتاز|جيد جدًا|جيد|مقبول|ضعيف)$/.test(cell.main[0].trim())){
+          const t=cell.main[0];
+          const col=/^(نعم|ممتاز|جيد جدًا|متحقق)/.test(t)?["#e3f4e8","#146c2e"]
+            :/جزئي/.test(t)?["#fdf0d5","#8a6100"]
+            :/^(لا|ضعيف|غير)/.test(t)?["#fde3e3","#9c1c1c"]:["#e8f0f7","#0b3d5c"];
+          ctx.font="700 "+fs+"px "+FONT;
+          const pw=Math.min(w-24,ctx.measureText(t).width+44),ph=lh+8;
+          ctx.fillStyle=col[0]; ctx.beginPath();
+          ctx.roundRect(x+(w-pw)/2,y+(rh-ph)/2,pw,ph,ph/2); ctx.fill();
+          drawLine(t,x+w/2,y+(rh-ph)/2+7,"700 "+fs+"px "+FONT,col[1],"center"); ty+=lh;
+        } else cell.main.forEach(ln=>{ drawLine(ln,c.align==="center"?x+w/2:xRight-pad,ty,
           (c.bold?"700 ":"")+fs+"px "+FONT,"#111",c.align||"right"); ty+=lh; });
         cell.sub.forEach(ln=>{ drawLine(ln,xRight-pad,ty,"700 "+(fs-3)+"px "+FONT,"#8a6100","right"); ty+=lh; });
         xRight=x; });
       y+=rh; }
     y+=10; }
-  function sectionHead(text){ ensure(150);
-    ctx.fillStyle="#0b3d5c"; const hh=58;
-    ctx.beginPath(); ctx.roundRect(M,y,CW,hh,10); ctx.fill();
-    drawLine(text,W-M-18,y+11,"700 29px "+FONT,"#fff","right"); y+=hh+12; }
+  let secNo=0;
+  function sectionHead(text,pct){ ensure(150); secNo++;
+    const hh=62,gr=ctx.createLinearGradient(M,0,W-M,0);
+    gr.addColorStop(0,"#0e6b4f"); gr.addColorStop(1,"#0b3d5c");
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.roundRect(M,y,CW,hh,14); ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.18)"; ctx.beginPath();
+    ctx.arc(W-M-38,y+hh/2,21,0,7); ctx.fill();
+    drawLine(String(secNo),W-M-38,y+15,"700 27px "+FONT,"#fff","center");
+    drawLine(text,W-M-72,y+13,"700 29px "+FONT,"#fff","right");
+    if(pct!==null&&pct!==undefined&&pct!==""){
+      ctx.fillStyle="#fff"; ctx.beginPath(); ctx.roundRect(M+14,y+11,118,40,20); ctx.fill();
+      drawLine("\u2066"+pct+"%\u2069",M+73,y+16,"700 26px "+FONT,"#0b3d5c","center"); }
+    y+=hh+14; }
   newPage();
   /* شريط الشعارات الأبيض: الوزارة يمينًا والشعار الثاني يسارًا */
   try{ const srcs=window.barLogoSrcs?window.barLogoSrcs():{oh:{},right:"",left:""};
@@ -4043,21 +4065,41 @@ async function generateVisitPdfCanvas(v,filter,withPages){
   const secNames=filter?[...filter].map(k=>k==="recs"?"خطة المتابعة والتوصيات":(vsecs[k]?.[0]||"")):[];
   const title=filter?("تقرير "+(secNames.length===1?"قسم: "+secNames[0]:"أقسام مختارة"))
     :(priv?"استمارة زيارة مدرسية — مدرسة خاصة":"استمارة زيارة أخصائي الأنظمة المدرسية");
-  y+=drawWrapped(title,W-M,CW,"700 40px "+FONT,"#0b3d5c",58,"center")+8;
-  if(filter){ const meta=[["المدرسة",v.school_name||d.f_1_0],["الولاية",d.f_1_3],
+  /* شريط العنوان */
+  ensure(170);
+  { const gr=ctx.createLinearGradient(M,0,W-M,0);
+    gr.addColorStop(0,"#0e6b4f"); gr.addColorStop(1,"#0b3d5c");
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.roundRect(M,y,CW,128,18); ctx.fill();
+    ctx.fillStyle="#c9a227"; ctx.fillRect(M,y+118,CW,6);
+    y+=16; y+=drawWrapped(title,W-M,CW,"700 42px "+FONT,"#fff",56,"center");
+    const sub=[v.school_name||d.f_1_0,d.f_1_3,v.visit_date||d.f_0_2].filter(x=>String(x||"").trim()).join("  •  ");
+    if(sub)drawLine(sub,W/2,y+2,"26px "+FONT,"#dcefe6","center");
+    y+=52; }
+  /* بطاقة البيانات الأساسية */
+  { const meta=[["المدرسة",v.school_name||d.f_1_0],["الولاية",d.f_1_3],
       ["تصنيف المدرسة",schoolTypeOfVisit(v)],
       [priv?"مسؤول الأنظمة / منسق البوابة":"أخصائي الأنظمة",v.specialist_name||d.f_2_0],
       ["المشرف القائم بالزيارة",d.f_0_3],["تاريخ الزيارة",v.visit_date||d.f_0_2],
       ["العام الدراسي",d.f_0_0],["رقم الزيارة",d.f_0_1]]
       .filter(([,x])=>String(x||"").trim());
-    if(meta.length)table([{w:.32,bold:true,bg:"#eef4f8"},{w:.68}],meta,26); }
-  ensure(84); ctx.fillStyle="#eef4f8"; ctx.strokeStyle="#c9d8e2"; ctx.lineWidth=1.5;
-  ctx.beginPath(); ctx.roundRect(M,y,CW,64,12); ctx.fill(); ctx.stroke();
-  drawLine("النقاط: "+(v.total_score??"")+" — النسبة: \u2066"+(v.percentage??"")+"%\u2069 — التقييم: "+(v.rating||""),
-    W/2,y+15,"700 29px "+FONT,"#111","center"); y+=84;
+    if(meta.length){ const pairs=[];
+      for(let k=0;k<meta.length;k+=2)pairs.push([meta[k][0],meta[k][1],meta[k+1]?.[0]||"",meta[k+1]?.[1]||""]);
+      table([{w:.20,bold:true,bg:"#e8f0f7"},{w:.30},{w:.20,bold:true,bg:"#e8f0f7"},{w:.30}],pairs,25); } }
+  /* بطاقة النتيجة مع QR */
   { const qrImg=await pdfLoadImg(visitQrDataUrl(v));
-    if(qrImg){ ensure(190); ctx.drawImage(qrImg,M,y,150,150);
-      drawLine("امسح الرمز لفتح الزيارة",M+75,y+156,"23px "+FONT,"#444","center"); y+=196; } }
+    ensure(220);
+    ctx.fillStyle="#f2f7f4"; ctx.strokeStyle="#bcd6c9"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.roundRect(M,y,CW,190,18); ctx.fill(); ctx.stroke();
+    const statsX=qrImg?W-M-190:W-M-40, statsW=qrImg?CW-250:CW-80;
+    drawLine("النسبة العامة",statsX,y+22,"26px "+FONT,"#4a6b5d","right");
+    drawLine("\u2066"+(v.percentage??"—")+"%\u2069",statsX,y+56,"700 64px "+FONT,"#0e6b4f","right");
+    drawLine("التقييم: "+(v.rating||"—")+"   •   النقاط: "+(v.total_score??"—"),
+      statsX,y+138,"700 28px "+FONT,"#0b3d5c","right");
+    if(qrImg){ ctx.fillStyle="#fff"; ctx.strokeStyle="#c9d8e2";
+      ctx.beginPath(); ctx.roundRect(M+18,y+14,162,162,12); ctx.fill(); ctx.stroke();
+      ctx.drawImage(qrImg,M+28,y+20,142,142);
+      drawLine("امسح لفتح الزيارة",M+99,y+164,"20px "+FONT,"#444","center"); }
+    y+=214; }
   vsecs.forEach((sec,si)=>{ if(filter&&!filter.has(si))return;
     if(si===3&&Array.isArray(d.secondments)&&d.secondments.length){
       sectionHead(sec[0]);
@@ -4074,23 +4116,36 @@ async function generateVisitPdfCanvas(v,filter,withPages){
       return [{t:it[0],sub:r?"سبب عدم التفعيل الكامل: "+r:""},String(val)]; }).filter(Boolean);
     const ev=d.evidence?.[si];
     if(!rows.length&&!ev)return;
-    sectionHead(sec[0]+(secs[si]!==null&&sec[1].some(it=>it[1]==="duty"||it[1]==="check")?" — \u2066"+secs[si]+"%\u2069":""));
-    if(rows.length)table([{w:.72},{w:.28,align:"center",bold:true}],rows,27);
-    if(ev){ ensure(90); y+=drawWrapped("الأدلة والشواهد: "+ev,W-M,CW,"27px "+FONT,"#111",42)+10; } });
+    sectionHead(sec[0],(secs[si]!==null&&sec[1].some(it=>it[1]==="duty"||it[1]==="check"))?secs[si]:null);
+    if(rows.length)table([{w:.72},{w:.28,align:"center",bold:true,pill:true}],rows,27);
+    if(ev){ const lines=wrap("الأدلة والشواهد: "+ev,CW-48,"27px "+FONT);
+      ensure(lines.length*42+36);
+      ctx.fillStyle="#fdf8ec"; ctx.strokeStyle="#e6d9ae"; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.roundRect(M,y,CW,lines.length*42+30,12); ctx.fill(); ctx.stroke();
+      y+=14; y+=drawWrapped("الأدلة والشواهد: "+ev,W-M-24,CW-48,"27px "+FONT,"#5c4a12",42)+22; } });
   if(d.recommendations?.length&&(!filter||filter.has("recs"))){
     sectionHead("خطة المتابعة والتوصيات");
     table([{w:.54},{w:.18},{w:.14,align:"center"},{w:.14,align:"center"}],
       d.recommendations.map(r=>[r.text||"",r.owner||"",r.due||"",r.status||""]),25); }
-  if(!filter&&(d.final_recommendation||d.next_visit_date)){ ensure(100);
-    y+=drawWrapped("التوصية الختامية: "+(d.final_recommendation||"")
-      +(d.next_visit_date?" — الزيارة القادمة: "+d.next_visit_date:""),W-M,CW,"27px "+FONT,"#111",42)+12; }
+  if(!filter&&(d.final_recommendation||d.next_visit_date)){
+    sectionHead("التوصية الختامية");
+    const txt=(d.final_recommendation||"")+(d.next_visit_date?"\nالزيارة القادمة المقترحة: "+d.next_visit_date:"");
+    const lines=wrap(txt,CW-48,"28px "+FONT);
+    ensure(lines.length*44+36);
+    ctx.fillStyle="#eef6f2"; ctx.strokeStyle="#bcd6c9"; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.roundRect(M,y,CW,lines.length*44+30,12); ctx.fill(); ctx.stroke();
+    y+=14; y+=drawWrapped(txt,W-M-24,CW-48,"28px "+FONT,"#123c2c",44)+22; }
   /* التوقيعات */
   const sigs=[["توقيع المشرف القائم بالزيارة",d.signatures?.sig1,d.sig1name||d.f_0_3,d.sig1date]];
   if(!filter)sigs.push(["توقيع مدير المدرسة",d.signatures?.sig2,d.sig2name,d.sig2date]);
-  ensure(300); y+=16;
+  ensure(330); y+=16;
   const sigW=CW/sigs.length;
   for(let i=0;i<sigs.length;i++){ const [label,imgSrc,name,date]=sigs[i];
     const cx=W-M-sigW*i-sigW/2;
+    ctx.fillStyle="#fbfcfd"; ctx.strokeStyle="#b9c9d4"; ctx.lineWidth=1.5; ctx.setLineDash([8,6]);
+    ctx.beginPath(); ctx.roundRect(W-M-sigW*(i+1)+10,y-8,sigW-20,292,14); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle="#9fb4c2"; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(cx-sigW/2+50,y+168); ctx.lineTo(cx+sigW/2-50,y+168); ctx.stroke();
     drawLine(label,cx,y,"700 27px "+FONT,"#111","center");
     const img=await pdfLoadImg(imgSrc);
     if(img){ const s=Math.min((sigW-40)/img.naturalWidth,120/img.naturalHeight);
@@ -4104,9 +4159,13 @@ async function generateVisitPdfCanvas(v,filter,withPages){
       ensure(A.extraHmm*(W/210)+16);
       ctx.drawImage(img,l.align==="left"?M:l.align==="right"?W-M-f.w:(W-f.w)/2,y+A.extraHmm*(W/210)-f.h,f.w,f.h); y+=A.extraHmm*(W/210)+16; }
   }catch(_){}
-  pages.forEach((p,i)=>{ const c=p.getContext("2d"); c.font="24px "+FONT; c.fillStyle="#6e6e6e";
-    c.direction="ltr"; c.textAlign="center"; c.textBaseline="top";
-    c.fillText((i+1)+" / "+pages.length,W/2,H-62); });
+  pages.forEach((p,i)=>{ const c=p.getContext("2d"); c.textBaseline="top";
+    c.strokeStyle="#c9a227"; c.lineWidth=3;
+    c.beginPath(); c.moveTo(M,H-78); c.lineTo(W-M,H-78); c.stroke();
+    c.font="23px "+FONT; c.fillStyle="#5a6b76"; c.direction="rtl"; c.textAlign="right";
+    c.fillText(title,W-M,H-64);
+    c.direction="ltr"; c.textAlign="left";
+    c.fillText((i+1)+" / "+pages.length,M,H-64); });
   const pdf=new JSPDF({unit:"mm",format:"a4",orientation:"portrait"});
   const imgs=pages.map(p=>p.toDataURL("image/jpeg",0.92));
   imgs.forEach((im,i)=>{ if(i)pdf.addPage(); pdf.addImage(im,"JPEG",0,0,210,297); });
@@ -10056,7 +10115,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-7":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
