@@ -1459,7 +1459,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-5";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-6";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1670,7 +1670,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-5";
+const APP_VERSION="2026.12.30-6";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -1932,7 +1932,7 @@ function fieldHtml(si, ii, label, type){
   if(type==="long"){
     const tpl = (label==="ملاحظات المشرف"&&NOTE_TEMPLATES.f_10_0) ? `<select id="${id}_tpl" class="no-print" aria-label="قوالب جاهزة"><option value="">— قالب جاهز (اختياري) —</option>${NOTE_TEMPLATES.f_10_0.map(t=>`<option value="${esc(t)}">${esc(t.slice(0,60))}…</option>`).join("")}</select>` : "";
     const smart = label==="ملاحظات المشرف" ? `<button type="button" class="secondary no-print" onclick="generateSmartNotes(true)">✨ توليد/تحديث التحليل الذكي</button><span class="muted no-print" id="smartNotesHint">تُكتب الملاحظات تلقائيًا بناءً على النتائج، ويمكنك تعديلها والإضافة عليها.</span>` : "";
-    const notesLink = label==="ملاحظات ومقترحات مدير المدرسة" ? `<button type="button" class="secondary no-print" onclick="sendNotesWhatsApp('${id}')">📲 إرسال رابط واتساب للمدير لكتابة ملاحظاته وتوقيعه (مرة واحدة)</button><span class="muted no-print" id="${id}NotesLinkStatus"></span>` : "";
+    const notesLink = label==="ملاحظات ومقترحات مدير المدرسة" ? `<input id="${id}phone" class="no-print" type="tel" inputmode="tel" dir="rtl" placeholder="رقم هاتف مدير المدرسة للإرسال إليه (مثال: 9xxxxxxx)" aria-label="رقم هاتف مدير المدرسة الذي يُرسل له رابط الملاحظات والتوقيع"><button type="button" class="secondary no-print" onclick="sendNotesWhatsApp('${id}')">📲 إرسال رابط واتساب للمدير لكتابة ملاحظاته وتوقيعه (مرة واحدة)</button><span class="muted no-print" id="${id}NotesLinkStatus"></span>` : "";
     return wrap(tpl+smart+notesLink+`<textarea id="${id}" style="flex-basis:100%"></textarea>`);
   }
   if(type==="number") return wrap(`<span class="stepper"><button type="button" class="no-print" data-step="-1" data-step-for="${id}" aria-label="إنقاص">−</button><input id="${id}" type="number" min="0" inputmode="numeric"><button type="button" class="no-print" data-step="1" data-step-for="${id}" aria-label="زيادة">+</button></span>`);
@@ -2060,10 +2060,10 @@ function buildForm(){
   <details open id="sec_sig"><summary><span class="secNum" aria-hidden="true">${SECTIONS.length+4}</span><span class="secTitle">التوقيعات</span></summary>
     <div class="formCards"><div class="sigRow"><label>توقيع المشرف القائم بالزيارة</label><input id="sig1name" placeholder="الاسم"><input id="sig1date" type="date">
     <span class="muted">الخيار ١: التوقيع المباشر على هذا الجهاز بإصبعك أو الفأرة داخل الإطار — أو الخيار ٢: إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه.</span><canvas id="sigCanvas1" class="sig" width="600" height="180"></canvas>
-    <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button><button type="button" class="secondary no-print" onclick="sendSignatureWhatsApp('sig1')">📲 الخيار ٢: إرسال رابط توقيع واتساب (مرة واحدة)</button><span class="muted" id="sig1LinkStatus"></span></div>
+    <button type="button" class="ghost no-print" onclick="clearSig('sig1')">مسح التوقيع</button><input id="sig1phone" class="no-print" type="tel" inputmode="tel" dir="rtl" placeholder="رقم هاتف المشرف للإرسال إليه (مثال: 9xxxxxxx)" aria-label="رقم هاتف المشرف الذي يُرسل له رابط التوقيع"><button type="button" class="secondary no-print" onclick="sendSignatureWhatsApp('sig1')">📲 الخيار ٢: إرسال رابط توقيع واتساب (مرة واحدة)</button><span class="muted" id="sig1LinkStatus"></span></div>
     <div class="sigRow"><label>توقيع مدير المدرسة</label><input id="sig2name" placeholder="الاسم"><input id="sig2date" type="date">
     <span class="muted">الخيار ١: التوقيع المباشر على هذا الجهاز بإصبعك أو الفأرة داخل الإطار — أو الخيار ٢: إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه.</span><canvas id="sigCanvas2" class="sig" width="600" height="180"></canvas>
-    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button><button type="button" class="secondary no-print" onclick="sendSignatureWhatsApp('sig2')">📲 الخيار ٢: إرسال رابط توقيع واتساب (مرة واحدة)</button><span class="muted" id="sig2LinkStatus"></span></div></div>${secFootNavHtml("sig",SECTIONS.length+3,SECTIONS.length+extraSecs.length)}</details>`;
+    <button type="button" class="ghost no-print" onclick="clearSig('sig2')">مسح التوقيع</button><input id="sig2phone" class="no-print" type="tel" inputmode="tel" dir="rtl" placeholder="رقم هاتف مدير المدرسة للإرسال إليه (مثال: 9xxxxxxx)" aria-label="رقم هاتف مدير المدرسة الذي يُرسل له رابط التوقيع"><button type="button" class="secondary no-print" onclick="sendSignatureWhatsApp('sig2')">📲 الخيار ٢: إرسال رابط توقيع واتساب (مرة واحدة)</button><span class="muted" id="sig2LinkStatus"></span></div></div>${secFootNavHtml("sig",SECTIONS.length+3,SECTIONS.length+extraSecs.length)}</details>`;
   $("formFields").innerHTML = html;
   if(window.__secNavObserver) window.__secNavObserver.disconnect();
   if("IntersectionObserver" in window){
@@ -3509,6 +3509,27 @@ function drawSigImages(){ [["sigCanvas1","sig1"],["sigCanvas2","sig2"]].forEach(
   if(sigData[key]){ const img=new Image(); img.onload=()=>ctx.drawImage(img,0,0,c.width,c.height); img.src=sigData[key]; } }); }
 function clearSig(key){ sigData[key]=""; drawSigImages(); formDirty=true; }
 
+
+/* التحقق من رقم الهاتف وتطبيعه للإرسال المباشر في واتساب */
+function normalizeLinkPhone(raw){
+  let d=String(raw||"").replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g,"");
+  if(!d) return "";
+  if(d.startsWith("00")) d=d.slice(2);
+  if(d.length===8&&/^[79]/.test(d)) d="968"+d;
+  return d;
+}
+function linkPhoneOrWarn(inputEl,statusEl){
+  const raw=inputEl?.value||"";
+  if(!raw.trim()) return "";
+  const d=normalizeLinkPhone(raw);
+  if(!/^\d{10,15}$/.test(d)){
+    if(statusEl)statusEl.textContent="رقم الهاتف غير صحيح — أدخل رقمًا عمانيًا من 8 أرقام أو رقمًا دوليًا بمفتاح الدولة.";
+    toast("رقم الهاتف غير صحيح — تحقق منه ثم أعد الإرسال.",true);
+    inputEl?.focus(); return null;
+  }
+  if(inputEl)inputEl.value=d;
+  return d;
+}
 /* حفظ مسودة تلقائيًا قبل إنشاء روابط التوقيع/الملاحظات — دون اشتراط حفظ يدوي */
 async function ensureVisitForLink(statusEl){
   if(currentVisit?.id) return true;
@@ -3528,7 +3549,10 @@ async function ensureVisitForLink(statusEl){
 let sigLinkPolls={};
 window.sendSignatureWhatsApp=async function(slot){
   const st=$(slot+"LinkStatus");
+  const phone=linkPhoneOrWarn($(slot+"phone"),st); if(phone===null) return;
+  if(slot==="sig2"&&phone&&$("f_10_1phone")&&!$("f_10_1phone").value)$("f_10_1phone").value=phone;
   if(!(await ensureVisitForLink(st))) return;
+  saveDraft();
   const signer=$(slot+"name")?.value||(slot==="sig1"?($("f_0_3")?.value||""):"");
   const school=$("f_1_0")?.value||"";
   if(st)st.textContent="جارٍ إنشاء رابط توقيع لمرة واحدة…";
@@ -3538,8 +3562,8 @@ window.sendSignatureWhatsApp=async function(slot){
   const link=location.origin+location.pathname+"?sign="+data.token;
   const who=slot==="sig1"?"المشرف القائم بالزيارة":"مدير المدرسة";
   const text="السلام عليكم، يرجى التوقيع على استمارة زيارة أخصائي الأنظمة المدرسية"+(school?" — مدرسة "+school:"")+" بصفتك "+who+". افتح الرابط ووقّع بإصبعك على هاتفك (الرابط لمرة واحدة وينتهي خلال 48 ساعة):\n"+link;
-  window.open(window.whatsappUrl("",text),"_blank");
-  if(st)st.textContent="أُرسل الرابط — بانتظار التوقيع، وسيظهر هنا فورًا عند إتمامه.";
+  window.open(window.whatsappUrl(phone,text),"_blank");
+  if(st)st.textContent=(phone?"أُرسل الرابط مباشرة إلى الرقم "+phone+" — ":"أُرسل الرابط — ")+"بانتظار التوقيع، وسيظهر هنا فورًا عند إتمامه.";
   clearInterval(sigLinkPolls[slot]);
   let tries=0;
   sigLinkPolls[slot]=setInterval(async()=>{
@@ -3603,15 +3627,18 @@ document.addEventListener("DOMContentLoaded",()=>{ initSignatureLinkPage(); });
 let notesLinkPoll=null;
 window.sendNotesWhatsApp=async function(fieldId){
   const st=$(fieldId+"NotesLinkStatus");
+  const phone=linkPhoneOrWarn($(fieldId+"phone"),st); if(phone===null) return;
+  if(phone&&$("sig2phone")&&!$("sig2phone").value)$("sig2phone").value=phone;
   if(!(await ensureVisitForLink(st))) return;
+  saveDraft();
   const school=$("f_1_0")?.value||"";
   if(st)st.textContent="جارٍ إنشاء رابط ملاحظات لمرة واحدة…";
   const {data,error}=await sb.rpc("create_notes_request",{p_visit:currentVisit.id,p_field:fieldId,p_school:school});
   if(error||!data?.token){ if(st)st.textContent="تعذر إنشاء الرابط — يحتاج تشغيل ملف قاعدة البيانات المدمج أولًا."; toast("تعذر إنشاء رابط الملاحظات: "+(error?.message||"")); return; }
   const link=location.origin+location.pathname+"?notes="+data.token;
   const text="السلام عليكم، يرجى كتابة ملاحظاتك ومقترحاتك والتوقيع على استمارة زيارة أخصائي الأنظمة المدرسية"+(school?" — مدرسة "+school:"")+" بصفتك مدير المدرسة. افتح الرابط واكتب ملاحظاتك ووقّع بإصبعك على هاتفك (الرابط لمرة واحدة وينتهي خلال 48 ساعة):\n"+link;
-  window.open(window.whatsappUrl("",text),"_blank");
-  if(st)st.textContent="أُرسل الرابط — بانتظار ملاحظات المدير، وستظهر هنا فورًا عند إرسالها.";
+  window.open(window.whatsappUrl(phone,text),"_blank");
+  if(st)st.textContent=(phone?"أُرسل الرابط مباشرة إلى الرقم "+phone+" — ":"أُرسل الرابط — ")+"بانتظار ملاحظات المدير، وستظهر هنا فورًا عند إرسالها.";
   clearInterval(notesLinkPoll); let tries=0;
   notesLinkPoll=setInterval(async()=>{
     if(++tries>240){ clearInterval(notesLinkPoll); return; }
@@ -10029,7 +10056,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
