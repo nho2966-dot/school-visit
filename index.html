@@ -1473,7 +1473,7 @@ input.arDateField::placeholder{color:var(--muted);opacity:1;text-align:center}
 </main>
 <footer>وزارة التعليم — المديرية العامة للتعليم بمحافظة جنوب الباطنة<br>نظام استمارة زيارة أخصائي الأنظمة المدرسية · إصدار <span id="appVer"></span><br>بيانات الزيارات محفوظة في قاعدة بيانات مدير النظام، والصلاحيات مفروضة في قاعدة البيانات نفسها.</footer>
 
-<script>try{document.getElementById("appVer").textContent="2026.12.30-15";}catch(_){}</script>
+<script>try{document.getElementById("appVer").textContent="2026.12.30-17";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1684,7 +1684,7 @@ function reasonFilledKey(key){ const cat=($("reasonCat_"+key)?.value||"").trim()
   return !!cat&&(!cat.startsWith("أخرى")||!!txt); }
 function reasonText(r){ if(!r) return ""; return [r.cat,r.text].filter(x=>String(x||"").trim()).join(" — "); }
 function itemReason(data,si,ii){ return data?.item_reasons?.[si+"_"+ii]||null; }
-const APP_VERSION="2026.12.30-15";
+const APP_VERSION="2026.12.30-17";
 try{const _av=document.getElementById("appVer"); if(_av)_av.textContent=APP_VERSION;}catch(_){}
 /* روابط واتساب عبر api.whatsapp.com بدل wa.me الذي يتعذر تحويل اسمه على بعض الشبكات */
 window.whatsappUrl=function(phone,text){ const d=String(phone||"").replace(/\D/g,"");
@@ -1741,7 +1741,7 @@ function notesFieldId(sections){ sections=sections||SECTIONS; for(let si=section
 function notesEl(){ return $(notesFieldId()); }
 function schoolTypeByName(name){ const r=referenceRecords.find(x=>x.kind==="school"&&x.data.school_name===name); return normSchoolType(r?.data.school_type); }
 const DEFAULT_CONFIG={sections:null,sectionsPrivate:null,
- settings:{graceDays:5,unlockHours:24,thresholds:{excellent:90,veryGood:80,good:70,acceptable:60},
+ settings:{graceDays:5,unlockHours:24,draft:{days:30,action:"archive",extendDays:30,maxExtensions:1},thresholds:{excellent:90,veryGood:80,good:70,acceptable:60},
   features:{attachments:true,signature:true,specialistEmail:true,sharePdf:true},
   announcement:"",maintenance:false,maintenanceMsg:"النظام في صيانة مؤقتة، حاول لاحقًا.",
   autoBackupEmail:{enabled:true,toEmail:""},
@@ -2445,28 +2445,44 @@ function score(){
   const th=APP_CONFIG.settings.thresholds; if(cnt>0) rating = pct>=th.excellent?"ممتاز":pct>=th.veryGood?"جيد جدًا":pct>=th.good?"جيد":pct>=th.acceptable?"مقبول":"ضعيف";
   return {tot,max,pct:Math.round(pct*10)/10,rating,cnt};
 }
+/* مطابقة أعداد الطلبة: مصدر واحد للإدخال (مراحل روضة/تمهيدي/أساسي)
+   وحساب واحد للفروق والمجموع؛ لا تُحفظ القيم المحسوبة مكررة. */
+const STUDENT_COUNT_STAGES=[["kg","روضة"],["pre","تمهيدي"],["basic","أساسي"]];
+function studentCountNum(x){ if(x===undefined||x===null||String(x).trim()==="") return null;
+  const n=Number(String(x).replace(/[^0-9.\-]/g,"")); return isFinite(n)?Math.max(0,Math.round(n)):null; }
+function studentCountsFromData(d){ d=d||{};
+  const stages=STUDENT_COUNT_STAGES.map(([k,label])=>({k,label,
+    portal:studentCountNum(d["cnt_"+k+"_portal"]),actual:studentCountNum(d["cnt_"+k+"_actual"])}));
+  const anyStage=stages.some(x=>x.portal!==null||x.actual!==null);
+  if(!anyStage){ const p=studentCountNum(d.f_7_0),a=studentCountNum(d.f_7_1);
+    return {stages,legacy:true,totalPortal:p,totalActual:a,
+      totalDiff:(p===null||a===null)?null:a-p,complete:p!==null&&a!==null}; }
+  stages.forEach(x=>x.diff=(x.portal===null||x.actual===null)?null:x.actual-x.portal);
+  const sum=key=>stages.some(x=>x[key]!==null)?stages.reduce((t,x)=>t+(x[key]||0),0):null;
+  const tp=sum("portal"),ta=sum("actual");
+  const complete=stages.every(x=>x.portal!==null&&x.actual!==null);
+  return {stages,legacy:false,totalPortal:tp,totalActual:ta,
+    totalDiff:complete?ta-tp:null,complete}; }
+function studentCountReportRows(d){ const c=studentCountsFromData(d),rows=[];
+  if(!c.legacy) c.stages.forEach(x=>{ if(x.portal!==null||x.actual!==null)
+    rows.push(["أعداد الطلبة — "+x.label,"في البوابة: "+(x.portal??"—")+" | الفعلي: "+(x.actual??"—")+" | الفرق: "+(x.diff??"—")]); });
+  if(c.totalPortal!==null||c.totalActual!==null)
+    rows.push(["أعداد الطلبة — المجموع","في البوابة: "+(c.totalPortal??"—")+" | الفعلي: "+(c.totalActual??"—")+" | الفرق: "+(c.totalDiff??"—")]);
+  return rows; }
 function updateStudentCounts(){
   if(currentVisitType!=="school"||!$("cnt_kg_portal")) return;
-  let tp=0,ta=0,any=false;
-  ["kg","pre","basic"].forEach(k=>{
-    const p=parseFloat($("cnt_"+k+"_portal")?.value),a=parseFloat($("cnt_"+k+"_actual")?.value);
-    if(!isNaN(p)){tp+=p;any=true;} if(!isNaN(a)){ta+=a;any=true;}
-    if($("cnt_"+k+"_diff")) $("cnt_"+k+"_diff").value=(isNaN(p)||isNaN(a))?"":String(a-p);
-  });
-  if(!any){ // بيانات قديمة بالإجمالي فقط
-    const p=parseFloat($("f_7_0")?.value),a=parseFloat($("f_7_1")?.value);
-    if($("cnt_total_portal")) $("cnt_total_portal").value=isNaN(p)?"":p;
-    if($("cnt_total_actual")) $("cnt_total_actual").value=isNaN(a)?"":a;
-    if($("cnt_total_diff")) $("cnt_total_diff").value=(isNaN(p)||isNaN(a))?"":String(a-p);
-    if($("f_7_2")) $("f_7_2").value=(isNaN(p)||isNaN(a))?"":String(a-p);
-    return;
-  }
-  if($("cnt_total_portal")) $("cnt_total_portal").value=tp;
-  if($("cnt_total_actual")) $("cnt_total_actual").value=ta;
-  if($("cnt_total_diff")) $("cnt_total_diff").value=ta-tp;
-  if($("f_7_0")) $("f_7_0").value=tp;
-  if($("f_7_1")) $("f_7_1").value=ta;
-  if($("f_7_2")) $("f_7_2").value=ta-tp;
+  const raw={}; STUDENT_COUNT_STAGES.forEach(([k])=>{ raw["cnt_"+k+"_portal"]=$("cnt_"+k+"_portal")?.value;
+    raw["cnt_"+k+"_actual"]=$("cnt_"+k+"_actual")?.value; });
+  raw.f_7_0=$("f_7_0")?.value; raw.f_7_1=$("f_7_1")?.value;
+  const c=studentCountsFromData(raw);
+  c.stages.forEach(x=>{ const el=$("cnt_"+x.k+"_diff"); if(el) el.value=x.diff===null?"":String(x.diff); });
+  if($("cnt_total_portal")) $("cnt_total_portal").value=c.totalPortal===null?"":c.totalPortal;
+  if($("cnt_total_actual")) $("cnt_total_actual").value=c.totalActual===null?"":c.totalActual;
+  if($("cnt_total_diff")) $("cnt_total_diff").value=c.totalDiff===null?"":c.totalDiff;
+  if(!c.legacy){ if($("f_7_0")) $("f_7_0").value=c.totalPortal===null?"":c.totalPortal;
+    if($("f_7_1")) $("f_7_1").value=c.totalActual===null?"":c.totalActual;
+    if($("f_7_2")) $("f_7_2").value=c.totalDiff===null?"":c.totalDiff; }
+  else if($("f_7_2")) $("f_7_2").value=c.totalDiff===null?"":c.totalDiff;
 }
 function recalc(){
   updateStudentCounts();
@@ -2518,7 +2534,7 @@ function recalc(){
     det.querySelectorAll("select.scored").forEach(sel=>{ if(!needsReason(sel.dataset.kind,sel.value)) return;
       const k=sel.id.replace("f_","");
       if(!reasonFilledKey(k)) missingReasons++; });
-    const visFields=[...det.querySelectorAll("input,select,textarea")].filter(e=>e.type!=="hidden"&&e.offsetParent!==null);
+    const visFields=[...det.querySelectorAll("input,select,textarea")].filter(e=>e.type!=="hidden"&&!e.readOnly&&e.offsetParent!==null);
     const doneF=visFields.filter(e=>String(e.value||"").trim()!=="").length;
     const comp=visFields.length?Math.round(doneF/visFields.length*100):100;
     summary.innerHTML = '<span class="secNum" aria-hidden="true">'+(Number(det.dataset.sec)+1)+'</span><span class="secTitle">'+esc(base)+'</span>'
@@ -2535,7 +2551,7 @@ function recalc(){
   alertBox.classList.toggle("hidden", !weak.length);
   if(weak.length) alertBox.textContent="⚠️ تنبيه ذكي: يوجد ضعف ملحوظ في محور/محاور: "+weak.join("، ");
   syncSegs(); updateSecondmentSummary();
-  const fields=[...document.querySelectorAll("#formFields input,#formFields select,#formFields textarea")].filter(e=>e.type!=="hidden"&&(e.offsetParent!==null||e.value));
+  const fields=[...document.querySelectorAll("#formFields input,#formFields select,#formFields textarea")].filter(e=>e.type!=="hidden"&&!e.readOnly&&(e.offsetParent!==null||e.value));
   const filled=fields.filter(e=>String(e.value||"").trim()!=="").length;
   $("progressBar").style.width=(fields.length?Math.round(filled/fields.length*100):0)+"%";
 }
@@ -2669,7 +2685,7 @@ function autofill(kind,value){
 /* ---------- السجل ---------- */
 async function loadVisits(){
   $("registryStatus").textContent="جارٍ التحميل...";
-  try{ await sb.rpc("archive_expired_draft_visits"); }catch(_){}
+  try{ await processExpiredDrafts(); }catch(_){}
   const {data,error}=await sb.from("visits").select("*").order("created_at",{ascending:false}).limit(500);
   if(error){ $("registryStatus").textContent="تعذّر تحميل الزيارات: "+error.message; return; }
   visits=data||[]; renderVisits();
@@ -2782,7 +2798,7 @@ function missingReasons(data){
   return out;
 }
 async function saveVisit(){
-  if(readOnly||(currentVisit&&visitIsArchived(currentVisit))){ if(currentVisit&&visitIsArchived(currentVisit)) toast("🗄️ هذه المسودة مؤرشفة بعد انتهاء شهر من تاريخ الزيارة وغير قابلة للتعديل.",true); return; }
+  if(readOnly||(currentVisit&&visitIsArchived(currentVisit))){ if(currentVisit&&visitIsArchived(currentVisit)) toast("🗄️ انتهت مدة هذه المسودة من تاريخ الزيارة وغير قابلة للتعديل.",true); return; }
   const data=collectForm(), s=score();
   if(!data.f_1_0?.trim()){ $("saveStatus").textContent="⚠️ أدخل اسم المدرسة قبل الحفظ."; return; }
   const row={form_data:data,school_name:data.f_1_0.trim(),specialist_name:(data.f_2_0||"").trim(),
@@ -3379,14 +3395,57 @@ function isAdminUser(){ return currentProfile?.role==="admin"; }
 function roleName(r){ return r==="admin"?"مدير":r==="department_head"?"رئيس قسم":r==="senior"?"مشرف أول":"مشرف"; }
 function visitStatus(v){ return v?.status||"draft"; }
 function visitIsDraft(v){ return visitStatus(v)==="draft"; }
-/* المسودة قابلة للتعديل شهرًا من تاريخ الزيارة، وبعدها تنتقل للأرشيف غير قابلة للتعديل */
-function draftDeadline(v){
+/* المسودة فقط خلال مدة يحددها الأدمن من تاريخ الزيارة، ثم آلية يختارها:
+   أرشفة أو حذف أو تمديد تلقائي مرات محددة ثم أرشفة. لا إحصائيات ولا إرسال لها. */
+function draftSettings(){
+  const d=(typeof APP_CONFIG!=="undefined"&&APP_CONFIG.settings&&APP_CONFIG.settings.draft)||{};
+  const clamp=(x,lo,hi,def)=>{ const n=Math.round(Number(x)); return isNaN(n)?def:Math.min(hi,Math.max(lo,n)); };
+  return {days:clamp(d.days,1,365,30),
+    action:["archive","delete","extend"].includes(d.action)?d.action:"archive",
+    extendDays:clamp(d.extendDays,1,365,30),
+    maxExtensions:clamp(d.maxExtensions,0,12,1)};
+}
+function draftBaseDeadline(v){
   const base=v?.visit_date?new Date(String(v.visit_date).slice(0,10)+"T23:59:59"):new Date(v?.created_at||Date.now());
   if(isNaN(base)) return 0;
-  const d=new Date(base); d.setMonth(d.getMonth()+1); return d.getTime();
+  return base.getTime()+draftSettings().days*86400000;
 }
-function visitIsArchived(v){ return visitStatus(v)==="archived"||(visitIsDraft(v)&&draftDeadline(v)>0&&Date.now()>draftDeadline(v)); }
-function visitStatusLabel(v){ return visitIsArchived(v)?"🗄️ مؤرشفة — انتهى شهر المسودة":({draft:"📝 مسودة — غير محتسبة",submitted:"مقدّمة",approved:"معتمدة ✓",suspended:"⏸️ معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة",archived:"🗄️ مؤرشفة"}[visitStatus(v)]||visitStatus(v)); }
+function draftExtensionsUsed(v,now){
+  const st=draftSettings(),base=draftBaseDeadline(v);
+  if(!base||st.action!=="extend"||now<=base) return 0;
+  return Math.min(st.maxExtensions,Math.ceil((now-base)/(st.extendDays*86400000)));
+}
+function draftDeadline(v){
+  const st=draftSettings(),base=draftBaseDeadline(v);
+  if(!base) return 0;
+  return st.action==="extend"?base+st.extendDays*st.maxExtensions*86400000:base;
+}
+function draftExpired(v){ return visitIsDraft(v)&&draftDeadline(v)>0&&Date.now()>draftDeadline(v); }
+function visitIsArchived(v){
+  if(visitStatus(v)==="archived") return true;
+  if(!draftExpired(v)) return false;
+  return draftSettings().action!=="delete";
+}
+function draftActionLabel(){
+  const st=draftSettings();
+  return st.action==="delete"?"الحذف":st.action==="extend"?"الأرشفة بعد التمديد":"الأرشفة";
+}
+function visitStatusLabel(v){
+  if(draftExpired(v)&&draftSettings().action==="delete") return "🗑️ مسودة منتهية — بانتظار الحذف";
+  return visitIsArchived(v)?"🗄️ مؤرشفة — انتهت مدة المسودة":({draft:"📝 مسودة — غير محتسبة",submitted:"مقدّمة",approved:"معتمدة ✓",suspended:"⏸️ معلّقة خارج الخطة",rejected:"مرفوضة خارج الخطة",archived:"🗄️ مؤرشفة"}[visitStatus(v)]||visitStatus(v));
+}
+/* لحظة الحفظ الصريح: منها تبدأ سماحية التعديل ومدة إرسال الأخصائي،
+   ومدة المسودة قبلها لا تدخل في أيٍّ منهما. الزيارات القديمة بلا ختم
+   محفوظة صراحة أصلًا فيبدأ عدّها من إنشائها كما كان. */
+function visitSubmittedAt(v){
+  if(!v||visitIsDraft(v)||visitStatus(v)==="archived") return 0;
+  const t=new Date(v.form_data?._submittedAt||v.submitted_at||v.created_at||"").getTime();
+  return isNaN(t)?0:t;
+}
+async function processExpiredDrafts(){
+  try{ const r=await sb.rpc("process_expired_draft_visits"); if(!r.error) return; }catch(_){}
+  if(draftSettings().action==="archive"){ try{ await sb.rpc("archive_expired_draft_visits"); }catch(_){} }
+}
 /* المحتسبة في النتائج والإحصاءات: المحفوظة صراحة فقط — المسودة والمعلّقة والمرفوضة خارجها */
 function countedVisit(v){ return !["draft","suspended","rejected","archived"].includes(visitStatus(v))&&!visitIsArchived(v); }
 function countedVisits(list){ return (list||[]).filter(countedVisit); }
@@ -3428,12 +3487,12 @@ function visitGraceUntil(v){
   if(unlock>Date.now()) return unlock;
   if(visitStatus(v)==="approved") return 0;
   if(visitIsDraft(v)||visitStatus(v)==="archived") return draftDeadline(v);
-  return new Date(v.created_at).getTime()+(APP_CONFIG.settings.graceDays||5)*86400000;
+  const sub=visitSubmittedAt(v); return sub?sub+(APP_CONFIG.settings.graceDays||5)*86400000:0;
 }
 function visitGraceBadge(v){
   const until=visitGraceUntil(v);
   if(!until) return "";
-  const label=(visitIsDraft(v)||visitStatus(v)==="archived")?"مهلة تعديل المسودة قبل الأرشفة"
+  const label=(visitIsDraft(v)||visitStatus(v)==="archived")?("مهلة تعديل المسودة قبل "+draftActionLabel())
     :(v.unlock_until&&new Date(v.unlock_until).getTime()>Date.now())
     ?"سماحية الفتح الاستثنائي للزيارة":"سماحية تعديل الزيارة";
   return graceBadgeHtml(label,until,v.supervisor_id,"visit:"+v.id);
@@ -3479,14 +3538,16 @@ function deadlineInfo(v){
   const mine=currentUser&&v.supervisor_id===currentUser.id;
   if(visitIsDraft(v)||visitStatus(v)==="archived"){
     const dl=draftDeadline(v),ms=dl-Date.now();
-    if(visitIsArchived(v)) return {locked:true,mine,archived:true,text:"🗄️ مؤرشفة: انتهى شهر تعديل المسودة من تاريخ الزيارة، غير قابلة للتعديل"};
+    if(draftExpired(v)&&draftSettings().action==="delete") return {locked:true,mine,archived:true,text:"🗑️ انتهت مدة المسودة ("+draftSettings().days+" يومًا من تاريخ الزيارة) وهي بانتظار الحذف، غير قابلة للتعديل"};
+    if(visitIsArchived(v)) return {locked:true,mine,archived:true,text:"🗄️ مؤرشفة: انتهت مدة تعديل المسودة من تاريخ الزيارة، غير قابلة للتعديل"};
     const d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000);
-    return {locked:false,mine,warn:ms<3*86400000,text:"📝 مسودة قابلة للتعديل شهرًا من تاريخ الزيارة — متبقٍ قبل الأرشفة: "+d+" يوم و"+h+" ساعة"};
+    const ext=draftExtensionsUsed(v,Date.now());
+    return {locked:false,mine,warn:ms<3*86400000,text:"📝 مسودة فقط — لا إحصائيات ولا إرسال للأخصائي حتى الحفظ الصريح. قابلة للتعديل "+draftSettings().days+" يومًا من تاريخ الزيارة"+(ext?" ومُدّدت تلقائيًا "+ext+" مرة":"")+" — متبقٍ قبل "+draftActionLabel()+": "+d+" يوم و"+h+" ساعة"};
   }
   const unlock=v.unlock_until?new Date(v.unlock_until).getTime():0;
   if(unlock>Date.now()) return {locked:false,mine,text:"مفتوحة استثنائيًا حتى "+fmtDateTime(v.unlock_until)};
   if(visitStatus(v)==="approved") return {locked:true,mine,text:"معتمدة ومقفلة"+(v.approved_at?" ("+fmtDateTime(v.approved_at)+")":"")};
-  const ms=new Date(v.created_at).getTime()+APP_CONFIG.settings.graceDays*86400000-Date.now();
+  const ms=visitSubmittedAt(v)+APP_CONFIG.settings.graceDays*86400000-Date.now();
   if(ms<=0) return {locked:true,mine,text:"مقفلة (انتهت مهلة "+APP_CONFIG.settings.graceDays+" أيام)"};
   const d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),mn=Math.floor(ms%3600000/60000);
   return {locked:false,mine,warn:ms<86400000,text:"⏳ متبقٍ للتعديل/الحذف: "+(d?d+" يوم و":"")+h+" ساعة و"+mn+" دقيقة"};
@@ -3531,8 +3592,9 @@ function addRec(){ const list=collectRecs(); list.push({}); renderRecs(list); fo
   document.querySelector(`[data-rec="${list.length-1}"] input`)?.focus(); }
 function removeRec(i){ const list=collectRecs(); list.splice(i,1); renderRecs(list); formDirty=true; }
 function collectForm(){
+  updateStudentCounts();
   const data={};
-  document.querySelectorAll("#formFields input,#formFields select,#formFields textarea").forEach(el=>{ if(el.id&&!el.id.startsWith("rec_")&&!el.id.startsWith("reasonCat_")&&!el.id.startsWith("reasonText_")&&!el.id.startsWith("aw")&&!el.id.startsWith("ev")&&el.type!=="file") data[el.id]=el.value; });
+  document.querySelectorAll("#formFields input,#formFields select,#formFields textarea").forEach(el=>{ if(el.id&&!/^cnt_(kg|pre|basic|total)_diff$/.test(el.id)&&!el.id.startsWith("cnt_total_")&&!el.id.startsWith("rec_")&&!el.id.startsWith("reasonCat_")&&!el.id.startsWith("reasonText_")&&!el.id.startsWith("aw")&&!el.id.startsWith("ev")&&el.type!=="file") data[el.id]=el.value; });
   data.item_reasons={};
   document.querySelectorAll("select.scored").forEach(sel=>{ if(!needsReason(sel.dataset.kind,sel.value)) return;
     const k=sel.id.replace("f_","");
@@ -3540,7 +3602,9 @@ function collectForm(){
   const q=$("qualSel")?.value||"",sp=$("specSel")?.value||"";
   data.f_2_2=[q,sp].filter(Boolean).join(" - ");
   if($("qualOther")?.value) data.f_2_2+=(data.f_2_2?" - ":"")+$("qualOther").value;
-  if(currentVisitType==="school") data.f_2_3=validEmail(data.f_2_3);
+  if(currentVisitType==="school"){ data.f_2_3=validEmail(data.f_2_3);
+    STUDENT_COUNT_STAGES.forEach(([k])=>["portal","actual"].forEach(side=>{ const id="cnt_"+k+"_"+side;
+      const n=studentCountNum(data[id]); data[id]=n===null?"":String(n); })); }
   data.specialist_email=validEmail($("specialistEmail")?.value)||(currentVisitType==="school"?validEmail(data.f_2_3):"");
   data.specialist_phone=$("specialistPhone")?.value.trim()||(currentVisitType==="school"?String(data.f_2_2||"").trim():"");
   data.recommendations=collectRecs();
@@ -3637,7 +3701,7 @@ async function ensureVisitForLink(statusEl){
   if(currentVisit?.id) return true;
   if(readOnly){ toast("الاستمارة مقفلة للقراءة فقط.",true); return false; }
   if(statusEl)statusEl.textContent="جارٍ حفظ مسودة تلقائيًا لإنشاء الرابط…";
-  const data=collectForm(); data._sections=JSON.parse(JSON.stringify(SECTIONS));
+  const data=collectForm(); delete data._submittedAt; data._sections=JSON.parse(JSON.stringify(SECTIONS));
   const row={form_data:data,school_name:(data.f_1_0||"").trim()||"—",specialist_name:(data.f_2_0||"").trim(),
     visit_date:data.f_0_2||null,supervisor_id:currentUser.id,status:"draft",total_score:null,percentage:null,rating:null};
   const res=await sb.from("visits").insert(row).select().single();
@@ -3869,7 +3933,7 @@ function scheduleDbDraft(){
 async function saveDbDraft(){
   if(dbDraftSaving||!currentUser||readOnly) return;
   if(currentVisit&&!visitIsDraft(currentVisit)) return;
-  const data=collectForm();
+  const data=collectForm(); delete data._submittedAt;
   if(!data.f_1_0?.trim()) return;
   data._sections=JSON.parse(JSON.stringify(SECTIONS));
   const row={form_data:data,school_name:data.f_1_0.trim(),specialist_name:(data.f_2_0||"").trim(),
@@ -4151,12 +4215,12 @@ function visitReportHtml(v,filter){
        +d.secondments.map(x=>'<tr style="page-break-inside:avoid;break-inside:avoid"><td style="border:1px solid #ccc;padding:5px 8px;text-align:center;font-weight:700">'+esc(x.type||"")+'</td><td style="border:1px solid #ccc;padding:5px 8px">'+esc(x.school||"")+'</td><td style="border:1px solid #ccc;padding:5px 8px;text-align:center">'+esc(x.wilayat||"")+'</td><td style="border:1px solid #ccc;padding:5px 8px;text-align:center">'+esc((x.years||[]).join("، "))+'</td><td style="border:1px solid #ccc;padding:5px 8px">'+esc(x.notes||"")+'</td></tr>').join("")+'</table>';
       return;
     }
-    const rows=sec[1].map((it,ii)=>{ const val=d["f_"+si+"_"+ii];
+    const rows=(priv&&si===7?studentCountReportRows(d).map(([a,b])=>'<tr style="page-break-inside:avoid;break-inside:avoid"><td style="border:1px solid #ccc;padding:5px 8px;width:72%">'+esc(a)+'</td><td style="border:1px solid #ccc;padding:5px 8px;font-weight:700;text-align:center">'+esc(b)+'</td></tr>'):[]).concat(sec[1].map((it,ii)=>{ if(priv&&si===7&&ii<3) return ""; const val=d["f_"+si+"_"+ii];
       if(val===undefined||val===null||String(val).trim()==="") return "";
       const r=reasonText(itemReason(d,si,ii));
       return '<tr style="page-break-inside:avoid;break-inside:avoid"><td style="border:1px solid #ccc;padding:5px 8px;width:72%">'+esc(it[0])
         +(r?'<div style="font-size:12px;color:#8a6100;margin-top:3px"><b>سبب عدم التفعيل الكامل:</b> '+esc(r)+'</div>':"")
-        +'</td><td style="border:1px solid #ccc;padding:5px 8px;font-weight:700;text-align:center">'+esc(val)+'</td></tr>'; }).filter(Boolean).join("");
+        +'</td><td style="border:1px solid #ccc;padding:5px 8px;font-weight:700;text-align:center">'+esc(val)+'</td></tr>'; })).filter(Boolean).join("");
     const ev=d.evidence?.[si];
     if(!rows&&!ev) return;
     h+='<h3 style="background:#0b3d5c;color:#fff;padding:6px 10px;border-radius:6px;margin:14px 0 6px;font-size:15px;page-break-after:avoid;break-after:avoid">'+esc(sec[0])+(secs[si]!==null&&sec[1].some(it=>it[1]==='duty'||it[1]==='check')?' — '+secs[si]+'%':"")+'</h3>';
@@ -4352,10 +4416,10 @@ async function generateVisitPdfCanvas(v,filter,withPages){
       table([{w:.16,align:"center",bold:true},{w:.30},{w:.16,align:"center"},{w:.20,align:"center"},{w:.18}],
         d.secondments.map(x=>[x.type||"",x.school||"",x.wilayat||"",(x.years||[]).join("، "),x.notes||""]),25);
       return; }
-    const rows=sec[1].map((it,ii)=>{ const val=d["f_"+si+"_"+ii];
+    const rows=(priv&&si===7?studentCountReportRows(d).map(([a,b])=>[{t:a},b]):[]).concat(sec[1].map((it,ii)=>{ if(priv&&si===7&&ii<3)return null; const val=d["f_"+si+"_"+ii];
       if(val===undefined||val===null||String(val).trim()==="")return null;
       const r=reasonText(itemReason(d,si,ii));
-      return [{t:it[0],sub:r?"سبب عدم التفعيل الكامل: "+r:""},String(val)]; }).filter(Boolean);
+      return [{t:it[0],sub:r?"سبب عدم التفعيل الكامل: "+r:""},String(val)]; })).filter(Boolean);
     const ev=d.evidence?.[si];
     if(!rows.length&&!ev)return;
     sectionHead(sec[0],(secs[si]!==null&&sec[1].some(it=>it[1]==="duty"||it[1]==="check"))?secs[si]:null);
@@ -4543,11 +4607,12 @@ async function generateVisitPdfHtml2canvas(v,filter){
 /* ---- الإرسال الآلي PDF بالبريد بعد انتهاء السماحية ---- */
 function validEmail(x){ const v=String(x||"").trim(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)?v:""; }
 function specialistEmailOf(v){ const priv=v?.form_data?.visit_type==="school"||v?.form_data?.school_type==="خاصة"; return validEmail(v?.report_email_to)||validEmail(v?.form_data?.specialist_email)||(priv?validEmail(v?.form_data?.f_2_3):""); }
-function autoEmailDueAt(v){ const grace=new Date(v.created_at).getTime()+APP_CONFIG.settings.graceDays*86400000;
+function autoEmailDueAt(v){ if(!countedVisit(v)) return 0;
+  const grace=visitSubmittedAt(v)+APP_CONFIG.settings.graceDays*86400000;
   const unlock=v.unlock_until?new Date(v.unlock_until).getTime():0;
   if(visitStatus(v)==="approved"&&unlock<=Date.now()) return v.approved_at?new Date(v.approved_at).getTime():grace;
   return Math.max(grace,unlock); }
-function reportEmailBadge(v){ if(visitIsDraft(v)) return '<br><span class="muted">📝 مسودة — لا إرسال آلي حتى تُحفظ الزيارة</span>'; if(!APP_CONFIG.settings.autoEmail?.enabled) return "";
+function reportEmailBadge(v){ if(!countedVisit(v)) return '<br><span class="muted">📝 مسودة — لا تدخل مدة إرسال الأخصائي حتى تُحفظ الزيارة صراحة</span>'; if(!APP_CONFIG.settings.autoEmail?.enabled) return "";
   const st=v.report_email_status||"pending",email=specialistEmailOf(v);
   if(st==="sent") return '<br><span class="muted">📧 أُرسل PDF للأخصائي '+(v.report_email_sent_at?fmtDateTime(v.report_email_sent_at):"")+'</span>';
   if(!email) return '<br><span class="muted">📧 لا بريد للأخصائي — لن يُرسل آليًا</span>';
@@ -4555,7 +4620,7 @@ function reportEmailBadge(v){ if(visitIsDraft(v)) return '<br><span class="muted
   if(st==="failed") return '<br><span style="color:#b91c1c;font-weight:700">📧 فشل الإرسال الآلي — ستتم إعادة المحاولة</span>';
   return '<br><span class="muted">📧 سيُرسل PDF آليًا بعد '+fmtDateTime(new Date(autoEmailDueAt(v)).toISOString())+'</span>'; }
 async function uploadVisitReportPdf(v,force,preBlob){
-  if(!v?.id||visitIsDraft(v)||(!force&&!APP_CONFIG.settings.autoEmail?.enabled)) return false;
+  if(!v?.id||!countedVisit(v)||(!force&&!APP_CONFIG.settings.autoEmail?.enabled)) return false;
   const email=specialistEmailOf(v);
   try{
     const blob=preBlob||await generateVisitPdf(v);
@@ -4752,7 +4817,7 @@ function downloadTemplate(){
 /* ---- السجل والفلاتر ---- */
 async function loadVisits(){
   $("registryStatus").textContent="جارٍ التحميل...";
-  try{ await sb.rpc("archive_expired_draft_visits"); }catch(_){}
+  try{ await processExpiredDrafts(); }catch(_){}
   const {data,error}=await sb.from("visits").select("*").order("created_at",{ascending:false}).limit(1000);
   if(error){ $("registryStatus").textContent="تعذّر تحميل الزيارات: "+error.message; return; }
   visits=(data||[]).filter(v=>!v.deleted_at); trashVisits=(data||[]).filter(v=>v.deleted_at);
@@ -4953,11 +5018,11 @@ async function approveVisit(v){ if(!v||!hasPerm("approve")) return;
   await createVisitNotification("visit_approve",{visit_id:v.id,school:v.school_name||"",specialist:v.specialist_name||"",visit_date:v.visit_date||"",owner_id:v.supervisor_id});
   await loadVisits(); if(currentVisit?.id===v.id) openVisit(visits.find(x=>x.id===v.id)); }
 async function unapproveVisit(v){ if(!v||!hasPerm("unapprove")||visitStatus(v)!=="approved") return;
-  const expired=new Date(v.created_at).getTime()+5*86400000<=Date.now();
+  const expired=visitSubmittedAt(v)+APP_CONFIG.settings.graceDays*86400000<=Date.now();
   const unlockActive=v.unlock_until&&new Date(v.unlock_until).getTime()>Date.now();
   const grantUnlock=expired&&!unlockActive;
   const reason=prompt("↩️ تأكيد إلغاء اعتماد الزيارة\n\nالمدرسة: "+(v.school_name||"")+"\nالأخصائي: "+(v.specialist_name||"")+"\nتاريخ الزيارة: "+(v.visit_date||"")+"\n\nستعود الزيارة غير معتمدة ويُزال قفل الاعتماد، ويمكن إعادة اعتمادها لاحقًا."
-    +(grantUnlock?"\nانتهت فترة السماحية (5 أيام)، لذا سيُمنح صاحبها فتحًا استثنائيًا "+APP_CONFIG.settings.unlockHours+" ساعة للتعديل.":"\nيستطيع صاحبها تعديلها ضمن فترة السماحية المتبقية.")
+    +(grantUnlock?"\nانتهت فترة السماحية ("+APP_CONFIG.settings.graceDays+" أيام من الحفظ الصريح)، لذا سيُمنح صاحبها فتحًا استثنائيًا "+APP_CONFIG.settings.unlockHours+" ساعة للتعديل.":"\nيستطيع صاحبها تعديلها ضمن فترة السماحية المتبقية.")
     +"\n\nسبب إلغاء الاعتماد (اختياري، يصل لصاحب الزيارة):","");
   if(reason===null) return;
   const patch={status:"submitted",approved_by:null,approved_at:null};
@@ -4976,7 +5041,7 @@ async function requestUnlock(v){ if(!v) return;
   if(error){ toast("تعذّر إرسال الطلب: "+error.message,true); return; }
   toast("أُرسل طلب الفتح للمدير ✓"); logActivity("unlock_request",{visit_id:v.id}); }
 async function saveVisit(){
-  if(readOnly||(currentVisit&&visitIsArchived(currentVisit))){ if(currentVisit&&visitIsArchived(currentVisit)) toast("🗄️ هذه المسودة مؤرشفة بعد انتهاء شهر من تاريخ الزيارة وغير قابلة للتعديل.",true); return; }
+  if(readOnly||(currentVisit&&visitIsArchived(currentVisit))){ if(currentVisit&&visitIsArchived(currentVisit)) toast("🗄️ انتهت مدة هذه المسودة من تاريخ الزيارة وغير قابلة للتعديل.",true); return; }
   updateVisitNumber();
   const data=collectForm(),s=score();
   data._sections=JSON.parse(JSON.stringify(SECTIONS));
@@ -5004,8 +5069,10 @@ async function saveVisit(){
       toast("هذه المدرسة غير مرتبطة بك؛ اختر من مدارسك المرتبطة.",true); return; } }
   const row={form_data:data,school_name:data.f_1_0.trim(),specialist_name:(data.f_2_0||"").trim(),
     visit_date:data.f_0_2||null,total_score:s.tot,percentage:s.cnt?s.pct:null,rating:s.rating};
-  /* الحفظ الصريح وحده يحوّل المسودة إلى زيارة مقدّمة محتسبة؛ المعتمدة/المعلّقة/المرفوضة تبقى بحالتها */
-  if(!currentVisit||visitIsDraft(currentVisit)) row.status="submitted";
+  /* الحفظ الصريح وحده يحوّل المسودة إلى زيارة مقدّمة محتسبة؛ المعتمدة/المعلّقة/المرفوضة تبقى بحالتها.
+     ختم الحفظ الصريح يبدأ سماحية التعديل ومدة إرسال الأخصائي، ومدة المسودة لا تدخل فيهما. */
+  if(!currentVisit||visitIsDraft(currentVisit)){ row.status="submitted"; data._submittedAt=new Date().toISOString(); }
+  else if(currentVisit.form_data?._submittedAt) data._submittedAt=currentVisit.form_data._submittedAt;
   $("saveBtn").disabled=true; $("saveStatus").textContent="جارٍ الحفظ...";
   const isNew=!currentVisit;
   let res=isNew?await sb.from("visits").insert({...row,supervisor_id:currentUser.id}).select().single()
@@ -5046,7 +5113,10 @@ function exportRows(){ return visibleVisits().map(v=>{ const d=v.form_data||{};
    "أسباب عدم التفعيل الكامل":visitSections(v).flatMap((sec,si)=>sec[1].map((it,ii)=>{ const r=reasonText(itemReason(d,si,ii));
      return r?it[0]+" ("+(d["f_"+si+"_"+ii]||"")+"): "+r:""; })).filter(Boolean).join("؛ "),
    "الانتداب":(d.secondments||[]).map(x=>[x.type,x.school,x.wilayat,(x.years||[]).join("/")].filter(Boolean).join(" — ")).join("؛ "),
-   "برامج التوعية":(d.awareness_programs||[]).join("، ")||d.f_7_2||"",
+   "برامج التوعية":(d.awareness_programs||[]).join("، ")||(visitTypeOf(v)==="school"?"":d.f_7_2||""),
+   "أعداد الطلبة في البوابة":visitTypeOf(v)==="school"?(studentCountsFromData(d).totalPortal??""):"",
+   "أعداد الطلبة الفعلية":visitTypeOf(v)==="school"?(studentCountsFromData(d).totalActual??""):"",
+   "فرق أعداد الطلبة":visitTypeOf(v)==="school"?(studentCountsFromData(d).totalDiff??""):"",
    "الأدلة والشواهد":Object.values(d.evidence||{}).join("؛ "),
    "ملاحظات المشرف":d[notesFieldId(visitSections(v))]||"","تاريخ الحفظ":v.created_at}; }); }
 function exportExcel(){ if(!hasPerm("exportExcel")){ denyPerm(); return; } const rows=exportRows(); if(!rows.length){ toast("لا توجد زيارات للتصدير.",true); return; }
@@ -5072,11 +5142,11 @@ function notifications(limit){
       out.push("⏳ سماحية تعديل زيارة "+v.school_name
         +(info.mine?"":" (المشرف: "+visitSupervisorName(v)+")")
         +" متبقٍ منها "+fmtRemaining(guntil-now)+" ثم تُقفل.");
-    if(info.mine&&!info.locked&&visitStatus(v)!=="approved"&&new Date(v.created_at).getTime()+5*86400000-now<86400000)
+    if(info.mine&&!info.locked&&countedVisit(v)&&visitStatus(v)!=="approved"&&visitSubmittedAt(v)+APP_CONFIG.settings.graceDays*86400000-now<86400000)
       out.push("⏰ زيارة "+v.school_name+" ستُقفل خلال أقل من يوم ولم تُعتمد بعد.");
-    (v.form_data?.recommendations||[]).forEach(r=>{ if(r.due&&r.status!=="منجزة"&&new Date(r.due)<new Date(new Date().toDateString()))
+    if(countedVisit(v))(v.form_data?.recommendations||[]).forEach(r=>{ if(r.due&&r.status!=="منجزة"&&new Date(r.due)<new Date(new Date().toDateString()))
       out.push("📌 توصية متأخرة في "+v.school_name+": "+r.text+" (الموعد "+r.due+")"); });
-    if(v.form_data?.next_visit_date){ const d=new Date(v.form_data.next_visit_date);
+    if(countedVisit(v)&&v.form_data?.next_visit_date){ const d=new Date(v.form_data.next_visit_date);
       if(d>=new Date(new Date().toDateString())&&d-now<7*86400000) out.push("🗓️ زيارة متابعة قادمة لـ"+v.school_name+" بتاريخ "+v.form_data.next_visit_date); }
   });
   try{ (typeof visitPlans!=="undefined"?visitPlans:[]).forEach(pl=>{
@@ -5414,7 +5484,7 @@ function migrateFormData(data){
 function computeVisitNumber(){
   const school=$("f_1_0")?.value.trim(), year=$("f_0_0")?.value, spec=$("f_2_0")?.value.trim();
   if(!school) return "";
-  const n=visits.filter(v=>(!currentVisit||v.id!==currentVisit.id)
+  const n=visits.filter(v=>countedVisit(v)&&(!currentVisit||v.id!==currentVisit.id)
     && v.school_name===school && visitTypeOf(v)===currentVisitType
     && (!year||v.form_data?.f_0_0===year)
     && (currentVisitType==="school"||!spec||v.specialist_name===spec)).length;
@@ -6045,7 +6115,8 @@ async function loadAppConfig(){
         thresholds:{...DEFAULT_CONFIG.settings.thresholds,...(data.config.settings?.thresholds||{})},
         features:{...DEFAULT_CONFIG.settings.features,...(data.config.settings?.features||{})},
         autoEmail:{...DEFAULT_CONFIG.settings.autoEmail,...(data.config.settings?.autoEmail||{})},
-        autoBackupEmail:{...DEFAULT_CONFIG.settings.autoBackupEmail,...(data.config.settings?.autoBackupEmail||{})}},
+        autoBackupEmail:{...DEFAULT_CONFIG.settings.autoBackupEmail,...(data.config.settings?.autoBackupEmail||{})},
+        draft:{...DEFAULT_CONFIG.settings.draft,...(data.config.settings?.draft||{})}},
       appearance:{...DEFAULT_CONFIG.appearance,...(data.config.appearance||{}),
         officialHeader:{...((data.config.appearance||{}).officialHeader||{})},
         logos:Array.isArray(data.config.appearance?.logos)?data.config.appearance.logos:[]}};
@@ -6257,6 +6328,15 @@ function renderSettings(){ if(!hasPerm("editConfig")){ $("adminContent").innerHT
   +'<label>مدة الفتح الاستثنائي (ساعات) <input type="number" id="stUnlock" min="1" max="168" value="'+st.unlockHours+'"></label>'
   +[["excellent","ممتاز %"],["veryGood","جيد جدًا %"],["good","جيد %"],["acceptable","مقبول %"]].map(([k,l])=>'<label>'+l+' <input type="number" id="th_'+k+'" min="0" max="100" value="'+th[k]+'"></label>').join("")
   +'</div></div>'
+  +'<div class="setSection"><h4>📝 المسودة التي لم يحفظها المشرف</h4>'
+  +'<p class="muted">المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية التعديل أو إرسال الأخصائي؛ يبدأ عدّادهما من لحظة الحفظ الصريح فقط. تبقى المسودة قابلة للتعديل خلال المدة التالية من تاريخ الزيارة، ثم تُطبَّق الآلية المختارة.</p><div class="fieldGrid">'
+  +'<label>مدة بقاء المسودة قابلة للتعديل (أيام من تاريخ الزيارة) <input type="number" id="stDraftDays" min="1" max="365" value="'+draftSettings().days+'"></label>'
+  +'<label>آلية التعامل بعد انتهاء المدة <select id="stDraftAction">'
+  +[["archive","🗄️ أرشفة (مقفلة غير محتسبة)"],["delete","🗑️ حذف (إلى سلة المحذوفات)"],["extend","⏳ تمديد تلقائي ثم أرشفة"]].map(([k,l])=>'<option value="'+k+'"'+(draftSettings().action===k?" selected":"")+">"+l+"</option>").join("")
+  +'</select></label>'
+  +'<label>مدة كل تمديد تلقائي (أيام) <input type="number" id="stDraftExtendDays" min="1" max="365" value="'+draftSettings().extendDays+'"></label>'
+  +'<label>عدد مرات التمديد القصوى <input type="number" id="stDraftMaxExt" min="0" max="12" value="'+draftSettings().maxExtensions+'"></label>'
+  +'</div><p class="muted">عند اختيار التمديد تُمدَّد المسودة تلقائيًا بالمدة والمرات المحددة، وبعد استنفادها تُؤرشف. تغيير المدة أو الآلية يسري على المسودات القائمة عند تحميل السجل.</p></div>'
   +'<div class="setSection"><h4>الميزات المفعّلة</h4><div class="checkGrid">'
   +[["attachments","المرفقات"],["signature","التوقيع"],["specialistEmail","إيميل الأخصائي"],["sharePdf","مشاركة PDF"]].map(([k,l])=>'<label><input type="checkbox" id="ft_'+k+'" '+(f[k]?"checked":"")+"> "+l+"</label>").join("")
   +'</div><div class="fieldGrid">'
@@ -6305,6 +6385,10 @@ async function sendBackupEmailNow(){ if(!isAdminUser()){ denyPerm(); return; }
 async function saveSettings(){ if(!hasPerm("editConfig")){ denyPerm(); return; }
   APP_CONFIG.settings.graceDays=Math.max(1,Number($("stGrace").value)||5);
   APP_CONFIG.settings.unlockHours=Math.max(1,Number($("stUnlock").value)||24);
+  APP_CONFIG.settings.draft={days:Math.min(365,Math.max(1,Number($("stDraftDays").value)||30)),
+    action:["archive","delete","extend"].includes($("stDraftAction").value)?$("stDraftAction").value:"archive",
+    extendDays:Math.min(365,Math.max(1,Number($("stDraftExtendDays").value)||30)),
+    maxExtensions:Math.min(12,Math.max(0,Number($("stDraftMaxExt").value)||0))};
   ["excellent","veryGood","good","acceptable"].forEach(k=>APP_CONFIG.settings.thresholds[k]=Number($("th_"+k).value)||0);
   ["attachments","signature","specialistEmail","sharePdf"].forEach(k=>APP_CONFIG.settings.features[k]=$("ft_"+k).checked);
   APP_CONFIG.settings.announcement=$("stAnn").value.trim();
@@ -8359,7 +8443,7 @@ async function saveGenPlanTarget(){
    انخفاض آخر تقييم وتراجعه، التوصيات المتأخرة، وتجاوز موعد الزيارة القادمة. */
 function schoolPriority(name,todayStr){
   const today=planParseDate(todayStr||planDateStr(new Date()));
-  const list=(visits||[]).filter(v=>v.school_name===name&&!v.deleted_at)
+  const list=(visits||[]).filter(v=>countedVisit(v)&&v.school_name===name&&!v.deleted_at)
     .sort((a,b)=>String(a.visit_date||a.created_at||"").localeCompare(String(b.visit_date||b.created_at||"")));
   const reasons=[],badges=[]; let score=0;
   const count=list.length,last=list[count-1]||null,prev=list[count-2]||null;
@@ -9611,7 +9695,7 @@ async function transferUserVisits(id){ const pr=supervisors.find(x=>x.id===id); 
 function exportUsersExcel(){ if(!hasPerm("manageUsers")){ denyPerm(); return; }
   const rows=supervisors.map(pr=>({الاسم:pr.full_name||"",البريد:pr.email,الهاتف:pr.phone||"",الدور:roleLabel(pr),
     الحالة:pr.is_active?"نشط":"موقوف","الهدف الشهري":pr.monthly_target??"",
-    الزيارات:visits.filter(v=>v.supervisor_id===pr.id).length,الصلاحيات:permSummary(pr)}));
+    الزيارات:countedVisits(visits).filter(v=>v.supervisor_id===pr.id).length,الصلاحيات:permSummary(pr)}));
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"المستخدمون"); XLSX.writeFile(wb,"المستخدمون-والصلاحيات.xlsx");
 }
@@ -10373,7 +10457,7 @@ window.showPostSaveOptions=function(v,isNew){
 };
 
 /* ===== مستجدات النظام والتحديث التلقائي ===== */
-const CHANGELOG={"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
+const CHANGELOG={"2026.12.30-17":["مراجعة بند مطابقة أعداد الطلبة في البوابة التعليمية للواقع الفعلي ومنع التكرار: أعداد روضة وتمهيدي وأساسي هي المصدر الوحيد القابل للإدخال، والفروق والمجموع تُحسب مرة واحدة ولا تُحفظ مكررة، ولا تظهر في التقرير إلا مرة واحدة في جدول مقسم بالمراحل مع المجموع، ولا تُحتسب الحقول المحسوبة في نسبة اكتمال القسم. ويشمل هذا الإصدار إعدادات الأدمن لمدة المسودة وآليات التعامل معها من الإصدار السابق."],"2026.12.30-17":["المسودة لا تظهر في أي إحصائيات ولا تدخل مدة سماحية/إرسال الأخصائي: عدّاد السماحية والإرسال الآلي يبدأ من لحظة الحفظ الصريح للزيارة لا من إنشاء المسودة. وللأدمن في الإعدادات التحكم بمدة بقاء المسودة قابلة للتعديل وآلية التعامل بعد انتهائها: أرشفة أو حذف أو تمديد تلقائي بعدد أيام ومرات يحددها، ثم الأرشفة بعد استنفاد التمديدات. يحتاج تشغيل ملف قاعدة البيانات المدمج لتطبيق الأرشفة/الحذف فعليًا في القاعدة، والواجهة تطبق الإعدادات فورًا."],"2026.12.30-15":["المسودة التي لم يحفظها المشرف تبقى قابلة للتعديل شهرًا من تاريخ الزيارة مع عدّاد متبقٍ قبل الأرشفة في السجل والاستمارة، وبعد الشهر تنتقل للأرشيف موسومة «مؤرشفة» غير قابلة للتعديل ولا تُحتسب. يحتاج تشغيل ملف قاعدة البيانات المدمج لنقل المنتهية فعليًا في القاعدة، والأرشفة ظاهرة في الواجهة فورًا حتى قبل تشغيله."],"2026.12.30-14":["قسم مطابقة أعداد الطلبة في استمارة المدارس الخاصة صار بطاقات احترافية مقسمة: روضة وتمهيدي وأساسي، في كل بطاقة عدد البوابة والعدد الفعلي والفرق المحسوب تلقائيًا، وبطاقة مجموع تجمع المراحل الثلاث في البوابة والفعلي والفرق."],"2026.12.30-13":["حقل البريد الإلكتروني في استمارة المدارس الخاصة صار نص بريد فقط: حقل بريد بلا قائمة أرقام، لا يقبل قيمة رقمية ولا يعرض أرقامًا، ويتحقق من صيغة البريد، ولا تُعبَّأ فيه سنوات الخبرة أو أي رقم من البيانات الأساسية. وبعد كتابة الحرف الأول تظهر اقتراحات امتدادات البريد (@moe.om و@gmail.com وغيرها) ليختار منها ويكمل البريد بنقرة."],"2026.12.30-12":["الزيارة التي لم يحفظها المشرف صراحة تُحفظ تلقائيًا كمسودة فقط موسومة «مسودة» في السجل، ولا تُحتسب زيارة منفذة ولا تدخل النتائج والإحصاءات ولا الإرسال الآلي حتى يضغط المشرف حفظ الزيارة فتتحول إلى مقدّمة (أو معلّقة إن كانت خارج الخطة)."],"2026.12.30-11":["سجل الزيارات صار بطاقات احترافية إبداعية لكل زيارة بدل الجدول العريض: بياناتها مجمعة وأزرارها مرتبة، وشارة السماحية مستطيلة واضحة بعرض البطاقة، وتاريخ الحفظ والزيارة بصيغة يوم/شهر/سنة غير معكوسة."],"2026.12.30-10":["تمييز الخيار المحدد في بنود الاستمارة بلون واضح مختلف عن بقية الخيارات: نعم بالأخضر، جزئيًا بالكهرماني، لا بالأحمر، لا ينطبق بالرمادي المزرق، مع علامة ✓ وإطار وظل، وبقية الخيارات باهتة حتى يبرز المختار فور الضغط عليه."],"2026.12.30-9":["باركود QR فريد لكل زيارة في التقرير مع رمز الزيارة تحته: مسحه يفتح النظام على بنود استمارة الزيارة نفسها بعد تسجيل الدخول، وتنبيه في شاشة الدخول عند فتح رابط الباركود. وتنسيق خطوط التقرير بمقاسات موحدة للعناوين والأقسام والبنود، وتصميم بنود كل قسم على شكل بطاقات إبداعية مظللة بحافة ملوّنة بحسب قيمة التقييم."],"2026.12.30-8":["إرسال نسخة من الزيارة لمدير المدرسة بعد حفظها: بطاقة في نافذة ما بعد الحفظ وزر في الاستمارة بحقلي بريد المدير ورقم هاتفه (يُحفظان مع الزيارة)، ومعاينة PDF قبل الإرسال اليدوي بالإيميل أو الواتساب. الإيميل يصل PDF مرفقًا آليًا، والواتساب عبر قائمة المشاركة أو تنزيل الملف وإرفاقه في محادثة المدير لأن روابط واتساب لا تُرفق ملفات."],"2026.12.30-7":["تقرير PDF بتصميم احترافي جديد: شريط عنوان متدرج باسم المدرسة والولاية والتاريخ، بطاقة بيانات أساسية، بطاقة نتيجة بارزة فيها النسبة والتقييم والنقاط ورمز QR، عناوين أقسام مرقمة بشارة نسبة، جداول متناوبة الألوان وقيم التقييم على شكل شارات ملونة، بطاقات للأدلة والتوصية الختامية والتوقيعات، وتذييل بعنوان التقرير ورقم الصفحة."],"2026.12.30-6":["حقل رقم هاتف بجانب زر إرسال رابط التوقيع وزر رابط ملاحظات المدير: يُرسل الرابط مباشرة إلى الرقم في واتساب بعد التحقق منه وتطبيعه (الرقم العماني من 8 أرقام يُستكمل بمفتاح 968)، ويُحفظ الرقم مع الزيارة فيظهر عند فتحها مجددًا، ورقم المدير مشترك بين رابطي الملاحظات والتوقيع."],"2026.12.30-5":["إرسال رابط التوقيع أو ملاحظات المدير صار قبل حفظ الاستمارة: يعمل أثناء التعبئة دون حفظ يدوي، إذ تُحفظ مسودة تلقائيًا عند إنشاء الرابط ويرتبط بها التوقيع والملاحظات ويظهران في الاستمارة."],"2026.12.30-4":["رابط واتساب لمرة واحدة لملاحظات مدير المدرسة: زر بجانب حقل «ملاحظات ومقترحات مدير المدرسة» يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يكتب المدير ملاحظاته ويوقّع على هاتفه بلا تسجيل دخول فيظهران في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-3":["التوقيع بخيارين متاحين معًا لكل توقيع: التوقيع المباشر على الجهاز داخل إطار الاستمارة، أو إرسال رابط واتساب لمرة واحدة ليوقّع صاحب العلاقة على هاتفه ويظهر التوقيع في الاستمارة فورًا."],"2026.12.30-2":["رابط توقيع واتساب لمرة واحدة لكل توقيع: زر بجانب توقيع المشرف ومدير المدرسة يرسل رابطًا آمنًا منتهي الصلاحية خلال 48 ساعة، يوقّع صاحب العلاقة بإصبعيه على هاتفه بلا تسجيل دخول، فيظهر التوقيع في الاستمارة فورًا ويبطل الرابط بعد الاستخدام. يحتاج تشغيل ملف قاعدة البيانات المدمج مرة واحدة."],"2026.12.30-1":["الاستمارة كلها صارت بطاقات احترافية إبداعية بجميع أقسامها وحقولها: البيانات الأساسية للمدرسة مجمعة في بطاقتي فرز المدارس (الولاية والتصنيف وجنس الطلبة) واختيار المدرسة (الرمز والاسم)، وبقية الأقسام (بيانات الزيارة والأخصائي وبنود التقييم والملاحظات والتوصية الختامية والمرفقات والتوقيعات وخطة المتابعة) حقولها بطاقات بشبكة متجاوبة بلا فراغات ولا قص على الحاسوب والجوال."],"2026.12.29-13":["نافذة توليد الخطة (لمشرف واحد ولكل المشرفين) صارت بطاقات احترافية مجمعة منطقيًا: الفترة، التوزيع، الأهداف، المدارس المستهدفة، المحددات، واختيار المدارس، بشبكة متجاوبة بلا حقول مبعثرة ولا فراغات ولا قص على الحاسوب والجوال، وأيام العمل والتجنب شرائح واضحة. ونافذة بند الخطة صارت بطاقات حقول مرتبة."],
 
  "2026.12.29-12":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الخاصة بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم البيانات والمؤشرات الإحصائية) مرجعًا مدمجًا: 140 مدرسة خاصة في الولايات الست كلها برموزها (بركاء 51، الرستاق 39، المصنعة 23، نخل 11، العوابي 9، وادي المعاول 7)، منها 119 مدرسة لم تكن في المراجع السابقة، ومواقع مصححة لمدارس كانت إحداثياتها بعيدة في مراجع سابقة مثل الفراهيدي ببركاء. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي.","توظيف الخرائط في إرشاد المشرف عند زيارة المدارس: أزرار اتجاهات قيادة لكل مدرسة (خرائط Google وWaze وApple Maps) في بنود الخطة وسجل الزيارات المخططة والمنفذة وبطاقة خريطة المدارس، تعمل بالإحداثيات المحفوظة أو بالمطابقة المرجعية عالية الثقة من الخرائط الرسمية، وبطاقة إرشاد في خريطة المدارس فيها زر أقرب مدرسة من موقعك وزر ترتيب زيارات اليوم بالأقرب من موقعك مع مسافة المسار ورابطه كاملًا، وروابط الخريطتين الرسميتين الحكومية والخاصة داخل النظام."],
  "2026.12.29-11":["ضمّ خريطة Google My Maps الرسمية لمواقع المدارس الحكومية بمحافظة جنوب الباطنة للعام الدراسي 2026-2027 (قسم الإحصاء والمعلومات) مرجعًا مدمجًا محدّثًا بدل النسخة السابقة: 157 مدرسة حكومية في الولايات الست كلها برموزها (الرستاق 50، بركاء 47، المصنعة 31، نخل 14، العوابي 8، وادي المعاول 7)، منها 20 رمزًا جديدًا لم يكن في المرجع السابق أغلبها مدارس الفترة المسائية، ومواقع مصححة لإحدى عشرة مدرسة كانت إحداثياتها في النسخة السابقة بعيدة. تُطابَق بالرمز ثم الاسم المرن والولاية وتُحفظ عالية الثقة آليًا في وضع البحث والحفظ الآلي."],
@@ -11341,7 +11425,7 @@ function calEvents(){
   const out=[];
   try{(typeof planItems!=="undefined"?planItems:[]).filter(it=>typeof planItemRegistryVisible!=="function"||planItemRegistryVisible(it)).forEach(it=>
     out.push({date:it.visit_date,cat:"plan",icon:"📅",text:it.school_name+(it.visit_time?" "+String(it.visit_time).slice(0,5):""),sub:it.goal||"زيارة مخططة"}));}catch(_){}
-  try{(typeof visits!=="undefined"?visits:[]).forEach(v=>{ if(v.visit_date)out.push({date:String(v.visit_date).slice(0,10),cat:"visit",icon:"🗂️",
+  try{(typeof visits!=="undefined"?visits:[]).filter(v=>typeof countedVisit!=="function"||countedVisit(v)).forEach(v=>{ if(v.visit_date)out.push({date:String(v.visit_date).slice(0,10),cat:"visit",icon:"🗂️",
       text:v.school_name,sub:"زيارة منفذة"+(v.percentage!=null?" — "+v.percentage+"%":""),visitId:v.id});
     (v.form_data?.recommendations||[]).forEach(r=>{ if(r.due&&r.status!=="منجزة")
       out.push({date:String(r.due).slice(0,10),cat:"rec",icon:"📌",text:v.school_name,sub:"استحقاق توصية: "+(r.text||""),visitId:v.id}); });
@@ -11475,9 +11559,9 @@ function periodicReport(kind){
   else from=new Date(now.getFullYear(),now.getMonth(),1);
   const list=countedVisits(typeof visits!=="undefined"?visits:[]).filter(v=>{const d=parseD(v.visit_date||v.created_at);return d&&d>=from&&d<=now;});
   const pcts=list.map(v=>v.percentage).filter(x=>x!=null);
-  const overdue=[]; (typeof visits!=="undefined"?visits:[]).forEach(v=>(v.form_data?.recommendations||[]).forEach(r=>{
+  const overdue=[]; countedVisits(typeof visits!=="undefined"?visits:[]).forEach(v=>(v.form_data?.recommendations||[]).forEach(r=>{
     if(r.due&&r.status!=="منجزة"&&r.due<todayStr())overdue.push(v.school_name+": "+(r.text||"")); }));
-  const unvisited=schoolsList().filter(r=>!(typeof visits!=="undefined"?visits:[]).some(v=>v.school_name===r.data.school_name));
+  const unvisited=schoolsList().filter(r=>!countedVisits(typeof visits!=="undefined"?visits:[]).some(v=>v.school_name===r.data.school_name));
   const label={weekly:"أسبوعي",monthly:"شهري",semester:"فصلي"}[kind]||"شهري";
   return {label,from:dstr(from),to:todayStr(),n:list.length,avg:avg(pcts),
     approved:list.filter(v=>typeof visitStatus==="function"&&visitStatus(v)==="approved").length,
@@ -11552,7 +11636,7 @@ function visitInsight(v){
   const secList=secs.map((s,i)=>({name:s[0],pct:pcts[i]})).filter(x=>x.pct!=null).sort((a,b)=>a.pct-b.pct);
   const weak=secList.slice(0,3),strong=[...secList].reverse().slice(0,2);
   const reasons=Object.entries(d.item_reasons||{}).map(([k,r])=>typeof reasonText==="function"?reasonText(r):"").filter(Boolean);
-  const prev=(typeof visits!=="undefined"?visits:[]).filter(x=>x.id!==v.id&&x.school_name===v.school_name)
+  const prev=countedVisits(typeof visits!=="undefined"?visits:[]).filter(x=>x.id!==v.id&&x.school_name===v.school_name)
     .sort((a,b)=>String(b.visit_date||"").localeCompare(String(a.visit_date||"")))[0];
   const pct=v.percentage;
   const risk=pct==null?"غير محسوب":pct<60?"عالية 🔴":pct<75?"متوسطة 🟠":"منخفضة 🟢";
@@ -11573,12 +11657,12 @@ function visitInsight(v){
 }
 function assistantAnswer(q){
   const nq=norm(q).replace(/[\u064B-\u0652\u0640]/g,""),today=todayStr();
-  if(/متاخر|توصي/.test(nq)){ const list=[]; (typeof visits!=="undefined"?visits:[]).forEach(v=>(v.form_data?.recommendations||[]).forEach(r=>{
+  if(/متاخر|توصي/.test(nq)){ const list=[]; countedVisits(typeof visits!=="undefined"?visits:[]).forEach(v=>(v.form_data?.recommendations||[]).forEach(r=>{
       if(r.due&&r.status!=="منجزة"&&r.due<today)list.push("• "+v.school_name+": "+(r.text||"")+" (استحقت "+r.due+")"); }));
     return list.length?"📌 توصيات متأخرة ("+list.length+"):\n"+list.slice(0,15).join("\n"):"لا توصيات متأخرة. 🎉"; }
-  if(/لم تزر|غير مزار|منسي/.test(nq)){ const un=schoolsList().filter(r=>!(typeof visits!=="undefined"?visits:[]).some(v=>v.school_name===r.data.school_name));
+  if(/لم تزر|غير مزار|منسي/.test(nq)){ const un=schoolsList().filter(r=>!countedVisits(typeof visits!=="undefined"?visits:[]).some(v=>v.school_name===r.data.school_name));
     return "🏫 مدارس لم تُزر بعد: "+un.length+(un.length?"\n"+un.slice(0,15).map(r=>"• "+r.data.school_name+" — "+(r.data.wilayat||"")).join("\n"):""); }
-  if(/اضعف|ضعيف|ادنى/.test(nq)){ const list=[...(typeof visits!=="undefined"?visits:[])].filter(v=>v.percentage!=null).sort((a,b)=>a.percentage-b.percentage).slice(0,10);
+  if(/اضعف|ضعيف|ادنى/.test(nq)){ const list=countedVisits(typeof visits!=="undefined"?visits:[]).filter(v=>v.percentage!=null).sort((a,b)=>a.percentage-b.percentage).slice(0,10);
     return list.length?"📉 أدنى الزيارات تقييمًا:\n"+list.map(v=>"• "+v.school_name+" — "+v.percentage+"% ("+(v.visit_date||"")+')').join("\n"):"لا زيارات مقيّمة بعد."; }
   if(/عبء|مشرف/.test(nq)){ const rows=aggBy(v=>typeof visitSupervisorName==="function"?visitSupervisorName(v):"");
     return rows.length?"👥 عبء الزيارات حسب المشرف:\n"+rows.map(r=>"• "+r.label+": "+r.n+" زيارة، متوسط "+(r.avg==null?"—":r.avg+"%")).join("\n"):"لا بيانات بعد."; }
@@ -11633,7 +11717,7 @@ function expertPlanDone(it){
   if(["done","completed"].includes(it.status))return true;
   return (typeof visits!=="undefined"?visits:[]).some(v=>v.supervisor_id===it.supervisor_id
     &&v.school_name===it.school_name&&String(v.visit_date||"").slice(0,10)===String(it.visit_date||"").slice(0,10)
-    &&!["suspended","rejected"].includes(typeof visitStatus==="function"?visitStatus(v):v.status));
+    &&(typeof countedVisit==="function"?countedVisit(v):!["draft","suspended","rejected","archived"].includes(v.status||"draft")));
 }
 function expertPeriodRange(kind){
   const now=new Date(),y=now.getFullYear(),m=now.getMonth();
@@ -11811,7 +11895,7 @@ function compareHtml(){
     +'</div>';
 }
 window.expertCompareCsv=()=>{
-  const all=(typeof visits!=="undefined"?visits:[]);
+  const all=countedVisits(typeof visits!=="undefined"?visits:[]);
   const rows=[["الفترة","المشرف","المدرسة","الولاية","التاريخ","النسبة","التقييم"]];
   [["الأولى",expertCmpA],["الثانية",expertCmpB]].forEach(([label,kind])=>{
     all.filter(v=>expertInPeriod(v.visit_date||v.created_at,kind)).forEach(v=>rows.push([label,
