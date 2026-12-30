@@ -2554,7 +2554,7 @@ function fillFromRecord(d){
   const map={school_name:"f_1_0",school_code:"f_1_1",student_gender:"f_1_2",wilayat:"f_1_3",school_type:"f_1_4",
     specialist_name:"f_2_0",coordinator_name:"f_2_0",employee_number:"f_2_1",experience_years:"f_2_3",
     appointment_year:"f_2_4",health_status:"f_2_5",specialist_email:"specialistEmail",specialist_phone:"specialistPhone",health_detail:"healthDetail",health_notes:"healthNotes"};
-  Object.entries(map).forEach(([k,id])=>{ if(d[k]!==undefined&&d[k]!==""&&$(id)) $(id).value=k==="student_gender"?(normStudentGender(d[k])||String(d[k])):String(d[k]); });
+  Object.entries(map).forEach(([k,id])=>{ if(d[k]!==undefined&&d[k]!==""&&$(id)){ if(k==="specialist_email"&&!validEmail(d[k])) return; $(id).value=k==="student_gender"?(normStudentGender(d[k])||String(d[k])):String(d[k]); } });
   if(!d.specialist_phone&&(d.phone||d.coordinator_phone)&&$("specialistPhone")) $("specialistPhone").value=String(d.phone||d.coordinator_phone);
   if(d.qualification&&$("qualSel")&&QUALIFICATIONS.includes(d.qualification)) $("qualSel").value=d.qualification;
   if(d.specialization&&$("specSel")&&SPECIALIZATIONS.includes(d.specialization)) $("specSel").value=d.specialization;
@@ -3454,7 +3454,7 @@ function collectForm(){
   const q=$("qualSel")?.value||"",sp=$("specSel")?.value||"";
   data.f_2_2=[q,sp].filter(Boolean).join(" - ");
   if($("qualOther")?.value) data.f_2_2+=(data.f_2_2?" - ":"")+$("qualOther").value;
-  data.specialist_email=$("specialistEmail")?.value.trim()||"";
+  data.specialist_email=validEmail($("specialistEmail")?.value)||(currentVisitType==="school"?validEmail(data.f_2_3):"");
   data.specialist_phone=$("specialistPhone")?.value.trim()||(currentVisitType==="school"?String(data.f_2_2||"").trim():"");
   data.recommendations=collectRecs();
   syncDynamicToData(data);
@@ -3472,7 +3472,7 @@ function applyForm(data){
   if(data.f_1_3) ensureSelectOption("f_1_3",data.f_1_3);
   document.querySelectorAll("#formFields input,#formFields select,#formFields textarea").forEach(el=>{
     if(el.id&&data[el.id]!==undefined&&el.type!=="file") el.value=data[el.id]; });
-  if($("specialistEmail")) $("specialistEmail").value=data.specialist_email||"";
+  if($("specialistEmail")) $("specialistEmail").value=validEmail(data.specialist_email);
   if($("specialistPhone")) $("specialistPhone").value=data.specialist_phone||"";
   Object.entries(data.item_reasons||{}).forEach(([k,r])=>{ const sel=$("reasonCat_"+k);
     if(sel){ if(r?.cat&&![...sel.options].some(o=>o.value===r.cat)){ const o=document.createElement("option"); o.value=r.cat; o.textContent=r.cat; sel.appendChild(o); }
@@ -3852,7 +3852,7 @@ function arabicDbError(msg){
 async function emailVisit(v){ v=v||currentVisitObject();
   if(!(APP_CONFIG.settings.features.specialistEmail&&hasPerm("specialistEmail"))){
     toast("إرسال الزيارة بالإيميل غير مفعّل لحسابك.",true); return; }
-  let email=specialistEmailOf(v)||String(v.form_data?.specialist_email||v.form_data?.f_2_3||"").trim();
+  let email=specialistEmailOf(v);
   if(!email){ email=(prompt("أدخل البريد الإلكتروني للأخصائي:")||"").trim(); if(!email) return; }
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("بريد الأخصائي غير صالح: "+email,true); return; }
   const copyFallback=async(msg)=>{ if(confirm(msg+"\n\nهل تريد نسخ ملخص الزيارة بدلًا من ذلك؟")) await copySummary(v); };
@@ -4422,7 +4422,8 @@ async function generateVisitPdfHtml2canvas(v,filter){
 }
 
 /* ---- الإرسال الآلي PDF بالبريد بعد انتهاء السماحية ---- */
-function specialistEmailOf(v){ return String(v?.report_email_to||v?.form_data?.specialist_email||v?.form_data?.f_2_3||"").trim(); }
+function validEmail(x){ const v=String(x||"").trim(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)?v:""; }
+function specialistEmailOf(v){ const priv=v?.form_data?.visit_type==="school"||v?.form_data?.school_type==="خاصة"; return validEmail(v?.report_email_to)||validEmail(v?.form_data?.specialist_email)||(priv?validEmail(v?.form_data?.f_2_3):""); }
 function autoEmailDueAt(v){ const grace=new Date(v.created_at).getTime()+APP_CONFIG.settings.graceDays*86400000;
   const unlock=v.unlock_until?new Date(v.unlock_until).getTime():0;
   if(visitStatus(v)==="approved"&&unlock<=Date.now()) return v.approved_at?new Date(v.approved_at).getTime():grace;
